@@ -21,8 +21,8 @@ namespace AgeOfMigrations
         public int cost = 50;
         public List<CampaignTechDef> prerequisites = new List<CampaignTechDef>();
         public List<string> unlocks = new List<string>();   // keys named by buildings and units
-        public float goldPct, foodPct, manpowerPct, strengthPct;
-        public int order, growth;
+        public float goldPct, foodPct, manpowerPct, strengthPct, upkeepPct, siegePct, lossesPct, researchPct;
+        public int order, growth, moveBonus;
         public int row;                      // position in its branch column
 
         public string Effects()
@@ -39,6 +39,11 @@ namespace AgeOfMigrations
             if (foodPct != 0) p.Add($"{foodPct:+0%;-0%} food");
             if (manpowerPct != 0) p.Add($"{manpowerPct:+0%;-0%} manpower");
             if (strengthPct != 0) p.Add($"{strengthPct:+0%;-0%} army strength");
+            if (upkeepPct != 0) p.Add($"{upkeepPct:+0%;-0%} army upkeep");
+            if (siegePct != 0) p.Add($"{siegePct:+0%;-0%} strength when storming towns");
+            if (lossesPct != 0) p.Add($"{lossesPct:+0%;-0%} losses in battle");
+            if (researchPct != 0) p.Add($"{researchPct:+0%;-0%} research");
+            if (moveBonus != 0) p.Add($"{moveBonus:+#;-#} army movement");
             if (order != 0) p.Add($"{order:+#;-#} public order everywhere");
             if (growth != 0) p.Add($"{growth:+#;-#} growth everywhere");
             return string.Join(", ", p);
@@ -91,12 +96,59 @@ namespace AgeOfMigrations
         public List<int> path = new List<int>();     // surface tiles still to walk, next first
         public int destination = -1;
         public Holding horde;                         // a migrating settlement, carried along
+        public int movesLeft = -1;                    // tiles it may still walk this turn
+        private int animFrom = -1, animTo = -1;
+        private float animT;
 
         public bool IsHorde => horde != null;
         public int Men => units.Sum(u => u.men);
         public float Strength => units.Sum(u => u.Strength) * (1f + (WorldComponent_Campaign.Get?.TechStrengthPct ?? 0f));
         public int Upkeep => units.Sum(u => u.def.upkeep);
-        public int Speed => IsHorde ? 4 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 9 : 6;
+        public int Speed => (IsHorde ? 4 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 9 : 6) + (WorldComponent_Campaign.Get?.TechMove ?? 0);
+        public int MovesLeft => movesLeft < 0 ? Speed : movesLeft;
+        public bool Moving => animTo >= 0;
+
+        public override Vector3 DrawPos
+        {
+            get
+            {
+                if (animTo < 0) return base.DrawPos;
+                var layer = Find.WorldGrid.Surface;
+                Vector3 a = layer.GetTileCenter(animFrom), b = layer.GetTileCenter(animTo);
+                return Vector3.Slerp(a, b, Mathf.SmoothStep(0f, 1f, animT));
+            }
+        }
+
+        /// <summary>Called every frame: walks the planned route, one tile at a time, while movement remains.</summary>
+        public void UpdateMarch(WorldComponent_Campaign c)
+        {
+            if (Destroyed) return;
+            var layer = Find.WorldGrid.Surface;
+            if (animTo >= 0)
+            {
+                animT += Time.deltaTime * 5f;
+                if (animT < 1f) return;
+                Tile = new PlanetTile(animTo, layer);
+                animFrom = animTo = -1;
+                animT = 0f;
+                if (path.Count > 0) path.RemoveAt(0);
+                movesLeft = MovesLeft - 1;
+                if (path.Count == 0) destination = -1;
+                return;
+            }
+            if (path.Count == 0 || MovesLeft <= 0) return;
+            int next = path[0];
+            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != c.ruled);
+            if (foe != null)
+            {
+                path.Clear(); destination = -1;
+                if (!IsHorde) c.Assault(this, foe);
+                movesLeft = 0;
+                return;
+            }
+            animFrom = Tile.tileId; animTo = next; animT = 0f;
+        }
+
 
         public override string Label => name ?? base.Label;
 
@@ -108,6 +160,7 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref path, "path", LookMode.Value);
             Scribe_Values.Look(ref destination, "destination", -1);
             Scribe_Deep.Look(ref horde, "horde");
+            Scribe_Values.Look(ref movesLeft, "movesLeft", -1);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (units == null) units = new List<ArmyUnit>();
@@ -123,7 +176,8 @@ namespace AgeOfMigrations
             if (IsHorde) lines.Add($"A migrating people (level {horde.level}, {horde.Built.Count()} buildings carried along).");
             lines.Add($"{units.Count}/{MaxUnits} battalions, {Men} men, strength {Mathf.RoundToInt(Strength)}.");
             foreach (var g in units.GroupBy(u => u.def)) lines.Add($"  {g.Count()} × {g.Key.label} ({g.Sum(u => u.men)} men)");
-            if (path.Count > 0) lines.Add($"Marching: {Mathf.CeilToInt(path.Count / (float)Speed)} turn(s) to go.");
+            lines.Add($"Movement left this turn: {MovesLeft} of {Speed} tiles.");
+            if (path.Count > 0) lines.Add($"Marching: {path.Count} tiles to go, about {Mathf.CeilToInt(Mathf.Max(0, path.Count - MovesLeft) / (float)Speed) + (path.Count > MovesLeft ? 1 : 0)} more turn(s).");
             else lines.Add("Right-click on the map to march.");
             return string.Join("\n", lines);
         }
@@ -137,7 +191,7 @@ namespace AgeOfMigrations
             for (int i = 0; i < path.Count; i++)
             {
                 var p = layer.GetTileCenter(path[i]);
-                GenDraw.DrawWorldLineBetween(prev, p, i < Speed ? 1.6f : 0.8f);
+                GenDraw.DrawWorldLineBetween(prev, p, i < MovesLeft ? 1.8f : 0.7f);
                 prev = p;
             }
         }
@@ -177,6 +231,7 @@ namespace AgeOfMigrations
         /// <summary>Plans a march to the tile: along land, around impassable mountains.</summary>
         public bool OrderMarch(int target)
         {
+            if (Moving) return false;
             var p = Pathing.FindPath(Tile.tileId, target);
             if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
             path = p;
@@ -322,11 +377,12 @@ namespace AgeOfMigrations
 
     public class Dialog_CampaignResearch : Window
     {
+        private Vector2 scroll;
         public Dialog_CampaignResearch()
         {
             doCloseX = true; forcePause = true; absorbInputAroundWindow = true; closeOnClickedOutside = true;
         }
-        public override Vector2 InitialSize => new Vector2(Mathf.Min(UI.screenWidth - 40f, 1100f), Mathf.Min(UI.screenHeight - 60f, 700f));
+        public override Vector2 InitialSize => new Vector2(Mathf.Min(UI.screenWidth - 40f, 1180f), Mathf.Min(UI.screenHeight - 60f, 820f));
 
         public override void DoWindowContents(Rect inRect)
         {
@@ -338,38 +394,67 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small;
             GUI.color = new Color(0.82f, 0.64f, 0.32f);
             string cur = c.researching != null ? $"Studying {c.researching.LabelCap}: {c.researchProgress}/{c.researching.cost}" : "Choose what to study next.";
-            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f), $"{cur}   ·   {c.ResearchPerTurn} research a turn");
+            int known = c.known.Count, all = DefDatabase<CampaignTechDef>.AllDefsListForReading.Count(t => t.culture == culture);
+            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f), $"{cur}   ·   {c.ResearchPerTurn} research a turn   ·   {known}/{all} known");
             GUI.color = Color.white;
             string[] branches = { "Economy", "Military", "Civic" };
-            float colW = (inRect.width - 40f) / 3f;
+            var outer = new Rect(0f, 64f, inRect.width, inRect.height - 64f);
+            int rows = DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture).Select(t => t.row).DefaultIfEmpty(0).Max() + 1;
+            const float cardH = 78f, gap = 8f;
+            var view = new Rect(0f, 0f, outer.width - 16f, 30f + rows * (cardH + gap));
+            Widgets.BeginScrollView(outer, ref scroll, view);
+            float colW = (view.width - 40f) / 3f;
             for (int b = 0; b < 3; b++)
             {
                 float x = b * (colW + 20f);
                 Text.Anchor = TextAnchor.MiddleCenter;
-                Widgets.Label(new Rect(x, 66f, colW, 26f), branches[b].ToUpper());
+                GUI.color = new Color(0.82f, 0.64f, 0.32f);
+                Widgets.Label(new Rect(x, 0f, colW, 26f), branches[b].ToUpper());
+                GUI.color = Color.white;
                 Text.Anchor = TextAnchor.UpperLeft;
-                var techs = DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture && t.branch == branches[b]).OrderBy(t => t.row).ToList();
-                float y = 96f;
-                foreach (var t in techs)
+                foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture && t.branch == branches[b]))
                 {
-                    var r = new Rect(x, y, colW, 96f);
+                    var r = new Rect(x, 30f + t.row * (cardH + gap), colW, cardH);
                     bool done = c.known.Contains(t), now = c.researching == t, avail = c.CanResearch(t);
                     Widgets.DrawBoxSolid(r, done ? new Color(0.25f, 0.35f, 0.18f, 0.9f) : now ? new Color(0.45f, 0.34f, 0.14f, 0.9f) : avail ? new Color(0.18f, 0.16f, 0.13f, 0.95f) : new Color(0.1f, 0.1f, 0.1f, 0.8f));
                     GUI.color = new Color(0.82f, 0.64f, 0.32f, done || avail || now ? 1f : 0.4f);
                     Widgets.DrawBox(r, 1);
                     GUI.color = done || avail || now ? Color.white : Color.gray;
-                    Widgets.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 16f, 24f), t.LabelCap + (done ? "  ✓" : ""));
+                    Widgets.Label(new Rect(r.x + 8f, r.y + 3f, r.width - 16f, 24f), t.LabelCap + (done ? "  ✓" : ""));
                     Text.Font = GameFont.Tiny;
-                    Widgets.Label(new Rect(r.x + 8f, r.y + 26f, r.width - 16f, 46f), t.Effects());
-                    Widgets.Label(new Rect(r.x + 8f, r.yMax - 20f, r.width - 16f, 18f),
-                        done ? "Known" : now ? $"Studying: {c.researchProgress}/{t.cost}" : $"{t.cost} research" + (t.prerequisites.Count > 0 ? "   ·   needs " + string.Join(", ", t.prerequisites.Select(p => p.label)) : ""));
+                    Widgets.Label(new Rect(r.x + 8f, r.y + 24f, r.width - 16f, 34f), t.Effects());
+                    Widgets.Label(new Rect(r.x + 8f, r.yMax - 18f, r.width - 16f, 18f),
+                        done ? "Known" : now ? $"Studying: {c.researchProgress}/{t.cost}" : $"{t.cost} research" + (t.prerequisites.Count > 0 ? "  ·  needs " + string.Join(", ", t.prerequisites.Select(p => p.label)) : ""));
                     Text.Font = GameFont.Small;
                     GUI.color = Color.white;
-                    TooltipHandler.TipRegion(r, t.description);
+                    TooltipHandler.TipRegion(r, t.description + "\n\n" + t.Effects());
                     if (avail && !now && Widgets.ButtonInvisible(r)) { c.researching = t; c.researchProgress = 0; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
-                    y += 104f;
                 }
             }
+            Widgets.EndScrollView();
+        }
+    }
+
+    /// <summary>Right-click with one of your armies selected: march there. Runs before RimWorld's own world clicks.</summary>
+    [HarmonyPatch(typeof(WorldSelector), "HandleWorldClicks")]
+    public static class Patch_ArmyRightClick
+    {
+        public static bool Prefix()
+        {
+            var c = WorldComponent_Campaign.Get;
+            if (c?.ruled == null || Event.current.type != EventType.MouseDown || Event.current.button != 1) return true;
+            if (!(Find.WorldSelector.SingleSelectedObject is WorldObject_Army army) || army.Faction != c.ruled) return true;
+            PlanetTile t = GenWorld.MouseTile(false);
+            Event.current.Use();
+            if (!t.Valid) return false;
+            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == t.tileId && x.Faction != null && x.Faction != c.ruled);
+            if (foe != null && army.IsHorde)
+                Messages.Message("A migrating people cannot storm a settlement: raise an army first.", MessageTypeDefOf.RejectInput, false);
+            else if (foe != null && !foe.Faction.HostileTo(c.ruled))
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation($"Attacking {foe.Name} means war with the {foe.Faction.Name}. Declare war?",
+                    () => { WorldComponent_Campaign.DeclareWar(c.ruled, foe.Faction); army.OrderMarch(t.tileId); }, true));
+            else if (army.OrderMarch(t.tileId)) SoundDefOf.Tick_High.PlayOneShotOnCamera();
+            return false;
         }
     }
 }

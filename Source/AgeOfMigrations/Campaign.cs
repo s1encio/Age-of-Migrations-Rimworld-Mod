@@ -225,12 +225,17 @@ namespace AgeOfMigrations
         public float TechStrengthPct => known.Sum(t => t.strengthPct);
         public int TechOrder => known.Sum(t => t.order);
         public int TechGrowth => known.Sum(t => t.growth);
+        public int TechMove => known.Sum(t => t.moveBonus);
+        public float TechUpkeepPct => known.Sum(t => t.upkeepPct);
+        public float TechSiegePct => known.Sum(t => t.siegePct);
+        public float TechLossesPct => known.Sum(t => t.lossesPct);
+        public float TechResearchPct => known.Sum(t => t.researchPct);
 
-        public int Upkeep => holdings.Sum(h => h.garrison.Sum(u => u.def.upkeep)) + Armies.Sum(a => a.Upkeep);
+        public int Upkeep => Mathf.RoundToInt((holdings.Sum(h => h.garrison.Sum(u => u.def.upkeep)) + Armies.Sum(a => a.Upkeep)) * Mathf.Max(0.2f, 1f + TechUpkeepPct));
         public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + Hordes.Sum(h => h.Gold) / 2) * (1f + TechGoldPct)) - Upkeep;
         public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
         public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
-        public int ResearchPerTurn => 4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2;
+        public int ResearchPerTurn => Mathf.RoundToInt((4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2) * (1f + TechResearchPct));
 
         // ------------------------------------------------------------- research
         public bool CanResearch(CampaignTechDef t) => !known.Contains(t) && t.prerequisites.All(known.Contains);
@@ -346,26 +351,29 @@ namespace AgeOfMigrations
             Messages.Message($"The {a.Name} declare war on the {b.Name}.", MessageTypeDefOf.ThreatBig, false);
         }
 
-        private void Assault(WorldObject_Army a, Settlement s, List<string> report)
+        public void Assault(WorldObject_Army a, Settlement s)
         {
+            var report = new List<string>();
             DeclareWar(ruled, s.Faction);
-            float def = DefenseOf(s), atk = a.Strength;
+            float def = DefenseOf(s), atk = a.Strength * (1f + TechSiegePct);
             float roll = atk / def * Rand.Range(0.8f, 1.25f);
             if (roll >= 1f)
             {
-                float loss = Mathf.Clamp(0.35f / roll, 0.05f, 0.5f);
+                float loss = Mathf.Clamp(0.35f / roll, 0.05f, 0.5f) * Mathf.Max(0.3f, 1f + TechLossesPct);
                 Bleed(a, loss);
                 string old = s.Faction.Name;
                 s.SetFaction(ruled);
                 Territory.Invalidate();
                 a.path.Clear(); a.destination = -1;
-                report.Add($"Victory! {a.Label} has taken {s.Name} from the {old} ({Mathf.RoundToInt(loss * 100)}% losses).");
+                a.Tile = s.Tile;
+                SyncHoldings();
+                Find.LetterStack.ReceiveLetter("Victory at " + s.Name, $"{a.Label} has stormed {s.Name} and taken it from the {old}. Losses: {Mathf.RoundToInt(loss * 100)}% of the men.", LetterDefOf.PositiveEvent, s);
             }
             else
             {
-                Bleed(a, Rand.Range(0.45f, 0.75f));
+                Bleed(a, Rand.Range(0.45f, 0.75f) * Mathf.Max(0.3f, 1f + TechLossesPct));
                 a.path.Clear(); a.destination = -1;
-                report.Add($"Defeat at {s.Name}: {a.Label} was thrown back with heavy losses.");
+                Find.LetterStack.ReceiveLetter("Defeat at " + s.Name, $"{a.Label} was thrown back from the walls of {s.Name} with heavy losses. The town's defence was about {Mathf.RoundToInt(def)}, your army's strength {Mathf.RoundToInt(atk)}.", LetterDefOf.NegativeEvent, s);
                 if (a.units.Count == 0 && !a.IsHorde) a.Destroy();
             }
         }
@@ -376,27 +384,9 @@ namespace AgeOfMigrations
             a.units.RemoveAll(u => u.men <= 0);
         }
 
-        private void MoveArmies(List<string> report)
+        private void RefreshArmies()
         {
-            var layer = Find.WorldGrid.Surface;
-            foreach (var a in Armies.ToList())
-            {
-                for (int step = 0; step < a.Speed && a.path.Count > 0; step++)
-                {
-                    int next = a.path[0];
-                    var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != ruled && x.Faction != null);
-                    if (foe != null)
-                    {
-                        if (a.IsHorde) { a.path.Clear(); break; }
-                        Assault(a, foe, report);
-                        if (!a.Destroyed && foe.Faction == ruled) a.Tile = new PlanetTile(next, layer);
-                        break;
-                    }
-                    a.path.RemoveAt(0);
-                    a.Tile = new PlanetTile(next, layer);
-                }
-                if (!a.Destroyed && a.path.Count == 0) a.destination = -1;
-            }
+            foreach (var a in Armies.ToList()) a.movesLeft = a.Speed;
         }
 
         public bool CanBuild(Holding h, int slot, ProvinceBuildingDef d, out string reason)
@@ -430,8 +420,7 @@ namespace AgeOfMigrations
         {
             SyncHoldings();
             var report = new List<string>();
-            MoveArmies(report);
-            SyncHoldings();
+            RefreshArmies();
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;
@@ -487,6 +476,8 @@ namespace AgeOfMigrations
 
         public override void WorldComponentUpdate()
         {
+            if (ruled != null && CampaignUI.visiting == null)
+                foreach (var a in Armies.ToList()) a.UpdateMarch(this);
             if (cleaned || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
             cleaned = true;
             string def = pendingFaction;
@@ -574,24 +565,6 @@ namespace AgeOfMigrations
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
             TooltipHandler.TipRegion(et, $"Let the season pass.\nIncome next turn: {c.Income:+#;-#;0} gold, food {c.FoodSurplus:+#;-#;0}, {c.ManpowerPerTurn} recruits.");
             if (Widgets.ButtonInvisible(et)) c.EndTurn();
-
-            // right-click: march the selected army
-            if (Find.WorldSelector.SingleSelectedObject is WorldObject_Army army && army.Faction == c.ruled &&
-                Event.current.type == EventType.MouseDown && Event.current.button == 1)
-            {
-                PlanetTile t = GenWorld.MouseTile(false);
-                if (t.Valid)
-                {
-                    Event.current.Use();
-                    var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == t.tileId && x.Faction != null && x.Faction != c.ruled);
-                    if (foe != null && army.IsHorde)
-                        Messages.Message("A migrating people cannot storm a settlement: raise an army first.", MessageTypeDefOf.RejectInput, false);
-                    else if (foe != null && !foe.Faction.HostileTo(c.ruled))
-                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation($"Attacking {foe.Name} means war with the {foe.Faction.Name}. Declare war?",
-                            () => { WorldComponent_Campaign.DeclareWar(c.ruled, foe.Faction); army.OrderMarch(t.tileId); }, true));
-                    else army.OrderMarch(t.tileId);
-                }
-            }
 
             // the selected province
             if (Find.WorldSelector.SingleSelectedObject is Settlement s && s.Faction == c.ruled)

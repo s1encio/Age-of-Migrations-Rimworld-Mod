@@ -440,4 +440,58 @@
     <requiresTech>Granary3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Library</defName>
+    <label>school</label>
+    <description>Teachers and pupils: the first step to learning.</description>
+    <chain>Library</chain>
+    <tier>1</tier>
+    <labelRoman>school</labelRoman>
+    <labelBarbarian>skald's hall</labelBarbarian>
+    <labelPersian>school of scribes</labelPersian>
+    <cost>400</cost>
+    <turns>2</turns>
+    <upkeep>10</upkeep>
+    <research>3</research>
+    <order>0</order>
+    <requiresTech>Library1</requiresTech>
+    <minLevel>1</minLevel>
+    <iconPath>UI/LR_Btn_research</iconPath>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Library_b</defName>
+    <label>library</label>
+    <description>Books gathered and copied, and scholars to read them.</description>
+    <chain>Library</chain>
+    <tier>2</tier>
+    <labelRoman>library</labelRoman>
+    <labelBarbarian>house of lore</labelBarbarian>
+    <labelPersian>royal library</labelPersian>
+    <cost>900</cost>
+    <turns>3</turns>
+    <upkeep>20</upkeep>
+    <research>6</research>
+    <order>1</order>
+    <requiresTech>Library2</requiresTech>
+    <minLevel>2</minLevel>
+    <iconPath>UI/LR_Btn_research</iconPath>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Library_c</defName>
+    <label>academy</label>
+    <description>A seat of learning famous across the world.</description>
+    <chain>Library</chain>
+    <tier>3</tier>
+    <labelRoman>academy</labelRoman>
+    <labelBarbarian>hall of wisdom</labelBarbarian>
+    <labelPersian>academy</labelPersian>
+    <cost>1700</cost>
+    <turns>4</turns>
+    <upkeep>30</upkeep>
+    <research>10</research>
+    <order>1</order>
+    <requiresTech>Library3</requiresTech>
+    <minLevel>3</minLevel>
+    <iconPath>UI/LR_Btn_research</iconPath>
+  </AgeOfMigrations.ProvinceBuildingDef>
 </Defs>

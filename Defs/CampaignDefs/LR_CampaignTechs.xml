@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Defs>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Agri</defName>
+    <defName>LR_Tech_R_E1</defName>
     <label>agricultural reform</label>
     <description>Better ploughs, crop rotation and drained fields.</description>
     <culture>Roman</culture>
@@ -10,37 +10,99 @@
     <cost>40</cost><unlocks><li>Farms2</li><li>Granary2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Coin</defName>
+    <defName>LR_Tech_R_E2</defName>
     <label>coinage reform</label>
     <description>Constantine's gold solidus steadies trade across the empire.</description>
     <culture>Roman</culture>
     <branch>Economy</branch>
     <row>1</row>
-    <cost>60</cost><prerequisites><li>LR_Tech_R_Agri</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_R_E1</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
     <goldPct>0.1</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Lati</defName>
+    <defName>LR_Tech_R_E3</defName>
+    <label>tax assessment</label>
+    <description>A new census and the land tax collected every fifteen years.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>2</row>
+    <cost>80</cost><prerequisites><li>LR_Tech_R_E2</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_E4</defName>
     <label>great estates</label>
     <description>Vast villa estates feed the cities.</description>
     <culture>Roman</culture>
     <branch>Economy</branch>
-    <row>2</row>
-    <cost>100</cost><prerequisites><li>LR_Tech_R_Agri</li></prerequisites><unlocks><li>Farms3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_R_E1</li></prerequisites><unlocks><li>Farms3</li></unlocks>
     <foodPct>0.15</foodPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Trade</defName>
+    <defName>LR_Tech_R_E5</defName>
     <label>imperial trade</label>
-    <description>The grain fleets and the trade of the Mediterranean.</description>
+    <description>The grain fleets and the trade of the whole Mediterranean.</description>
     <culture>Roman</culture>
     <branch>Economy</branch>
-    <row>3</row>
-    <cost>130</cost><prerequisites><li>LR_Tech_R_Coin</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
+    <row>4</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_R_E2</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
     <goldPct>0.1</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Field</defName>
+    <defName>LR_Tech_R_E6</defName>
+    <label>the annona</label>
+    <description>State grain stores feed the cities and the army in lean years.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>5</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_R_E4</li></prerequisites>
+    <foodPct>0.15</foodPct>
+    <growth>1</growth>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_E7</defName>
+    <label>imperial mines</label>
+    <description>Gold from Thrace and Spain, silver and iron from the Balkans.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>6</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_R_E3</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_E8</defName>
+    <label>the great markets</label>
+    <description>Constantinople and Alexandria, where everything can be bought.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>7</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_R_E5</li><li>LR_Tech_R_E7</li></prerequisites>
+    <goldPct>0.15</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_E9</defName>
+    <label>Egyptian grain</label>
+    <description>The harvest of the Nile ships to every port of the empire.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>8</row>
+    <cost>240</cost><prerequisites><li>LR_Tech_R_E6</li></prerequisites>
+    <foodPct>0.2</foodPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_E10</defName>
+    <label>renovatio imperii</label>
+    <description>The empire restored: full treasuries and loyal provinces.</description>
+    <culture>Roman</culture>
+    <branch>Economy</branch>
+    <row>9</row>
+    <cost>320</cost><prerequisites><li>LR_Tech_R_E8</li><li>LR_Tech_R_E9</li></prerequisites>
+    <goldPct>0.2</goldPct>
+    <order>1</order>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M1</defName>
     <label>the field army</label>
     <description>Mobile armies of comitatenses behind the frontiers.</description>
     <culture>Roman</culture>
@@ -49,36 +111,97 @@
     <cost>50</cost><unlocks><li>Barracks2</li><li>UnitLine2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Manual</defName>
+    <defName>LR_Tech_R_M2</defName>
     <label>military manuals</label>
     <description>Vegetius and the old discipline of the legions.</description>
     <culture>Roman</culture>
     <branch>Military</branch>
     <row>1</row>
-    <cost>70</cost><prerequisites><li>LR_Tech_R_Field</li></prerequisites>
+    <cost>70</cost><prerequisites><li>LR_Tech_R_M1</li></prerequisites>
     <strengthPct>0.1</strengthPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Cav</defName>
+    <defName>LR_Tech_R_M3</defName>
     <label>cavalry reform</label>
     <description>More and better horsemen for the field army.</description>
     <culture>Roman</culture>
     <branch>Military</branch>
     <row>2</row>
-    <cost>90</cost><prerequisites><li>LR_Tech_R_Field</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
+    <cost>90</cost><prerequisites><li>LR_Tech_R_M1</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Pal</defName>
+    <defName>LR_Tech_R_M4</defName>
+    <label>the cursus publicus</label>
+    <description>Imperial roads and post stations: armies march faster.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>3</row>
+    <cost>90</cost><prerequisites><li>LR_Tech_R_M1</li></prerequisites>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M5</defName>
+    <label>military supply</label>
+    <description>The fabricae and the annona militaris feed and arm the soldiers.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>4</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_R_M4</li></prerequisites>
+    <upkeepPct>-0.15</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M6</defName>
+    <label>siege engineering</label>
+    <description>Ballistae, onagers, rams and siege towers.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>5</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_R_M2</li></prerequisites>
+    <siegePct>0.25</siegePct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M7</defName>
     <label>palatine regiments</label>
     <description>The emperor's own guard regiments.</description>
     <culture>Roman</culture>
     <branch>Military</branch>
-    <row>3</row>
-    <cost>130</cost><prerequisites><li>LR_Tech_R_Cav</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
+    <row>6</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_R_M3</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
     <manpowerPct>0.1</manpowerPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Eng</defName>
+    <defName>LR_Tech_R_M8</defName>
+    <label>army physicians</label>
+    <description>Medici in every legion: fewer men die of their wounds.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>7</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_R_M5</li></prerequisites>
+    <lossesPct>-0.2</lossesPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M9</defName>
+    <label>veteran cadres</label>
+    <description>Old soldiers stiffen every new unit.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>8</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_R_M6</li><li>LR_Tech_R_M7</li></prerequisites>
+    <strengthPct>0.1</strengthPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_M10</defName>
+    <label>conscription</label>
+    <description>Every landowner must send recruits or pay for them.</description>
+    <culture>Roman</culture>
+    <branch>Military</branch>
+    <row>9</row>
+    <cost>260</cost><prerequisites><li>LR_Tech_R_M7</li></prerequisites>
+    <manpowerPct>0.25</manpowerPct>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_C1</defName>
     <label>engineering</label>
     <description>Roman builders, surveyors and architects.</description>
     <culture>Roman</culture>
@@ -87,171 +210,396 @@
     <cost>45</cost><unlocks><li>Walls2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Law</defName>
+    <defName>LR_Tech_R_C2</defName>
     <label>codes of law</label>
     <description>The Theodosian law brings order to the provinces.</description>
     <culture>Roman</culture>
     <branch>Civic</branch>
     <row>1</row>
-    <cost>60</cost><prerequisites><li>LR_Tech_R_Eng</li></prerequisites><unlocks><li>Temple2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_R_C1</li></prerequisites><unlocks><li>Temple2</li></unlocks>
     <order>1</order>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Aqua</defName>
+    <defName>LR_Tech_R_C3</defName>
+    <label>schools of rhetoric</label>
+    <description>Grammarians and teachers in every city.</description>
+    <culture>Roman</culture>
+    <branch>Civic</branch>
+    <row>2</row>
+    <cost>50</cost><unlocks><li>Library1</li></unlocks>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_C4</defName>
     <label>aqueducts</label>
     <description>Fresh water carried for miles into the cities.</description>
     <culture>Roman</culture>
     <branch>Civic</branch>
-    <row>2</row>
-    <cost>100</cost><prerequisites><li>LR_Tech_R_Eng</li></prerequisites><unlocks><li>Granary3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_R_C1</li></prerequisites><unlocks><li>Granary3</li></unlocks>
     <growth>1</growth>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Fort</defName>
+    <defName>LR_Tech_R_C5</defName>
     <label>great fortifications</label>
     <description>Walls and towers like those of Constantinople.</description>
     <culture>Roman</culture>
     <branch>Civic</branch>
-    <row>3</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_R_Eng</li></prerequisites><unlocks><li>Walls3</li></unlocks>
+    <row>4</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_R_C1</li></prerequisites><unlocks><li>Walls3</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_R_Council</defName>
+    <defName>LR_Tech_R_C6</defName>
     <label>church councils</label>
     <description>Bishops and councils knit the empire together in one faith.</description>
     <culture>Roman</culture>
     <branch>Civic</branch>
-    <row>4</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_R_Law</li></prerequisites><unlocks><li>Temple3</li></unlocks>
+    <row>5</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_R_C2</li></prerequisites><unlocks><li>Temple3</li></unlocks>
     <order>1</order>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Plough</defName>
+    <defName>LR_Tech_R_C7</defName>
+    <label>libraries</label>
+    <description>Copies of the old books kept for the next generation.</description>
+    <culture>Roman</culture>
+    <branch>Civic</branch>
+    <row>6</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_R_C3</li></prerequisites><unlocks><li>Library2</li></unlocks>
+    <researchPct>0.15</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_C8</defName>
+    <label>imperial administration</label>
+    <description>Prefects, vicars and governors: an empire run on paper.</description>
+    <culture>Roman</culture>
+    <branch>Civic</branch>
+    <row>7</row>
+    <cost>160</cost><prerequisites><li>LR_Tech_R_C2</li></prerequisites>
+    <order>1</order>
+    <upkeepPct>-0.05</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_C9</defName>
+    <label>the university of Constantinople</label>
+    <description>Professors of law, rhetoric and philosophy paid by the state.</description>
+    <culture>Roman</culture>
+    <branch>Civic</branch>
+    <row>8</row>
+    <cost>200</cost><prerequisites><li>LR_Tech_R_C7</li></prerequisites><unlocks><li>Library3</li></unlocks>
+    <researchPct>0.2</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_R_C10</defName>
+    <label>the eternal city</label>
+    <description>Rome endures, as it always has.</description>
+    <culture>Roman</culture>
+    <branch>Civic</branch>
+    <row>9</row>
+    <cost>300</cost><prerequisites><li>LR_Tech_R_C8</li><li>LR_Tech_R_C9</li></prerequisites>
+    <order>1</order>
+    <growth>1</growth>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E1</defName>
     <label>heavy ploughs</label>
     <description>Iron ploughshares for the heavy northern soil.</description>
     <culture>Barbarian</culture>
     <branch>Economy</branch>
     <row>0</row>
-    <cost>35</cost><unlocks><li>Farms2</li><li>Granary2</li></unlocks>
+    <cost>40</cost><unlocks><li>Farms2</li><li>Granary2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Tribute</defName>
+    <defName>LR_Tech_B_E2</defName>
     <label>plunder and tribute</label>
     <description>Roman gold, paid to keep the peace or taken in war.</description>
     <culture>Barbarian</culture>
     <branch>Economy</branch>
     <row>1</row>
-    <cost>55</cost><prerequisites><li>LR_Tech_B_Plough</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_B_E1</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
     <goldPct>0.1</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Farm</defName>
+    <defName>LR_Tech_B_E3</defName>
+    <label>the king's share</label>
+    <description>A part of every raid and every harvest belongs to the king.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>2</row>
+    <cost>80</cost><prerequisites><li>LR_Tech_B_E2</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E4</defName>
     <label>great farmsteads</label>
     <description>Large farms worked by many families and their dependants.</description>
     <culture>Barbarian</culture>
     <branch>Economy</branch>
-    <row>2</row>
-    <cost>90</cost><prerequisites><li>LR_Tech_B_Plough</li></prerequisites><unlocks><li>Farms3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_B_E1</li></prerequisites><unlocks><li>Farms3</li></unlocks>
     <foodPct>0.15</foodPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Trade</defName>
+    <defName>LR_Tech_B_E5</defName>
     <label>trade with Rome</label>
     <description>Amber, furs and slaves for wine, glass and gold.</description>
     <culture>Barbarian</culture>
     <branch>Economy</branch>
-    <row>3</row>
-    <cost>120</cost><prerequisites><li>LR_Tech_B_Tribute</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
+    <row>4</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_B_E2</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
     <goldPct>0.1</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Band</defName>
+    <defName>LR_Tech_B_E6</defName>
+    <label>cattle wealth</label>
+    <description>Great herds: food, leather, and the measure of a man's worth.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>5</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_B_E4</li></prerequisites>
+    <foodPct>0.15</foodPct>
+    <growth>1</growth>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E7</defName>
+    <label>bog iron</label>
+    <description>Iron dug from the bogs and smelted in every village.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>6</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_B_E3</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E8</defName>
+    <label>river trade</label>
+    <description>Boats on the Rhine, the Danube and the Vistula carry goods far and wide.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>7</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_B_E5</li><li>LR_Tech_B_E7</li></prerequisites>
+    <goldPct>0.15</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E9</defName>
+    <label>new lands</label>
+    <description>Fields cleared from the forest for a growing people.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>8</row>
+    <cost>240</cost><prerequisites><li>LR_Tech_B_E6</li></prerequisites>
+    <foodPct>0.2</foodPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_E10</defName>
+    <label>a golden hoard</label>
+    <description>Treasure enough to buy the loyalty of every warrior.</description>
+    <culture>Barbarian</culture>
+    <branch>Economy</branch>
+    <row>9</row>
+    <cost>320</cost><prerequisites><li>LR_Tech_B_E8</li><li>LR_Tech_B_E9</li></prerequisites>
+    <goldPct>0.2</goldPct>
+    <order>1</order>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M1</defName>
     <label>war bands</label>
     <description>Warriors who follow a chieftain for glory and gifts.</description>
     <culture>Barbarian</culture>
     <branch>Military</branch>
     <row>0</row>
-    <cost>40</cost><unlocks><li>Barracks2</li><li>UnitLine2</li></unlocks>
+    <cost>50</cost><unlocks><li>Barracks2</li><li>UnitLine2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Custom</defName>
+    <defName>LR_Tech_B_M2</defName>
     <label>warrior customs</label>
     <description>Boasts, oaths and the shame of leaving a battle alive without your lord.</description>
     <culture>Barbarian</culture>
     <branch>Military</branch>
     <row>1</row>
-    <cost>60</cost><prerequisites><li>LR_Tech_B_Band</li></prerequisites>
+    <cost>70</cost><prerequisites><li>LR_Tech_B_M1</li></prerequisites>
     <strengthPct>0.1</strengthPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Horse</defName>
+    <defName>LR_Tech_B_M3</defName>
     <label>horse breeding</label>
     <description>Strong horses bred from steppe and Roman stock.</description>
     <culture>Barbarian</culture>
     <branch>Military</branch>
     <row>2</row>
-    <cost>80</cost><prerequisites><li>LR_Tech_B_Band</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
+    <cost>90</cost><prerequisites><li>LR_Tech_B_M1</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_King</defName>
+    <defName>LR_Tech_B_M4</defName>
+    <label>swift raids</label>
+    <description>Travel light, strike fast, be gone before the Romans gather.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>3</row>
+    <cost>90</cost><prerequisites><li>LR_Tech_B_M1</li></prerequisites>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M5</defName>
+    <label>living off the land</label>
+    <description>Armies feed themselves from the lands they cross.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>4</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_B_M4</li></prerequisites>
+    <upkeepPct>-0.15</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M6</defName>
+    <label>Roman siegecraft</label>
+    <description>Deserters and captives teach the art of storming walls.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>5</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_B_M2</li></prerequisites>
+    <siegePct>0.25</siegePct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M7</defName>
     <label>royal retinue</label>
     <description>A king's sworn household of the best warriors.</description>
     <culture>Barbarian</culture>
     <branch>Military</branch>
-    <row>3</row>
-    <cost>120</cost><prerequisites><li>LR_Tech_B_Horse</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
-    <manpowerPct>0.15</manpowerPct>
+    <row>6</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_B_M3</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
+    <manpowerPct>0.1</manpowerPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Earth</defName>
+    <defName>LR_Tech_B_M8</defName>
+    <label>healers and charms</label>
+    <description>Herb lore and the wise women who follow the army.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>7</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_B_M5</li></prerequisites>
+    <lossesPct>-0.2</lossesPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M9</defName>
+    <label>battle-hardened</label>
+    <description>Men who have fought the Romans and lived to tell it.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>8</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_B_M6</li><li>LR_Tech_B_M7</li></prerequisites>
+    <strengthPct>0.1</strengthPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_M10</defName>
+    <label>the whole people in arms</label>
+    <description>Every free man answers the war horn.</description>
+    <culture>Barbarian</culture>
+    <branch>Military</branch>
+    <row>9</row>
+    <cost>260</cost><prerequisites><li>LR_Tech_B_M7</li></prerequisites>
+    <manpowerPct>0.25</manpowerPct>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_C1</defName>
     <label>earthworks</label>
     <description>Banks, ditches and palisades around the strongholds.</description>
     <culture>Barbarian</culture>
     <branch>Civic</branch>
     <row>0</row>
-    <cost>40</cost><unlocks><li>Walls2</li></unlocks>
+    <cost>45</cost><unlocks><li>Walls2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Thing</defName>
+    <defName>LR_Tech_B_C2</defName>
     <label>the assembly</label>
     <description>Free men meet at the thing to settle disputes.</description>
     <culture>Barbarian</culture>
     <branch>Civic</branch>
     <row>1</row>
-    <cost>55</cost><prerequisites><li>LR_Tech_B_Earth</li></prerequisites><unlocks><li>Temple2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_B_C1</li></prerequisites><unlocks><li>Temple2</li></unlocks>
     <order>1</order>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Wells</defName>
+    <defName>LR_Tech_B_C3</defName>
+    <label>runes</label>
+    <description>Letters carved in wood and stone, and the men who can read them.</description>
+    <culture>Barbarian</culture>
+    <branch>Civic</branch>
+    <row>2</row>
+    <cost>50</cost><unlocks><li>Library1</li></unlocks>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_C4</defName>
     <label>wells and storehouses</label>
     <description>Water and stores enough for a growing people.</description>
     <culture>Barbarian</culture>
     <branch>Civic</branch>
-    <row>2</row>
-    <cost>90</cost><prerequisites><li>LR_Tech_B_Earth</li></prerequisites><unlocks><li>Granary3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_B_C1</li></prerequisites><unlocks><li>Granary3</li></unlocks>
     <growth>1</growth>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Stone</defName>
+    <defName>LR_Tech_B_C5</defName>
     <label>building in stone</label>
     <description>Masons learned from Roman ruins and Roman captives.</description>
     <culture>Barbarian</culture>
     <branch>Civic</branch>
-    <row>3</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_B_Earth</li></prerequisites><unlocks><li>Walls3</li></unlocks>
+    <row>4</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_B_C1</li></prerequisites><unlocks><li>Walls3</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_B_Holy</defName>
+    <defName>LR_Tech_B_C6</defName>
     <label>sacred kingship</label>
     <description>The king descends from the gods and speaks for them.</description>
     <culture>Barbarian</culture>
     <branch>Civic</branch>
-    <row>4</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_B_Thing</li></prerequisites><unlocks><li>Temple3</li></unlocks>
+    <row>5</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_B_C2</li></prerequisites><unlocks><li>Temple3</li></unlocks>
     <order>1</order>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Qanat</defName>
+    <defName>LR_Tech_B_C7</defName>
+    <label>the lore of the elders</label>
+    <description>Songs and laws remembered by the old and taught to the young.</description>
+    <culture>Barbarian</culture>
+    <branch>Civic</branch>
+    <row>6</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_B_C3</li></prerequisites><unlocks><li>Library2</li></unlocks>
+    <researchPct>0.15</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_C8</defName>
+    <label>written law</label>
+    <description>The customs of the people written down in Latin, as the Romans do.</description>
+    <culture>Barbarian</culture>
+    <branch>Civic</branch>
+    <row>7</row>
+    <cost>160</cost><prerequisites><li>LR_Tech_B_C2</li></prerequisites>
+    <order>1</order>
+    <upkeepPct>-0.05</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_C9</defName>
+    <label>learned churchmen</label>
+    <description>Bishops and scholars like Ulfilas, who made letters for the Goths.</description>
+    <culture>Barbarian</culture>
+    <branch>Civic</branch>
+    <row>8</row>
+    <cost>200</cost><prerequisites><li>LR_Tech_B_C7</li></prerequisites><unlocks><li>Library3</li></unlocks>
+    <researchPct>0.2</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_B_C10</defName>
+    <label>a kingdom, not a tribe</label>
+    <description>The people becomes a realm that will outlast its kings.</description>
+    <culture>Barbarian</culture>
+    <branch>Civic</branch>
+    <row>9</row>
+    <cost>300</cost><prerequisites><li>LR_Tech_B_C8</li><li>LR_Tech_B_C9</li></prerequisites>
+    <order>1</order>
+    <growth>1</growth>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E1</defName>
     <label>qanat irrigation</label>
     <description>Underground channels carry water across the dry plateau.</description>
     <culture>Persian</culture>
@@ -260,37 +608,99 @@
     <cost>40</cost><unlocks><li>Farms2</li><li>Granary2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Coin</defName>
+    <defName>LR_Tech_P_E2</defName>
     <label>royal mints</label>
     <description>The silver drachm and gold dinar of the King of Kings.</description>
     <culture>Persian</culture>
     <branch>Economy</branch>
     <row>1</row>
-    <cost>60</cost><prerequisites><li>LR_Tech_P_Qanat</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_P_E1</li></prerequisites><unlocks><li>Market2</li><li>Workshops2</li></unlocks>
     <goldPct>0.1</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Estate</defName>
+    <defName>LR_Tech_P_E3</defName>
+    <label>the land tax</label>
+    <description>A fair tax on every field, measured and recorded.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>2</row>
+    <cost>80</cost><prerequisites><li>LR_Tech_P_E2</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E4</defName>
     <label>royal estates</label>
     <description>The crown's great farms in Mesopotamia.</description>
     <culture>Persian</culture>
     <branch>Economy</branch>
-    <row>2</row>
-    <cost>100</cost><prerequisites><li>LR_Tech_P_Qanat</li></prerequisites><unlocks><li>Farms3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_P_E1</li></prerequisites><unlocks><li>Farms3</li></unlocks>
     <foodPct>0.15</foodPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Silk</defName>
+    <defName>LR_Tech_P_E5</defName>
     <label>the silk road</label>
     <description>Persia stands between Rome and China, and takes a share of everything.</description>
     <culture>Persian</culture>
     <branch>Economy</branch>
-    <row>3</row>
-    <cost>130</cost><prerequisites><li>LR_Tech_P_Coin</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
+    <row>4</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_P_E2</li></prerequisites><unlocks><li>Market3</li><li>Workshops3</li></unlocks>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E6</defName>
+    <label>dams and canals</label>
+    <description>The Tigris and Euphrates harnessed to water the plains.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>5</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_P_E4</li></prerequisites>
+    <foodPct>0.15</foodPct>
+    <growth>1</growth>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E7</defName>
+    <label>silver mines</label>
+    <description>Silver from the mountains of Iran.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>6</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_P_E3</li></prerequisites>
+    <goldPct>0.1</goldPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E8</defName>
+    <label>the great caravans</label>
+    <description>Caravanserais from Antioch to Samarkand.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>7</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_P_E5</li><li>LR_Tech_P_E7</li></prerequisites>
     <goldPct>0.15</goldPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Spah</defName>
+    <defName>LR_Tech_P_E9</defName>
+    <label>gardens of paradise</label>
+    <description>Walled gardens and orchards that feed the cities.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>8</row>
+    <cost>240</cost><prerequisites><li>LR_Tech_P_E6</li></prerequisites>
+    <foodPct>0.2</foodPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_E10</defName>
+    <label>the wealth of Eranshahr</label>
+    <description>The richest realm on earth.</description>
+    <culture>Persian</culture>
+    <branch>Economy</branch>
+    <row>9</row>
+    <cost>320</cost><prerequisites><li>LR_Tech_P_E8</li><li>LR_Tech_P_E9</li></prerequisites>
+    <goldPct>0.2</goldPct>
+    <order>1</order>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M1</defName>
     <label>army reform</label>
     <description>A standing army paid by the crown.</description>
     <culture>Persian</culture>
@@ -299,36 +709,97 @@
     <cost>50</cost><unlocks><li>Barracks2</li><li>UnitLine2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Archery</defName>
+    <defName>LR_Tech_P_M2</defName>
     <label>archery drills</label>
     <description>Every noble learns the bow from childhood.</description>
     <culture>Persian</culture>
     <branch>Military</branch>
     <row>1</row>
-    <cost>70</cost><prerequisites><li>LR_Tech_P_Spah</li></prerequisites>
+    <cost>70</cost><prerequisites><li>LR_Tech_P_M1</li></prerequisites>
     <strengthPct>0.1</strengthPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Savaran</defName>
+    <defName>LR_Tech_P_M3</defName>
     <label>the savaran</label>
     <description>Armoured noble cavalry, man and horse in mail.</description>
     <culture>Persian</culture>
     <branch>Military</branch>
     <row>2</row>
-    <cost>100</cost><prerequisites><li>LR_Tech_P_Spah</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
+    <cost>90</cost><prerequisites><li>LR_Tech_P_M1</li></prerequisites><unlocks><li>UnitCavalry</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Guard</defName>
+    <defName>LR_Tech_P_M4</defName>
+    <label>royal roads</label>
+    <description>The old roads of the Achaemenids, kept and patrolled.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>3</row>
+    <cost>90</cost><prerequisites><li>LR_Tech_P_M1</li></prerequisites>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M5</defName>
+    <label>army treasury</label>
+    <description>Soldiers paid regularly from the royal treasury.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>4</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_P_M4</li></prerequisites>
+    <upkeepPct>-0.15</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M6</defName>
+    <label>siege craft</label>
+    <description>Rams, towers and mines that broke the walls of Amida.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>5</row>
+    <cost>130</cost><prerequisites><li>LR_Tech_P_M2</li></prerequisites>
+    <siegePct>0.25</siegePct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M7</defName>
     <label>the royal guard</label>
     <description>The King of Kings' own elite regiments.</description>
     <culture>Persian</culture>
     <branch>Military</branch>
-    <row>3</row>
-    <cost>130</cost><prerequisites><li>LR_Tech_P_Savaran</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
+    <row>6</row>
+    <cost>150</cost><prerequisites><li>LR_Tech_P_M3</li></prerequisites><unlocks><li>Barracks3</li><li>UnitElite</li></unlocks>
     <manpowerPct>0.1</manpowerPct>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Brick</defName>
+    <defName>LR_Tech_P_M8</defName>
+    <label>physicians of Gundishapur</label>
+    <description>Greek, Syrian and Indian medicine for the army.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>7</row>
+    <cost>170</cost><prerequisites><li>LR_Tech_P_M5</li></prerequisites>
+    <lossesPct>-0.2</lossesPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M9</defName>
+    <label>veteran savaran</label>
+    <description>Generations of noble horsemen raised for war.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>8</row>
+    <cost>220</cost><prerequisites><li>LR_Tech_P_M6</li><li>LR_Tech_P_M7</li></prerequisites>
+    <strengthPct>0.1</strengthPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_M10</defName>
+    <label>the levy of the nobles</label>
+    <description>Every great house sends its riders when the king calls.</description>
+    <culture>Persian</culture>
+    <branch>Military</branch>
+    <row>9</row>
+    <cost>260</cost><prerequisites><li>LR_Tech_P_M7</li></prerequisites>
+    <manpowerPct>0.25</manpowerPct>
+    <moveBonus>1</moveBonus>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C1</defName>
     <label>baked brick</label>
     <description>Strong walls of fired brick and bitumen.</description>
     <culture>Persian</culture>
@@ -337,42 +808,93 @@
     <cost>45</cost><unlocks><li>Walls2</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Magi</defName>
+    <defName>LR_Tech_P_C2</defName>
     <label>magian law</label>
     <description>The priests of the fire keep the law of Ahura Mazda.</description>
     <culture>Persian</culture>
     <branch>Civic</branch>
     <row>1</row>
-    <cost>60</cost><prerequisites><li>LR_Tech_P_Brick</li></prerequisites><unlocks><li>Temple2</li></unlocks>
+    <cost>60</cost><prerequisites><li>LR_Tech_P_C1</li></prerequisites><unlocks><li>Temple2</li></unlocks>
     <order>1</order>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Water</defName>
+    <defName>LR_Tech_P_C3</defName>
+    <label>scribes</label>
+    <description>Clerks of the royal chancery in every city.</description>
+    <culture>Persian</culture>
+    <branch>Civic</branch>
+    <row>2</row>
+    <cost>50</cost><unlocks><li>Library1</li></unlocks>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C4</defName>
     <label>great qanats</label>
     <description>Water enough for great cities in the desert.</description>
     <culture>Persian</culture>
     <branch>Civic</branch>
-    <row>2</row>
-    <cost>100</cost><prerequisites><li>LR_Tech_P_Brick</li></prerequisites><unlocks><li>Granary3</li></unlocks>
+    <row>3</row>
+    <cost>100</cost><prerequisites><li>LR_Tech_P_C1</li></prerequisites><unlocks><li>Granary3</li></unlocks>
     <growth>1</growth>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Walls</defName>
+    <defName>LR_Tech_P_C5</defName>
     <label>great walls</label>
     <description>Walls like those of Ctesiphon and the Caspian Gates.</description>
     <culture>Persian</culture>
     <branch>Civic</branch>
-    <row>3</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_P_Brick</li></prerequisites><unlocks><li>Walls3</li></unlocks>
+    <row>4</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_P_C1</li></prerequisites><unlocks><li>Walls3</li></unlocks>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
-    <defName>LR_Tech_P_Fire</defName>
+    <defName>LR_Tech_P_C6</defName>
     <label>fires of Ardashir</label>
     <description>Royal fire temples, the holiest places of the realm.</description>
     <culture>Persian</culture>
     <branch>Civic</branch>
-    <row>4</row>
-    <cost>110</cost><prerequisites><li>LR_Tech_P_Magi</li></prerequisites><unlocks><li>Temple3</li></unlocks>
+    <row>5</row>
+    <cost>110</cost><prerequisites><li>LR_Tech_P_C2</li></prerequisites><unlocks><li>Temple3</li></unlocks>
     <order>1</order>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C7</defName>
+    <label>the royal library</label>
+    <description>Books of every people translated into Middle Persian.</description>
+    <culture>Persian</culture>
+    <branch>Civic</branch>
+    <row>6</row>
+    <cost>120</cost><prerequisites><li>LR_Tech_P_C3</li></prerequisites><unlocks><li>Library2</li></unlocks>
+    <researchPct>0.15</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C8</defName>
+    <label>the royal chancery</label>
+    <description>Viziers and governors who answer to the King of Kings.</description>
+    <culture>Persian</culture>
+    <branch>Civic</branch>
+    <row>7</row>
+    <cost>160</cost><prerequisites><li>LR_Tech_P_C2</li></prerequisites>
+    <order>1</order>
+    <upkeepPct>-0.05</upkeepPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C9</defName>
+    <label>the academy of Gundishapur</label>
+    <description>Scholars from Greece, Syria and India study together.</description>
+    <culture>Persian</culture>
+    <branch>Civic</branch>
+    <row>8</row>
+    <cost>200</cost><prerequisites><li>LR_Tech_P_C7</li></prerequisites><unlocks><li>Library3</li></unlocks>
+    <researchPct>0.2</researchPct>
+  </AgeOfMigrations.CampaignTechDef>
+  <AgeOfMigrations.CampaignTechDef>
+    <defName>LR_Tech_P_C10</defName>
+    <label>the king of kings</label>
+    <description>Ruler of Iran and non-Iran, beloved of the gods.</description>
+    <culture>Persian</culture>
+    <branch>Civic</branch>
+    <row>9</row>
+    <cost>300</cost><prerequisites><li>LR_Tech_P_C8</li><li>LR_Tech_P_C9</li></prerequisites>
+    <order>1</order>
+    <growth>1</growth>
   </AgeOfMigrations.CampaignTechDef>
 </Defs>
