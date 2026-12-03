@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <WorldObjectDef>
+    <defName>LR_Army</defName>
+    <label>army</label>
+    <description>An army on the march: battalions of soldiers with their baggage.</description>
+    <worldObjectClass>AgeOfMigrations.WorldObject_Army</worldObjectClass>
+    <texture>World/WorldObjects/Caravan</texture>
+    <useDynamicDrawer>true</useDynamicDrawer>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/LR_ArmyIcon</expandingIconTexture>
+    <expandingIconPriority>90</expandingIconPriority>
+    <expandMore>true</expandMore>
+    <canHaveFaction>true</canHaveFaction>
+    <selectable>true</selectable>
+    <saved>true</saved>
+  </WorldObjectDef>
+  <WorldObjectDef>
+    <defName>LR_Horde</defName>
+    <label>horde</label>
+    <description>A whole people on the move with wagons, herds and warriors, looking for new land to settle.</description>
+    <worldObjectClass>AgeOfMigrations.WorldObject_Army</worldObjectClass>
+    <texture>World/WorldObjects/Caravan</texture>
+    <useDynamicDrawer>true</useDynamicDrawer>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/LR_HordeIcon</expandingIconTexture>
+    <expandingIconPriority>90</expandingIconPriority>
+    <expandMore>true</expandMore>
+    <canHaveFaction>true</canHaveFaction>
+    <selectable>true</selectable>
+    <saved>true</saved>
+  </WorldObjectDef>
+</Defs>

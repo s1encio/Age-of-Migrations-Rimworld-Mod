@@ -38,6 +38,7 @@
     <order>0</order>
     <defense>0</defense>
     <growth>1</growth>
+    <requiresTech>Farms2</requiresTech>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -58,6 +59,7 @@
     <order>-1</order>
     <defense>0</defense>
     <growth>1</growth>
+    <requiresTech>Farms3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -78,6 +80,7 @@
     <order>0</order>
     <defense>0</defense>
     <growth>0</growth>
+    <research>1</research>
     <minLevel>1</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -98,6 +101,8 @@
     <order>1</order>
     <defense>0</defense>
     <growth>0</growth>
+    <requiresTech>Market2</requiresTech>
+    <research>2</research>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -118,6 +123,8 @@
     <order>1</order>
     <defense>0</defense>
     <growth>0</growth>
+    <requiresTech>Market3</requiresTech>
+    <research>3</research>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -158,6 +165,7 @@
     <order>0</order>
     <defense>1</defense>
     <growth>0</growth>
+    <requiresTech>Barracks2</requiresTech>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -178,6 +186,7 @@
     <order>1</order>
     <defense>2</defense>
     <growth>0</growth>
+    <requiresTech>Barracks3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -198,6 +207,7 @@
     <order>2</order>
     <defense>0</defense>
     <growth>0</growth>
+    <research>2</research>
     <minLevel>1</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -218,6 +228,8 @@
     <order>4</order>
     <defense>0</defense>
     <growth>0</growth>
+    <requiresTech>Temple2</requiresTech>
+    <research>4</research>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -238,6 +250,8 @@
     <order>6</order>
     <defense>0</defense>
     <growth>1</growth>
+    <requiresTech>Temple3</requiresTech>
+    <research>6</research>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -278,6 +292,7 @@
     <order>1</order>
     <defense>4</defense>
     <growth>0</growth>
+    <requiresTech>Walls2</requiresTech>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -298,6 +313,7 @@
     <order>2</order>
     <defense>7</defense>
     <growth>0</growth>
+    <requiresTech>Walls3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -338,6 +354,7 @@
     <order>-1</order>
     <defense>0</defense>
     <growth>0</growth>
+    <requiresTech>Workshops2</requiresTech>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -358,6 +375,7 @@
     <order>-2</order>
     <defense>0</defense>
     <growth>0</growth>
+    <requiresTech>Workshops3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -398,6 +416,7 @@
     <order>1</order>
     <defense>0</defense>
     <growth>1</growth>
+    <requiresTech>Granary2</requiresTech>
     <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
   <AgeOfMigrations.ProvinceBuildingDef>
@@ -418,6 +437,7 @@
     <order>2</order>
     <defense>0</defense>
     <growth>2</growth>
+    <requiresTech>Granary3</requiresTech>
     <minLevel>3</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
 </Defs>

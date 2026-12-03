@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.Sound;
+
+namespace AgeOfMigrations
+{
+    // =====================================================================================================================
+    // Campaign research: a tree per culture. Points come in every turn from temples, markets and the realm itself.
+    // =====================================================================================================================
+
+    public class CampaignTechDef : Def
+    {
+        public string culture;               // Roman, Barbarian, Persian
+        public string branch;                // Economy, Military, Civic
+        public int cost = 50;
+        public List<CampaignTechDef> prerequisites = new List<CampaignTechDef>();
+        public List<string> unlocks = new List<string>();   // keys named by buildings and units
+        public float goldPct, foodPct, manpowerPct, strengthPct;
+        public int order, growth;
+        public int row;                      // position in its branch column
+
+        public string Effects()
+        {
+            var p = new List<string>();
+            foreach (string k in unlocks)
+            {
+                var b = DefDatabase<ProvinceBuildingDef>.AllDefsListForReading.FirstOrDefault(d => d.requiresTech == k);
+                if (b != null) p.Add("unlocks " + b.LabelFor(culture));
+                foreach (var u in DefDatabase<CampaignUnitDef>.AllDefsListForReading.Where(u => u.requiresTech == k && u.culture == culture))
+                    p.Add("unlocks " + u.label);
+            }
+            if (goldPct != 0) p.Add($"{goldPct:+0%;-0%} gold");
+            if (foodPct != 0) p.Add($"{foodPct:+0%;-0%} food");
+            if (manpowerPct != 0) p.Add($"{manpowerPct:+0%;-0%} manpower");
+            if (strengthPct != 0) p.Add($"{strengthPct:+0%;-0%} army strength");
+            if (order != 0) p.Add($"{order:+#;-#} public order everywhere");
+            if (growth != 0) p.Add($"{growth:+#;-#} growth everywhere");
+            return string.Join(", ", p);
+        }
+    }
+
+    // =====================================================================================================================
+    // Units: a battalion stands for a much larger body of men (a cohort of hundreds is a battalion of 15), so a full
+    // army of 10 battalions is at most ~150 men on a battle map.
+    // =====================================================================================================================
+
+    public class CampaignUnitDef : Def
+    {
+        public string culture;
+        public List<FactionDef> factions;    // only these peoples, if set
+        public string kind = "Infantry";     // Infantry, Missile, Cavalry
+        public int men = 15;
+        public int cost = 300, turns = 1, upkeep = 15;
+        public float strength = 1f;          // per man
+        public int barracksTier = 1;
+        public string requiresTech;
+        public PawnKindDef pawnKind;         // for battles fought on a map
+
+        public string Summary => $"{men} men, {kind.ToLower()}, strength {Mathf.RoundToInt(men * strength * 10)}. {cost} gold, {men} manpower, {upkeep} upkeep a turn.";
+    }
+
+    public class ArmyUnit : IExposable
+    {
+        public CampaignUnitDef def;
+        public int men;
+        public ArmyUnit() { }
+        public ArmyUnit(CampaignUnitDef d) { def = d; men = d.men; }
+        public float Strength => men * def.strength * 10f;
+        public void ExposeData()
+        {
+            Scribe_Defs.Look(ref def, "def");
+            Scribe_Values.Look(ref men, "men");
+        }
+    }
+
+    // =====================================================================================================================
+    // Armies (and migrating hordes) on the world map
+    // =====================================================================================================================
+
+    public class WorldObject_Army : WorldObject
+    {
+        public const int MaxUnits = 10;
+        public string name;
+        public List<ArmyUnit> units = new List<ArmyUnit>();
+        public List<int> path = new List<int>();     // surface tiles still to walk, next first
+        public int destination = -1;
+        public Holding horde;                         // a migrating settlement, carried along
+
+        public bool IsHorde => horde != null;
+        public int Men => units.Sum(u => u.men);
+        public float Strength => units.Sum(u => u.Strength) * (1f + (WorldComponent_Campaign.Get?.TechStrengthPct ?? 0f));
+        public int Upkeep => units.Sum(u => u.def.upkeep);
+        public int Speed => IsHorde ? 4 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 9 : 6;
+
+        public override string Label => name ?? base.Label;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref name, "name");
+            Scribe_Collections.Look(ref units, "units", LookMode.Deep);
+            Scribe_Collections.Look(ref path, "path", LookMode.Value);
+            Scribe_Values.Look(ref destination, "destination", -1);
+            Scribe_Deep.Look(ref horde, "horde");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (units == null) units = new List<ArmyUnit>();
+                if (path == null) path = new List<int>();
+            }
+        }
+
+        public override Color ExpandingIconColor => Faction?.Color ?? Color.white;
+
+        public override string GetInspectString()
+        {
+            var lines = new List<string>();
+            if (IsHorde) lines.Add($"A migrating people (level {horde.level}, {horde.Built.Count()} buildings carried along).");
+            lines.Add($"{units.Count}/{MaxUnits} battalions, {Men} men, strength {Mathf.RoundToInt(Strength)}.");
+            foreach (var g in units.GroupBy(u => u.def)) lines.Add($"  {g.Count()} × {g.Key.label} ({g.Sum(u => u.men)} men)");
+            if (path.Count > 0) lines.Add($"Marching: {Mathf.CeilToInt(path.Count / (float)Speed)} turn(s) to go.");
+            else lines.Add("Right-click on the map to march.");
+            return string.Join("\n", lines);
+        }
+
+        public override void DrawExtraSelectionOverlays()
+        {
+            base.DrawExtraSelectionOverlays();
+            if (path.Count == 0) return;
+            var layer = Find.WorldGrid.Surface;
+            Vector3 prev = DrawPos;
+            for (int i = 0; i < path.Count; i++)
+            {
+                var p = layer.GetTileCenter(path[i]);
+                GenDraw.DrawWorldLineBetween(prev, p, i < Speed ? 1.6f : 0.8f);
+                prev = p;
+            }
+        }
+
+        public override IEnumerable<Gizmo> GetGizmos()
+        {
+            foreach (var g in base.GetGizmos()) yield return g;
+            var c = WorldComponent_Campaign.Get;
+            if (c == null || Faction != c.ruled) yield break;
+            if (IsHorde)
+                yield return new Command_Action
+                {
+                    defaultLabel = "Settle here",
+                    defaultDesc = "Found a new settlement on this spot, with every building the people carried along.",
+                    icon = ContentFinder<Texture2D>.Get("UI/Province/LR_Prov_Granary", false) ?? BaseContent.BadTex,
+                    action = () => c.SettleHorde(this)
+                };
+            var here = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Tile.tileId == Tile.tileId && s.Faction == c.ruled);
+            if (here != null && !IsHorde)
+                yield return new Command_Action
+                {
+                    defaultLabel = "Disband into garrison",
+                    defaultDesc = $"The army joins the garrison of {here.Name}.",
+                    icon = ContentFinder<Texture2D>.Get("UI/Province/LR_Prov_Barracks", false) ?? BaseContent.BadTex,
+                    action = () => { c.HoldingOf(here)?.garrison.AddRange(units); units.Clear(); Destroy(); }
+                };
+            if (path.Count > 0)
+                yield return new Command_Action
+                {
+                    defaultLabel = "Halt",
+                    defaultDesc = "Stop marching and stay here.",
+                    icon = ContentFinder<Texture2D>.Get("UI/Designators/Cancel", false) ?? BaseContent.BadTex,
+                    action = () => { path.Clear(); destination = -1; }
+                };
+        }
+
+        /// <summary>Plans a march to the tile: along land, around impassable mountains.</summary>
+        public bool OrderMarch(int target)
+        {
+            var p = Pathing.FindPath(Tile.tileId, target);
+            if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
+            path = p;
+            destination = target;
+            return true;
+        }
+    }
+
+    /// <summary>A* over the land tiles of the surface; mountains cost more, impassable ones and water are closed.</summary>
+    public static class Pathing
+    {
+        public static List<int> FindPath(int start, int goal)
+        {
+            var layer = Find.WorldGrid.Surface;
+            if (start == goal) return new List<int>();
+            if (!Passable(layer, goal)) return null;
+            var open = new SortedSet<(float f, int id)>();
+            var g = new Dictionary<int, float> { [start] = 0f };
+            var came = new Dictionary<int, int>();
+            var goalPos = layer.GetTileCenter(goal);
+            float step = Mathf.Max(0.01f, layer.AverageTileSize);
+            open.Add((0f, start));
+            var nb = new List<PlanetTile>();
+            int guard = 0;
+            while (open.Count > 0 && guard++ < 60000)
+            {
+                var cur = open.Min; open.Remove(cur);
+                if (cur.id == goal)
+                {
+                    var res = new List<int>();
+                    int x = goal;
+                    while (x != start) { res.Add(x); x = came[x]; }
+                    res.Reverse();
+                    return res;
+                }
+                layer.GetTileNeighbors(cur.id, nb);
+                foreach (var n in nb)
+                {
+                    int id = n.tileId;
+                    if (!Passable(layer, id)) continue;
+                    var t = layer[id];
+                    float cost = 1f + (t.hilliness == Hilliness.Mountainous ? 1.5f : t.hilliness == Hilliness.LargeHills ? 0.6f : 0f);
+                    float ng = g[cur.id] + cost;
+                    if (g.TryGetValue(id, out float old) && old <= ng) continue;
+                    if (g.ContainsKey(id)) open.Remove((old + (layer.GetTileCenter(id) - goalPos).magnitude / step, id));
+                    g[id] = ng; came[id] = cur.id;
+                    open.Add((ng + (layer.GetTileCenter(id) - goalPos).magnitude / step, id));
+                }
+            }
+            return null;
+        }
+
+        public static bool Passable(PlanetLayer layer, int id)
+        {
+            var t = layer[id];
+            return t != null && !t.WaterCovered && t.hilliness != Hilliness.Impassable;
+        }
+    }
+
+    // =====================================================================================================================
+    // Windows: recruitment and army raising for one settlement; the campaign research tree
+    // =====================================================================================================================
+
+    public class Dialog_Military : Window
+    {
+        private readonly Holding h;
+        private Vector2 scroll;
+        public Dialog_Military(Holding h)
+        {
+            this.h = h;
+            doCloseX = true; draggable = true; preventCameraMotion = false; absorbInputAroundWindow = false; closeOnClickedOutside = false;
+        }
+        public override Vector2 InitialSize => new Vector2(720f, 560f);
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            var c = WorldComponent_Campaign.Get;
+            if (c == null || h.settlement == null || h.settlement.Destroyed) { Close(); return; }
+            string culture = c.Culture;
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"{h.settlement.Name}: recruitment");
+            Text.Font = GameFont.Small;
+            var barracks = h.Built.FirstOrDefault(b => b.chain == "Barracks");
+            GUI.color = new Color(0.82f, 0.64f, 0.32f);
+            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f),
+                barracks == null ? "Build barracks in this settlement to recruit troops." : $"{barracks.LabelFor(culture)} (tier {barracks.tier}). Treasury {c.treasury} gold, manpower {c.manpower}.");
+            GUI.color = Color.white;
+
+            // available units
+            float y = 64f;
+            var list = c.UnitsFor(c.ruled).ToList();
+            var left = new Rect(0f, y, inRect.width * 0.56f, inRect.height - y);
+            var view = new Rect(0f, 0f, left.width - 16f, list.Count * 62f);
+            Widgets.BeginScrollView(left, ref scroll, view);
+            float uy = 0f;
+            foreach (var u in list)
+            {
+                var row = new Rect(0f, uy, view.width, 58f);
+                Widgets.DrawBoxSolid(row, new Color(0f, 0f, 0f, 0.25f));
+                Widgets.Label(new Rect(row.x + 8f, row.y + 4f, row.width - 120f, 24f), u.LabelCap);
+                Text.Font = GameFont.Tiny;
+                Widgets.Label(new Rect(row.x + 8f, row.y + 26f, row.width - 120f, 30f), u.Summary);
+                Text.Font = GameFont.Small;
+                string why = c.CanRecruit(h, u);
+                var br = new Rect(row.xMax - 104f, row.y + 12f, 96f, 32f);
+                if (why == null) { if (Widgets.ButtonText(br, "Recruit")) c.Recruit(h, u); }
+                else { GUI.color = Color.gray; Widgets.ButtonText(br, "Recruit", true, true, false); GUI.color = Color.white; TooltipHandler.TipRegion(br, why); }
+                TooltipHandler.TipRegion(row, u.description);
+                uy += 62f;
+            }
+            Widgets.EndScrollView();
+
+            // queue and garrison
+            var right = new Rect(left.xMax + 12f, y, inRect.width - left.width - 12f, inRect.height - y);
+            float ry = right.y;
+            Widgets.Label(new Rect(right.x, ry, right.width, 24f), "Training:");
+            ry += 24f;
+            if (h.recruiting.Count == 0) { GUI.color = Color.gray; Widgets.Label(new Rect(right.x, ry, right.width, 24f), "  nothing"); GUI.color = Color.white; ry += 24f; }
+            for (int i = 0; i < h.recruiting.Count; i++)
+            {
+                var q = h.recruiting[i];
+                Widgets.Label(new Rect(right.x, ry, right.width - 30f, 24f), $"  {q.def.label} ({q.turns} turn{(q.turns == 1 ? "" : "s")})");
+                if (Widgets.ButtonText(new Rect(right.xMax - 26f, ry, 24f, 22f), "×")) { c.CancelRecruit(h, i); break; }
+                ry += 24f;
+            }
+            ry += 10f;
+            Widgets.Label(new Rect(right.x, ry, right.width, 24f), $"Garrison: {h.garrison.Count} battalions, {h.garrison.Sum(g => g.men)} men");
+            ry += 24f;
+            foreach (var g in h.garrison.GroupBy(x => x.def))
+            {
+                Widgets.Label(new Rect(right.x, ry, right.width, 24f), $"  {g.Count()} × {g.Key.label}");
+                ry += 22f;
+            }
+            ry += 10f;
+            if (h.garrison.Count > 0 && Widgets.ButtonText(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
+            {
+                var army = c.RaiseArmy(h);
+                Close();
+                if (army != null) CameraJumper.TryJumpAndSelect(army);
+            }
+        }
+    }
+
+    public class Dialog_CampaignResearch : Window
+    {
+        public Dialog_CampaignResearch()
+        {
+            doCloseX = true; forcePause = true; absorbInputAroundWindow = true; closeOnClickedOutside = true;
+        }
+        public override Vector2 InitialSize => new Vector2(Mathf.Min(UI.screenWidth - 40f, 1100f), Mathf.Min(UI.screenHeight - 60f, 700f));
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            var c = WorldComponent_Campaign.Get;
+            if (c == null) { Close(); return; }
+            string culture = c.Culture;
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"Knowledge of the {c.ruled?.def.label}");
+            Text.Font = GameFont.Small;
+            GUI.color = new Color(0.82f, 0.64f, 0.32f);
+            string cur = c.researching != null ? $"Studying {c.researching.LabelCap}: {c.researchProgress}/{c.researching.cost}" : "Choose what to study next.";
+            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f), $"{cur}   ·   {c.ResearchPerTurn} research a turn");
+            GUI.color = Color.white;
+            string[] branches = { "Economy", "Military", "Civic" };
+            float colW = (inRect.width - 40f) / 3f;
+            for (int b = 0; b < 3; b++)
+            {
+                float x = b * (colW + 20f);
+                Text.Anchor = TextAnchor.MiddleCenter;
+                Widgets.Label(new Rect(x, 66f, colW, 26f), branches[b].ToUpper());
+                Text.Anchor = TextAnchor.UpperLeft;
+                var techs = DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture && t.branch == branches[b]).OrderBy(t => t.row).ToList();
+                float y = 96f;
+                foreach (var t in techs)
+                {
+                    var r = new Rect(x, y, colW, 96f);
+                    bool done = c.known.Contains(t), now = c.researching == t, avail = c.CanResearch(t);
+                    Widgets.DrawBoxSolid(r, done ? new Color(0.25f, 0.35f, 0.18f, 0.9f) : now ? new Color(0.45f, 0.34f, 0.14f, 0.9f) : avail ? new Color(0.18f, 0.16f, 0.13f, 0.95f) : new Color(0.1f, 0.1f, 0.1f, 0.8f));
+                    GUI.color = new Color(0.82f, 0.64f, 0.32f, done || avail || now ? 1f : 0.4f);
+                    Widgets.DrawBox(r, 1);
+                    GUI.color = done || avail || now ? Color.white : Color.gray;
+                    Widgets.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 16f, 24f), t.LabelCap + (done ? "  ✓" : ""));
+                    Text.Font = GameFont.Tiny;
+                    Widgets.Label(new Rect(r.x + 8f, r.y + 26f, r.width - 16f, 46f), t.Effects());
+                    Widgets.Label(new Rect(r.x + 8f, r.yMax - 20f, r.width - 16f, 18f),
+                        done ? "Known" : now ? $"Studying: {c.researchProgress}/{t.cost}" : $"{t.cost} research" + (t.prerequisites.Count > 0 ? "   ·   needs " + string.Join(", ", t.prerequisites.Select(p => p.label)) : ""));
+                    Text.Font = GameFont.Small;
+                    GUI.color = Color.white;
+                    TooltipHandler.TipRegion(r, t.description);
+                    if (avail && !now && Widgets.ButtonInvisible(r)) { c.researching = t; c.researchProgress = 0; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                    y += 104f;
+                }
+            }
+        }
+    }
+}

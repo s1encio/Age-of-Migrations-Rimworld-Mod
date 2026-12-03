@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Roman_LimitaneiSpearmen</defName>
+    <label>limitanei spearmen</label>
+    <description>Frontier troops with spear and oval shield: cheap, steady, not glorious.</description>
+    <culture>Roman</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>250</cost>
+    <turns>1</turns>
+    <upkeep>12</upkeep>
+    <strength>0.9</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Roman_Sagittarii</defName>
+    <label>sagittarii</label>
+    <description>Roman foot archers with composite bows.</description>
+    <culture>Roman</culture>
+    <kind>Missile</kind>
+    <men>5</men>
+    <cost>200</cost>
+    <turns>1</turns>
+    <upkeep>10</upkeep>
+    <strength>1.3</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Roman_Comitatenses</defName>
+    <label>comitatenses</label>
+    <description>The field army: well-armoured swordsmen and spearmen who march where they are needed.</description>
+    <culture>Roman</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>450</cost>
+    <turns>2</turns>
+    <upkeep>18</upkeep>
+    <strength>1.2</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitLine2</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Roman_Equites</defName>
+    <label>equites</label>
+    <description>Roman horsemen in mail, with spear and spatha.</description>
+    <culture>Roman</culture>
+    <kind>Cavalry</kind>
+    <men>8</men>
+    <cost>500</cost>
+    <turns>2</turns>
+    <upkeep>25</upkeep>
+    <strength>2.0</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitCavalry</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Roman_Palatini</defName>
+    <label>palatini</label>
+    <description>The emperor's own regiments: the best infantry of the empire.</description>
+    <culture>Roman</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>800</cost>
+    <turns>3</turns>
+    <upkeep>35</upkeep>
+    <strength>1.6</strength>
+    <barracksTier>3</barracksTier><requiresTech>UnitElite</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_SpearLevy</defName>
+    <label>spear levy</label>
+    <description>Free farmers called to war with spear and shield.</description>
+    <culture>Barbarian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>200</cost>
+    <turns>1</turns>
+    <upkeep>10</upkeep>
+    <strength>0.8</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_SlingersAndArchers</defName>
+    <label>slingers and archers</label>
+    <description>Young men with slings and hunting bows.</description>
+    <culture>Barbarian</culture>
+    <kind>Missile</kind>
+    <men>5</men>
+    <cost>150</cost>
+    <turns>1</turns>
+    <upkeep>8</upkeep>
+    <strength>1.1</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_SwordWarriors</defName>
+    <label>sword warriors</label>
+    <description>Seasoned warriors with sword, seax and mail for the lucky ones.</description>
+    <culture>Barbarian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>350</cost>
+    <turns>2</turns>
+    <upkeep>15</upkeep>
+    <strength>1.1</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitLine2</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_Horsemen</defName>
+    <label>horsemen</label>
+    <description>Nobles and their followers on horseback.</description>
+    <culture>Barbarian</culture>
+    <kind>Cavalry</kind>
+    <men>8</men>
+    <cost>400</cost>
+    <turns>2</turns>
+    <upkeep>22</upkeep>
+    <strength>1.8</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitCavalry</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_NobleWarband</defName>
+    <label>noble warband</label>
+    <description>The king's sworn companions, the best-armed men of the people.</description>
+    <culture>Barbarian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>32</upkeep>
+    <strength>1.6</strength>
+    <barracksTier>3</barracksTier><requiresTech>UnitElite</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Persian_PaighanSpearmen</defName>
+    <label>paighan spearmen</label>
+    <description>Levied infantry with spear and wicker shield.</description>
+    <culture>Persian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>250</cost>
+    <turns>1</turns>
+    <upkeep>12</upkeep>
+    <strength>0.9</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Persian_Archers</defName>
+    <label>archers</label>
+    <description>Persian archers, the best in the world, with powerful composite bows.</description>
+    <culture>Persian</culture>
+    <kind>Missile</kind>
+    <men>5</men>
+    <cost>220</cost>
+    <turns>1</turns>
+    <upkeep>10</upkeep>
+    <strength>1.5</strength>
+    <barracksTier>1</barracksTier>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Persian_DailamiteInfantry</defName>
+    <label>dailamite infantry</label>
+    <description>Hardy hillmen from Daylam with sword, axe and javelins.</description>
+    <culture>Persian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>450</cost>
+    <turns>2</turns>
+    <upkeep>18</upkeep>
+    <strength>1.25</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitLine2</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Persian_Savaran</defName>
+    <label>savaran</label>
+    <description>Armoured noble cavalry, lance and bow: the heart of the Persian army.</description>
+    <culture>Persian</culture>
+    <kind>Cavalry</kind>
+    <men>8</men>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>30</upkeep>
+    <strength>2.4</strength>
+    <barracksTier>2</barracksTier><requiresTech>UnitCavalry</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Persian_RoyalGuard</defName>
+    <label>royal guard</label>
+    <description>The King of Kings' guard, armoured from head to foot.</description>
+    <culture>Persian</culture>
+    <kind>Infantry</kind>
+    <men>15</men>
+    <cost>800</cost>
+    <turns>3</turns>
+    <upkeep>35</upkeep>
+    <strength>1.7</strength>
+    <barracksTier>3</barracksTier><requiresTech>UnitElite</requiresTech>
+  </AgeOfMigrations.CampaignUnitDef>
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Barbarian_HunHorseArchers</defName>
+    <label>hun horse archers</label>
+    <description>Hunnic riders who shoot from the saddle and vanish before the enemy can close.</description>
+    <culture>Barbarian</culture>
+    <kind>Cavalry</kind>
+    <men>8</men>
+    <cost>450</cost>
+    <turns>2</turns>
+    <upkeep>22</upkeep>
+    <strength>2.2</strength>
+    <barracksTier>1</barracksTier>
+    <factions><li>LR_Huns</li></factions>
+  </AgeOfMigrations.CampaignUnitDef>
+</Defs>

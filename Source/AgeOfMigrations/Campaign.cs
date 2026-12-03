@@ -22,8 +22,9 @@ namespace AgeOfMigrations
         public int tier = 1;
         public string labelRoman, labelBarbarian, labelPersian;
         public int cost = 300, turns = 2, upkeep;
-        public int gold, food, manpower, order, defense, growth;
+        public int gold, food, manpower, order, defense, growth, research;
         public int minLevel = 1;
+        public string requiresTech;
         public string iconPath;
         [Unsaved] private Texture2D icon;
 
@@ -46,6 +47,7 @@ namespace AgeOfMigrations
             if (order != 0) p.Add($"{order:+#;-#} public order");
             if (defense != 0) p.Add($"{defense:+#;-#} defence");
             if (growth != 0) p.Add($"{growth:+#;-#} growth");
+            if (research != 0) p.Add($"{research:+#;-#} research");
             if (upkeep != 0) p.Add($"-{upkeep} upkeep");
             return string.Join(", ", p);
         }
@@ -60,6 +62,8 @@ namespace AgeOfMigrations
         public List<ProvinceBuildingDef> slots = new List<ProvinceBuildingDef>();
         public int buildSlot = -1, turnsLeft;
         public ProvinceBuildingDef building;
+        public List<ArmyUnit> garrison = new List<ArmyUnit>();
+        public List<RecruitOrder> recruiting = new List<RecruitOrder>();
 
         public int SlotCount => Mathf.Clamp(level + 1, 2, 6);
 
@@ -72,7 +76,14 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
             Scribe_Values.Look(ref turnsLeft, "turnsLeft");
             Scribe_Defs.Look(ref building, "building");
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && slots == null) slots = new List<ProvinceBuildingDef>();
+            Scribe_Collections.Look(ref garrison, "garrison", LookMode.Deep);
+            Scribe_Collections.Look(ref recruiting, "recruiting", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (slots == null) slots = new List<ProvinceBuildingDef>();
+                if (garrison == null) garrison = new List<ArmyUnit>();
+                if (recruiting == null) recruiting = new List<RecruitOrder>();
+            }
         }
 
         public void EnsureSlots()
@@ -83,17 +94,32 @@ namespace AgeOfMigrations
         public IEnumerable<ProvinceBuildingDef> Built => slots.Where(b => b != null);
 
         // per-turn yields of this province
-        public int Gold => 40 * level + Built.Sum(b => b.gold - b.upkeep);
+        public int Gold => 20 * level + Built.Sum(b => b.gold - b.upkeep);
+        public int Research => Built.Sum(b => b.research);
         public int Food => 2 - 2 * level + Built.Sum(b => b.food);
         public int Manpower => 2 + Built.Sum(b => b.manpower);
-        public int Order => 2 - level + Built.Sum(b => b.order);
+        public int Order => 2 - level + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0);
         public int Defense => level + Built.Sum(b => b.defense);
         public int Growth => 1 + Built.Sum(b => b.growth);
         public float GrowthNeeded => 3f + level * 2f;
     }
 
+    public class RecruitOrder : IExposable
+    {
+        public CampaignUnitDef def;
+        public int turns;
+        public void ExposeData()
+        {
+            Scribe_Defs.Look(ref def, "def");
+            Scribe_Values.Look(ref turns, "turns");
+        }
+    }
+
     public class WorldComponent_Campaign : WorldComponent
     {
+        public List<CampaignTechDef> known = new List<CampaignTechDef>();
+        public CampaignTechDef researching;
+        public int researchProgress;
         public Faction ruled;
         public int turn;
         public int treasury = 2000;
@@ -129,8 +155,12 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref lastIncome, "lastIncome");
             Scribe_Values.Look(ref lastFood, "lastFood");
             Scribe_Collections.Look(ref holdings, "holdings", LookMode.Deep);
+            Scribe_Collections.Look(ref known, "known", LookMode.Def);
+            Scribe_Defs.Look(ref researching, "researching");
+            Scribe_Values.Look(ref researchProgress, "researchProgress");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                if (known == null) known = new List<CampaignTechDef>();
                 if (holdings == null) holdings = new List<Holding>();
                 holdings.RemoveAll(h => h?.settlement == null);
             }
@@ -144,7 +174,8 @@ namespace AgeOfMigrations
             treasury = 2000;
             manpower = 40;
             holdings.Clear();
-            SyncHoldings();
+            known.Clear(); researching = null; researchProgress = 0;
+            SyncHoldings(true);
             var me = Faction.OfPlayer;
             if (me != null && f != me)
             {
@@ -159,7 +190,7 @@ namespace AgeOfMigrations
         }
 
         /// <summary>Settlements gained or lost since the last turn.</summary>
-        public void SyncHoldings()
+        public void SyncHoldings(bool initial = false)
         {
             if (ruled == null) return;
             holdings.RemoveAll(h => h.settlement == null || h.settlement.Destroyed || h.settlement.Faction != ruled);
@@ -170,20 +201,209 @@ namespace AgeOfMigrations
                     : SettlementKinds.TryGet(s, out bool camp, out _) && camp ? 1 : 3;
                 var h = new Holding { settlement = s, level = level };
                 h.EnsureSlots();
+                if (initial && level >= 3)
+                {
+                    var units = UnitsFor(ruled).Where(u => u.barracksTier == 1 && u.requiresTech.NullOrEmpty()).ToList();
+                    var inf = units.FirstOrDefault(u => u.kind == "Infantry");
+                    var mis = units.FirstOrDefault(u => u.kind == "Missile") ?? units.FirstOrDefault(u => u.kind == "Cavalry");
+                    for (int i = 0; i < (level >= 4 ? 4 : 2); i++) if (inf != null) h.garrison.Add(new ArmyUnit(inf));
+                    for (int i = 0; i < (level >= 4 ? 2 : 1); i++) if (mis != null) h.garrison.Add(new ArmyUnit(mis));
+                }
                 holdings.Add(h);
             }
         }
 
         public Holding HoldingOf(Settlement s) => holdings.FirstOrDefault(h => h.settlement == s);
 
-        public int Income => holdings.Sum(h => h.Gold);
-        public int FoodSurplus => holdings.Sum(h => h.Food);
-        public int ManpowerPerTurn => holdings.Sum(h => h.Manpower);
+        public IEnumerable<WorldObject_Army> Armies =>
+            Find.WorldObjects.AllWorldObjects.OfType<WorldObject_Army>().Where(a => a.Faction == ruled && !a.Destroyed);
+        public IEnumerable<Holding> Hordes => Armies.Where(a => a.IsHorde).Select(a => a.horde);
+
+        public float TechGoldPct => known.Sum(t => t.goldPct);
+        public float TechFoodPct => known.Sum(t => t.foodPct);
+        public float TechManpowerPct => known.Sum(t => t.manpowerPct);
+        public float TechStrengthPct => known.Sum(t => t.strengthPct);
+        public int TechOrder => known.Sum(t => t.order);
+        public int TechGrowth => known.Sum(t => t.growth);
+
+        public int Upkeep => holdings.Sum(h => h.garrison.Sum(u => u.def.upkeep)) + Armies.Sum(a => a.Upkeep);
+        public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + Hordes.Sum(h => h.Gold) / 2) * (1f + TechGoldPct)) - Upkeep;
+        public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
+        public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
+        public int ResearchPerTurn => 4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2;
+
+        // ------------------------------------------------------------- research
+        public bool CanResearch(CampaignTechDef t) => !known.Contains(t) && t.prerequisites.All(known.Contains);
+        public bool Knows(string key) => key.NullOrEmpty() || known.Any(t => t.unlocks.Contains(key));
+
+        // ------------------------------------------------------------- recruitment and armies
+        public static readonly HashSet<string> Nomads = new HashSet<string> { "LR_Huns", "LR_Visigoths", "LR_Ostrogoths", "LR_Vandals" };
+        public bool CanMigrate => ruled != null && Nomads.Contains(ruled.def.defName);
+
+        public IEnumerable<CampaignUnitDef> UnitsFor(Faction f) =>
+            DefDatabase<CampaignUnitDef>.AllDefsListForReading.Where(u => u.culture == CultureOf(f?.def) && (u.factions.NullOrEmpty() || u.factions.Contains(f.def)))
+                .OrderBy(u => u.barracksTier).ThenBy(u => u.cost);
+
+        public string CanRecruit(Holding h, CampaignUnitDef u)
+        {
+            var b = h.Built.FirstOrDefault(x => x.chain == "Barracks");
+            if (b == null) return "Needs barracks in this settlement.";
+            if (b.tier < u.barracksTier) return $"Needs barracks of tier {u.barracksTier}.";
+            if (!Knows(u.requiresTech)) return "Not yet researched.";
+            if (h.recruiting.Count >= 3) return "Already training three battalions here.";
+            if (treasury < u.cost) return $"Needs {u.cost} gold.";
+            if (manpower < u.men) return $"Needs {u.men} manpower.";
+            return null;
+        }
+
+        public void Recruit(Holding h, CampaignUnitDef u)
+        {
+            treasury -= u.cost; manpower -= u.men;
+            h.recruiting.Add(new RecruitOrder { def = u, turns = u.turns });
+            SoundDefOf.Tick_High.PlayOneShotOnCamera();
+        }
+
+        public void CancelRecruit(Holding h, int i)
+        {
+            var o = h.recruiting[i];
+            treasury += o.def.cost; manpower += o.def.men;
+            h.recruiting.RemoveAt(i);
+        }
+
+        private WorldObject_Army NewArmy(PlanetTile tile, string name, bool horde)
+        {
+            var def = DefDatabase<WorldObjectDef>.GetNamed(horde ? "LR_Horde" : "LR_Army");
+            var a = (WorldObject_Army)WorldObjectMaker.MakeWorldObject(def);
+            a.SetFaction(ruled);
+            a.Tile = tile;
+            a.name = name;
+            Find.WorldObjects.Add(a);
+            return a;
+        }
+
+        public WorldObject_Army RaiseArmy(Holding h)
+        {
+            if (h.garrison.Count == 0) return null;
+            int n = Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits);
+            var a = NewArmy(h.settlement.Tile, "Army of " + h.settlement.Name, false);
+            a.units.AddRange(h.garrison.Take(n));
+            h.garrison.RemoveRange(0, n);
+            return a;
+        }
+
+        public void Migrate(Holding h)
+        {
+            var s = h.settlement;
+            var a = NewArmy(s.Tile, "Horde of " + s.Name, true);
+            a.units.AddRange(h.garrison.Take(WorldObject_Army.MaxUnits));
+            h.garrison.Clear();
+            h.recruiting.Clear();
+            h.building = null; h.buildSlot = -1;
+            h.settlement = null;
+            a.horde = h;
+            holdings.Remove(h);
+            s.Destroy();
+            Territory.Invalidate();
+            CameraJumper.TryJumpAndSelect(a);
+            Messages.Message($"The people of {s.Name} pack their wagons. Right-click on the map to lead them to new lands, then settle.", MessageTypeDefOf.NeutralEvent, false);
+        }
+
+        public void SettleHorde(WorldObject_Army a)
+        {
+            if (!TileFinder.IsValidTileForNewSettlement(a.Tile))
+            {
+                Messages.Message("You cannot settle here: too close to another settlement, or bad ground.", MessageTypeDefOf.RejectInput, false);
+                return;
+            }
+            var s = (Settlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Settlement);
+            s.SetFaction(ruled);
+            s.Tile = a.Tile;
+            s.Name = SettlementNameGenerator.GenerateSettlementName(s, ruled.def.settlementNameMaker);
+            Find.WorldObjects.Add(s);
+            var h = a.horde;
+            h.settlement = s;
+            h.garrison.AddRange(a.units);
+            holdings.Add(h);
+            a.units.Clear(); a.horde = null;
+            a.Destroy();
+            Territory.Invalidate();
+            CameraJumper.TryJumpAndSelect(s);
+            Messages.Message($"Your people settle and found {s.Name}.", MessageTypeDefOf.PositiveEvent, false);
+        }
+
+        public static float DefenseOf(Settlement s)
+        {
+            float b = GameComponent_RomanCapitals.IsCapital(s, out _) ? 1500f : SettlementKinds.TryGet(s, out bool camp, out _) && camp ? 450f : 800f;
+            return b * (0.85f + 0.3f * ((s.Tile.tileId * 7919) % 100) / 100f);
+        }
+
+        public static void DeclareWar(Faction a, Faction b)
+        {
+            if (a == null || b == null || a == b || a.HostileTo(b)) return;
+            a.TryAffectGoodwillWith(b, -200, false, false);
+            var me = Faction.OfPlayer;
+            if (me != a && me != b && !me.HostileTo(b)) me.TryAffectGoodwillWith(b, -200, false, false);
+            Messages.Message($"The {a.Name} declare war on the {b.Name}.", MessageTypeDefOf.ThreatBig, false);
+        }
+
+        private void Assault(WorldObject_Army a, Settlement s, List<string> report)
+        {
+            DeclareWar(ruled, s.Faction);
+            float def = DefenseOf(s), atk = a.Strength;
+            float roll = atk / def * Rand.Range(0.8f, 1.25f);
+            if (roll >= 1f)
+            {
+                float loss = Mathf.Clamp(0.35f / roll, 0.05f, 0.5f);
+                Bleed(a, loss);
+                string old = s.Faction.Name;
+                s.SetFaction(ruled);
+                Territory.Invalidate();
+                a.path.Clear(); a.destination = -1;
+                report.Add($"Victory! {a.Label} has taken {s.Name} from the {old} ({Mathf.RoundToInt(loss * 100)}% losses).");
+            }
+            else
+            {
+                Bleed(a, Rand.Range(0.45f, 0.75f));
+                a.path.Clear(); a.destination = -1;
+                report.Add($"Defeat at {s.Name}: {a.Label} was thrown back with heavy losses.");
+                if (a.units.Count == 0 && !a.IsHorde) a.Destroy();
+            }
+        }
+
+        private static void Bleed(WorldObject_Army a, float frac)
+        {
+            foreach (var u in a.units) u.men = Mathf.Max(0, u.men - Mathf.CeilToInt(u.men * frac * Rand.Range(0.7f, 1.3f)));
+            a.units.RemoveAll(u => u.men <= 0);
+        }
+
+        private void MoveArmies(List<string> report)
+        {
+            var layer = Find.WorldGrid.Surface;
+            foreach (var a in Armies.ToList())
+            {
+                for (int step = 0; step < a.Speed && a.path.Count > 0; step++)
+                {
+                    int next = a.path[0];
+                    var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != ruled && x.Faction != null);
+                    if (foe != null)
+                    {
+                        if (a.IsHorde) { a.path.Clear(); break; }
+                        Assault(a, foe, report);
+                        if (!a.Destroyed && foe.Faction == ruled) a.Tile = new PlanetTile(next, layer);
+                        break;
+                    }
+                    a.path.RemoveAt(0);
+                    a.Tile = new PlanetTile(next, layer);
+                }
+                if (!a.Destroyed && a.path.Count == 0) a.destination = -1;
+            }
+        }
 
         public bool CanBuild(Holding h, int slot, ProvinceBuildingDef d, out string reason)
         {
             reason = null;
             if (h.building != null) { reason = "Already building something here."; return false; }
+            if (!Knows(d.requiresTech)) { reason = "Not yet researched."; return false; }
             if (d.minLevel > h.level) { reason = $"Needs a settlement of level {d.minLevel}."; return false; }
             if (treasury < d.cost) { reason = $"Needs {d.cost} gold."; return false; }
             var current = slot >= 0 && slot < h.slots.Count ? h.slots[slot] : null;
@@ -209,13 +429,33 @@ namespace AgeOfMigrations
         public void EndTurn()
         {
             SyncHoldings();
+            var report = new List<string>();
+            MoveArmies(report);
+            SyncHoldings();
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;
             manpower += ManpowerPerTurn;
-            var report = new List<string>();
+            if (researching != null)
+            {
+                researchProgress += ResearchPerTurn;
+                if (researchProgress >= researching.cost)
+                {
+                    known.Add(researching);
+                    report.Add($"Research complete: {researching.LabelCap}. {researching.Effects()}");
+                    researching = null; researchProgress = 0;
+                }
+            }
+            else report.Add("Nothing is being researched: open Research on the bottom bar.");
             foreach (var h in holdings)
             {
+                for (int i = h.recruiting.Count - 1; i >= 0; i--)
+                {
+                    if (--h.recruiting[i].turns > 0) continue;
+                    h.garrison.Add(new ArmyUnit(h.recruiting[i].def));
+                    report.Add($"{h.settlement.Name}: {h.recruiting[i].def.label} ready.");
+                    h.recruiting.RemoveAt(i);
+                }
                 if (h.building != null && --h.turnsLeft <= 0)
                 {
                     h.EnsureSlots();
@@ -224,7 +464,7 @@ namespace AgeOfMigrations
                     h.building = null; h.buildSlot = -1;
                 }
                 // growth needs food; a starving realm does not grow
-                if (lastFood >= 0) h.growth += h.Growth;
+                if (lastFood >= 0) h.growth += h.Growth + TechGrowth;
                 if (h.growth >= h.GrowthNeeded && h.level < 5)
                 {
                     h.growth -= h.GrowthNeeded;
@@ -335,6 +575,24 @@ namespace AgeOfMigrations
             TooltipHandler.TipRegion(et, $"Let the season pass.\nIncome next turn: {c.Income:+#;-#;0} gold, food {c.FoodSurplus:+#;-#;0}, {c.ManpowerPerTurn} recruits.");
             if (Widgets.ButtonInvisible(et)) c.EndTurn();
 
+            // right-click: march the selected army
+            if (Find.WorldSelector.SingleSelectedObject is WorldObject_Army army && army.Faction == c.ruled &&
+                Event.current.type == EventType.MouseDown && Event.current.button == 1)
+            {
+                PlanetTile t = GenWorld.MouseTile(false);
+                if (t.Valid)
+                {
+                    Event.current.Use();
+                    var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == t.tileId && x.Faction != null && x.Faction != c.ruled);
+                    if (foe != null && army.IsHorde)
+                        Messages.Message("A migrating people cannot storm a settlement: raise an army first.", MessageTypeDefOf.RejectInput, false);
+                    else if (foe != null && !foe.Faction.HostileTo(c.ruled))
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation($"Attacking {foe.Name} means war with the {foe.Faction.Name}. Declare war?",
+                            () => { WorldComponent_Campaign.DeclareWar(c.ruled, foe.Faction); army.OrderMarch(t.tileId); }, true));
+                    else army.OrderMarch(t.tileId);
+                }
+            }
+
             // the selected province
             if (Find.WorldSelector.SingleSelectedObject is Settlement s && s.Faction == c.ruled)
             {
@@ -439,6 +697,17 @@ namespace AgeOfMigrations
             // visit
             var vb = new Rect(inner.xMax - 150f, inner.yMax - 30f, 150f, 30f);
             if (Widgets.ButtonText(vb, "Visit the town")) VisitTown(h.settlement);
+            var rb = new Rect(inner.xMax - 150f - 160f, inner.yMax - 30f, 150f, 30f);
+            int g = h.garrison.Count;
+            if (Widgets.ButtonText(rb, g > 0 ? $"Troops ({g})" : "Troops")) Find.WindowStack.Add(new Dialog_Military(h));
+            if (c.CanMigrate && c.holdings.Count > 1)
+            {
+                var mb = new Rect(inner.xMax - 150f - 320f, inner.yMax - 30f, 150f, 30f);
+                if (Widgets.ButtonText(mb, "Migrate"))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                        $"Pack up {h.settlement.Name} and move? The settlement leaves the map and its people travel as a horde, " +
+                        "carrying their buildings with them, until you settle again.", () => c.Migrate(h)));
+            }
             GameComponent_TopBar.BlockClicks(r);
         }
 
