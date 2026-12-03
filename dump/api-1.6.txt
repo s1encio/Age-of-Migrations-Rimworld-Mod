@@ -1,463 +1,36 @@
-=================== RimWorld.Planet.WorldGenerator
-using System.Collections.Generic;
-using Verse;
-namespace RimWorld.Planet;
-public static class WorldGenerator
-{
-	public const float DefaultPlanetCoverage = 0.3f;
-	public const float DefaultPlanetCoverageOdyssey = 0.5f;
-	public const OverallRainfall DefaultOverallRainfall = OverallRainfall.Normal;
-	public const OverallPopulation DefaultOverallPopulation = OverallPopulation.Normal;
-	public const OverallTemperature DefaultOverallTemperature = OverallTemperature.Normal;
-	public const LandmarkDensity DefaultLandmarkDensity = LandmarkDensity.Normal;
-	public const float DefaultPollutionCoverage = 0.05f;
-	private static List<GameSetupStepDef> cachedGenSteps;
-	private static extern List<GameSetupStepDef> GameSetupStepsInOrder { get; }
-	public static extern World GenerateWorld(float planetCoverage, string seedString, OverallRainfall overallRainfall, OverallTemperature overallTemperature, OverallPopulation population, LandmarkDensity landmarkDensity, List<FactionDef> factions = null, float pollution = 0f);
-	public static extern void GeneratePlanetLayer(PlanetLayer layer, string seedString, int seed);
-	public static extern void GenerateWithoutWorldData(string seedString);
-	public static extern void GenerateFromScribe(string seedString);
-	private static extern int GetSeedPart(List<WorldGenStepDef> genSteps, int index);
-	private static extern int GetSeedFromSeedString(string seedString);
-}
-=================== RimWorld.Page_CreateWorldParams
-using System.Collections.Generic;
+=================== RimWorld.GameEnder
 using RimWorld.Planet;
-using UnityEngine;
-namespace RimWorld;
-public class Page_CreateWorldParams : Page
-{
-	private bool initialized;
-	private string seedString;
-	private float planetCoverage;
-	private OverallRainfall rainfall;
-	private OverallTemperature temperature;
-	private OverallPopulation population;
-	private LandmarkDensity landmarkDensity;
-	public float pollution;
-	private List<FactionDef> factions;
-	private List<FactionDef> initialFactions;
-	private static readonly float[] PlanetCoverages;
-	private static readonly float[] PlanetCoveragesDev;
-	private const float LabelWidth = 200f;
-	public override extern string PageTitle { get; }
-	public override extern void PreOpen();
-	public override extern void PostOpen();
-	public extern void Reset();
-	private extern void ResetFactionCounts();
-	public override extern void DoWindowContents(Rect rect);
-	protected override extern bool CanDoNext();
-	public extern Page_CreateWorldParams();
-	static extern Page_CreateWorldParams();
-}
-=================== RimWorld.Page_SelectScenario
-using System.Collections.Generic;
-using Steamworks;
-using UnityEngine;
 using Verse;
 namespace RimWorld;
-[StaticConstructorOnStartup]
-public class Page_SelectScenario : Page
+public sealed class GameEnder : IExposable
 {
-	private Scenario curScen;
-	private Vector2 infoScrollPosition;
-	private const float ScenarioEntryHeight = 68f;
-	private static readonly Texture2D CanUploadIcon;
-	private static readonly Texture2D WarningIcon;
-	private Vector2 scenariosScrollPosition;
-	private float totalScenarioListHeight;
-	public override extern string PageTitle { get; }
-	public override extern void PreOpen();
-	public override extern void DoWindowContents(Rect rect);
-	private extern bool CanEditScenario(Scenario scen);
-	private extern void GoToScenarioEditor();
-	private extern void DoScenarioSelectionList(Rect rect);
-	private extern void ListScenariosOnListing(Listing_Standard listing, IEnumerable<Scenario> scenarios);
-	private extern void DoScenarioListEntry(Rect rect, Scenario scen);
-	protected override extern bool CanDoNext();
-	public static extern void BeginScenarioConfiguration(Scenario scen, Page originPage);
-	private extern void EnsureValidSelection();
-	internal extern void Notify_ScenarioListChanged();
-	internal extern void Notify_SteamItemUnsubscribed(PublishedFileId_t pfid);
-	public extern Page_SelectScenario();
-	static extern Page_SelectScenario();
-}
-=================== RimWorld.Storyteller
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-public class Storyteller : IExposable
-{
-	[CompilerGenerated]
-	private sealed class <MakeIncidentsForInterval>d__48 : IEnumerable<FiringIncident>, IEnumerable, IEnumerator<FiringIncident>, IEnumerator, IDisposable
-	{
-		private int <>1__state;
-		private FiringIncident <>2__current;
-		private int <>l__initialThreadId;
-		public Storyteller <>4__this;
-		private List<IIncidentTarget> <targets>5__2;
-		private List<Quest> <quests>5__3;
-		private int <i>5__4;
-		private IEnumerator<FiringIncident> <>7__wrap4;
-		private List<QuestPart> <parts>5__6;
-		private int <j>5__7;
-		extern FiringIncident IEnumerator<FiringIncident>.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		extern object IEnumerator.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		[DebuggerHidden]
-		public extern <MakeIncidentsForInterval>d__48(int <>1__state);
-		[DebuggerHidden]
-		extern void IDisposable.Dispose();
-		private extern bool MoveNext();
-		private extern void <>m__Finally1();
-		private extern void <>m__Finally2();
-		[DebuggerHidden]
-		extern void IEnumerator.Reset();
-		[DebuggerHidden]
-		extern IEnumerator<FiringIncident> IEnumerable<FiringIncident>.GetEnumerator();
-		[DebuggerHidden]
-		extern IEnumerator IEnumerable.GetEnumerator();
-	}
-	[CompilerGenerated]
-	private sealed class <MakeIncidentsForInterval>d__49 : IEnumerable<FiringIncident>, IEnumerable, IEnumerator<FiringIncident>, IEnumerator, IDisposable
-	{
-		private int <>1__state;
-		private FiringIncident <>2__current;
-		private int <>l__initialThreadId;
-		private StorytellerComp comp;
-		public StorytellerComp <>3__comp;
-		private List<IIncidentTarget> targets;
-		public List<IIncidentTarget> <>3__targets;
-		private int <i>5__2;
-		private IEnumerator<FiringIncident> <>7__wrap2;
-		extern FiringIncident IEnumerator<FiringIncident>.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		extern object IEnumerator.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		[DebuggerHidden]
-		public extern <MakeIncidentsForInterval>d__49(int <>1__state);
-		[DebuggerHidden]
-		extern void IDisposable.Dispose();
-		private extern bool MoveNext();
-		private extern void <>m__Finally1();
-		[DebuggerHidden]
-		extern void IEnumerator.Reset();
-		[DebuggerHidden]
-		extern IEnumerator<FiringIncident> IEnumerable<FiringIncident>.GetEnumerator();
-		[DebuggerHidden]
-		extern IEnumerator IEnumerable.GetEnumerator();
-	}
-	public StorytellerDef def;
-	public DifficultyDef difficultyDef;
-	public Difficulty difficulty;
-	public List<StorytellerComp> storytellerComps;
-	private static List<IncidentDef> anomalyIncidents;
-	private static List<IncidentDef> nonAnomalyIncidents;
-	public IncidentQueue incidentQueue;
-	private Queue<bool> recentIncidentsAnomaly;
-	private float recentAnomalyIncidentFactor;
-	private int lastQuestGiverTraderTick;
-	private int lastIncidentTick;
-	private float anomalyThreatsInactiveFraction;
-	private float anomalyThreatsActiveFraction;
-	private float? overrideAnomalyThreatsFraction;
-	private float studyEfficiencyFactor;
-	private AnomalyPlaystyleDef anomalyPlaystyleDef;
-	public static readonly Vector2 PortraitSizeTiny;
-	public static readonly Vector2 PortraitSizeLarge;
-	public const int IntervalsPerDay = 60;
-	public const int CheckInterval = 1000;
-	private const int RecentAnomalyIncidentsToRecord = 4;
-	private const float QuestGiverTraderChance = 0.15f;
-	private const int QuestGiverTraderMinIntervalTicks = 600000;
-	private const int QuestGiverTraderMaxIntervalTicks = 3600000;
-	private static readonly List<IIncidentTarget> tmpAllIncidentTargets;
-	private string debugStringCached;
-	[Obsolete("Use \"difficulty\" instead.")]
-	public extern Difficulty difficultyValues { get; }
-	public extern int LastIncidentTick { get; }
-	public extern List<IIncidentTarget> AllIncidentTargets { get; }
-	public static extern List<IncidentDef> AnomalyIncidents { get; }
-	public static extern List<IncidentDef> NonAnomalyIncidents { get; }
-	public extern float AnomalyIncidentChanceNow { get; }
-	public extern float QuestGiverTraderChanceNow { get; }
-	public static extern void StorytellerStaticUpdate();
-	public extern Storyteller();
-	public extern Storyteller(StorytellerDef def, DifficultyDef difficultyDef);
-	public extern Storyteller(StorytellerDef def, DifficultyDef difficultyDef, Difficulty difficulty);
-	private extern void InitializeStorytellerComps();
+	public bool gameEnding;
+	private int ticksToGameOver;
+	public int newWanderersCreatedTick;
+	private const int GameEndCountdownDuration = 400;
+	public const int NewWanderersDelay = 20000;
+	public const int NewWanderersRespiteDays = 5;
 	public extern void ExposeData();
-	private extern void SetupNonCustomDifficultyAnomalySettings();
-	public extern void StorytellerTick();
-	public extern bool TryFire(FiringIncident fi, bool queued = false);
-	[IteratorStateMachine(typeof(<MakeIncidentsForInterval>d__48))]
-	public extern IEnumerable<FiringIncident> MakeIncidentsForInterval();
-	[IteratorStateMachine(typeof(<MakeIncidentsForInterval>d__49))]
-	public extern IEnumerable<FiringIncident> MakeIncidentsForInterval(StorytellerComp comp, List<IIncidentTarget> targets);
-	public extern void Notify_PawnEvent(Pawn pawn, AdaptationEvent ev, DamageInfo? dinfo = null);
-	public extern void Notify_DissolutionEvent(Thing thing);
-	public extern void Notify_QuestGiverTraderSpawned();
-	public extern void Notify_DefChanged();
-	public extern void RecordIncidentFired(IncidentDef incident);
-	public static extern void ResetStaticData();
-	public extern string DebugString();
-	static extern Storyteller();
+	public extern void CheckOrUpdateGameOver();
+	public extern bool CanSpawnNewWanderers();
+	public extern void GameEndTick();
+	private extern bool IsPlayerControlledWithFreeColonist(Caravan caravan);
+	public extern GameEnder();
 }
-=================== RimWorld.Page_SelectStoryteller
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-public class Page_SelectStoryteller : Page
-{
-	private StorytellerDef storyteller;
-	private DifficultyDef difficulty;
-	private Difficulty difficultyValues;
-	private Listing_Standard selectedStorytellerInfoListing;
-	public override extern string PageTitle { get; }
-	public override extern void PreOpen();
-	public override extern void DoWindowContents(Rect rect);
-	protected override extern bool CanDoNext();
-	public extern Page_SelectStoryteller();
-}
-=================== RimWorld.PageUtility
+=================== Verse.GetOrGenerateMapUtility
 using System.Collections.Generic;
-namespace RimWorld;
-public static class PageUtility
-{
-	public static extern Page StitchedPages(IEnumerable<Page> pages);
-	public static extern void InitGameStart();
-}
-=================== RimWorld.StartingPawnUtility
-Could not find a type named 'RimWorld.StartingPawnUtility'.
-Did you mean one of the following?
-    Verse.StartingPawnUtility
-=================== RimWorld.ScenPart_ConfigPage_ConfigureStartingPawns
-using System.Collections.Generic;
-using Verse;
-namespace RimWorld;
-public class ScenPart_ConfigPage_ConfigureStartingPawns : ScenPart_ConfigPage_ConfigureStartingPawnsBase
-{
-	public int pawnCount;
-	public DevelopmentalStage allowedDevelopmentalStages;
-	public List<SkillDef> requiredSkills;
-	private string pawnCountBuffer;
-	private string pawnCountChoiceBuffer;
-	private const int MaxPawnChoiceCount = 10;
-	protected override extern int TotalPawnCount { get; }
-	public override extern void DoEditInterface(Listing_ScenEdit listing);
-	public override extern void ExposeData();
-	public override extern string Summary(Scenario scen);
-	public override extern int GetHashCode();
-	public override extern void Randomize();
-	protected override extern void GenerateStartingPawns();
-	public override extern void PostIdeoChosen();
-	public extern ScenPart_ConfigPage_ConfigureStartingPawns();
-}
-=================== RimWorld.Page_ChooseIdeoPreset
-using System;
-using System.Collections.Generic;
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-[StaticConstructorOnStartup]
-public class Page_ChooseIdeoPreset : Page
-{
-	private enum PresetSelection
-	{
-		Classic,
-		CustomFluid,
-		CustomFixed,
-		Load,
-		Preset
-	}
-	private IdeoPresetDef selectedIdeo;
-	private Ideo classicIdeo;
-	private MemeDef selectedStructure;
-	private List<StyleCategoryDef> selectedStyles;
-	private List<ThingStyleCategoryWithPriority> selectedStylesWithPriority;
-	private PresetSelection presetSelection;
-	private Vector2 leftScrollPosition;
-	private float totalCategoryListHeight;
-	private string lastCategoryGroupLabel;
-	private Texture2D randomStructureIcon;
-	private const float IdeosRowWidth = 620f;
-	private const float CategoryDescRowWidth = 300f;
-	private const float CategoryDescRowWidthSmall = 500f;
-	private const float CategoryRowWidth = 937f;
-	private const float MemeIconSize = 50f;
-	private const float IdeoBoxMargin = 5f;
-	private const float IdeoBoxWidthMin = 110f;
-	private static readonly Vector2 ButtonSize;
-	private static readonly Vector2 ButtonSizeSmall;
-	private static readonly Texture2D PlusTex;
-	private List<int> ideosPerRow;
-	public override extern string PageTitle { get; }
-	public extern Texture2D RandomIcon { get; }
-	public override extern void PostOpen();
-	public override extern void DoWindowContents(Rect inRect);
-	private extern void DrawCategory(IdeoPresetCategoryDef category, ref float curY);
-	private extern void DrawSelectable(Rect rect, string label, string tooltip, TextAnchor textAnchor, bool active, bool tutorAllows, Action iconDrawer, Action onSelect);
-	private extern void DrawIdeo(Vector2 offset, IdeoPresetDef ideo);
-	private extern Rect RectForIdeo(IdeoPresetDef ideo);
-	private extern void DrawMeme(Rect rect, MemeDef meme);
-	private extern void DrawStructureAndStyleSelection(Rect rect);
-	private extern void DoClassic();
-	private extern void DoCustomize(bool fluid = false);
-	private extern void DoLoad();
-	private extern void DoPreset();
-	protected override extern void DoNext();
-	private extern void ApplySelectedStylesToIdeo(Ideo ideo);
-	private extern void AssignIdeoToPlayer(Ideo ideo);
-	private extern void RecacheStyleCategoriesWithPriority();
-	private extern void ResetSelection();
-	public extern Page_ChooseIdeoPreset();
-	static extern Page_ChooseIdeoPreset();
-}
-=================== RimWorld.MainMenuDrawer
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-[StaticConstructorOnStartup]
-public static class MainMenuDrawer
-{
-	private static bool anyMapFiles;
-	private static Vector2 translationInfoScrollbarPos;
-	private static float webBackgroundYMax;
-	private static Rect webRect;
-	private static string anomalyReleasedTranslated;
-	private const float PlayRectWidth = 170f;
-	private const float WebRectWidth = 145f;
-	private const float RightEdgeMargin = 50f;
-	private const float WebBGExpansion = 4f;
-	private const float ExpansionDetailsWidth = 350f;
-	private static readonly Vector2 PaneSize;
-	private static readonly Vector2 TitleSize;
-	private static readonly Texture2D TexTitle;
-	private const float TitleShift = 50f;
-	private static readonly Vector2 LudeonLogoSize;
-	private static readonly Texture2D TexLudeonLogo;
-	private static readonly string TranslationsContributeURL;
-	private static readonly Texture2D WebBGAtlas;
-	private static readonly Color WebBGColor;
-	private static readonly Color ExpansionReleaseTextColor;
-	private const int NumColumns = 2;
-	private const int NumRows = 3;
-	private static extern UI_BackgroundMain BackgroundMain { get; }
-	public static extern void Init();
-	public static extern void MainMenuOnGUI();
-	public static extern void DoMainMenuControls(Rect rect, bool anyMapFiles);
-	public static extern void DoExpansionIcons();
-	private static extern void DoExpansionInfo(int index, Vector2 offset);
-	public static extern void DoTranslationInfoRect(Rect outRect);
-	private static extern void DoDevBuildWarningRect(Rect outRect);
-	private static extern void InitLearnToPlay();
-	private static extern void CloseMainTab();
-	static extern MainMenuDrawer();
-}
-=================== Verse.LongEventHandler
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Threading;
-using UnityEngine;
+using RimWorld;
+using RimWorld.Planet;
 namespace Verse;
-public static class LongEventHandler
+public static class GetOrGenerateMapUtility
 {
-	private class QueuedLongEvent
-	{
-		public Action eventAction;
-		public Action callback;
-		public IEnumerator eventActionEnumerator;
-		public string levelToLoad;
-		public string eventTextKey;
-		public string eventText;
-		public bool doAsynchronously;
-		public Action<Exception> exceptionHandler;
-		public bool alreadyDisplayed;
-		public bool canEverUseStandardWindow;
-		public bool showExtraUIInfo;
-		public bool forceHideUI;
-		public extern bool UseAnimatedDots { get; }
-		public extern bool ShouldWaitUntilDisplayed { get; }
-		public extern bool UseStandardWindow { get; }
-		public extern QueuedLongEvent();
-	}
-	private static Queue<QueuedLongEvent> eventQueue;
-	private static QueuedLongEvent currentEvent;
-	private static Thread eventThread;
-	private static AsyncOperation levelLoadOp;
-	private static List<Action> toExecuteWhenFinished;
-	private static bool executingToExecuteWhenFinished;
-	private static readonly object CurrentEventTextLock;
-	private static readonly Vector2 StatusRectSize;
-	public static extern bool ShouldWaitForEvent { get; }
-	public static extern bool AnyEventNowOrWaiting { get; }
-	public static extern bool AnyEventWhichDoesntUseStandardWindowNowOrWaiting { get; }
-	public static extern bool ForcePause { get; }
-	public static extern void QueueLongEvent(Action action, string textKey, bool doAsynchronously, Action<Exception> exceptionHandler, bool showExtraUIInfo = true, bool forceHideUI = false, Action callback = null);
-	public static extern void QueueLongEvent(IEnumerable action, string textKey, Action<Exception> exceptionHandler = null, bool showExtraUIInfo = true, bool forceHideUI = false);
-	public static extern void QueueLongEvent(Action preLoadLevelAction, string levelToLoad, string textKey, bool doAsynchronously, Action<Exception> exceptionHandler, bool showExtraUIInfo = true, bool forceHideUI = false);
-	public static extern void ClearQueuedEvents();
-	public static extern void LongEventsOnGUI();
-	private static extern void DrawLongEventWindow(Rect statusRect);
-	public static extern void LongEventsUpdate(out bool sceneChanged);
-	public static extern void ExecuteWhenFinished(Action action);
-	public static extern void ForceExecuteToExecuteWhenFinished();
-	public static extern void SetCurrentEventText(string newText);
-	private static extern void UpdateCurrentEnumeratorEvent();
-	private static extern void UpdateCurrentAsynchronousEvent();
-	private static extern void UpdateCurrentSynchronousEvent(out bool sceneChanged);
-	private static extern void RunEventFromAnotherThread(Action action);
-	private static extern void ExecuteToExecuteWhenFinished();
-	private static extern void DrawLongEventWindowContents(Rect rect);
-	static extern LongEventHandler();
+	public static extern Map GetOrGenerateMap(PlanetTile tile, IntVec3 size, WorldObjectDef suggestedMapParentDef, IEnumerable<GenStepWithParams> extraGenStepDefs = null, bool stepDebugger = false);
+	public static extern Map GetOrGenerateMap(PlanetTile tile, WorldObjectDef suggestedMapParentDef, IEnumerable<GenStepWithParams> extraGenStepDefs = null);
 }
-=================== RimWorld.Page
-using System;
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-public abstract class Page : Window
-{
-	public Page prev;
-	public Page next;
-	public Action nextAct;
-	public static readonly Vector2 StandardSize;
-	public const float TitleAreaHeight = 45f;
-	public const float BottomButHeight = 38f;
-	protected static readonly Vector2 BottomButSize;
-	public override extern Vector2 InitialSize { get; }
-	public virtual extern string PageTitle { get; }
-	public extern Page();
-	protected extern void DrawPageTitle(Rect rect);
-	protected extern Rect GetMainRect(Rect rect, float extraTopSpace = 0f, bool ignoreTitle = false);
-	protected extern void DoBottomButtons(Rect rect, string nextLabel = null, string midLabel = null, Action midAct = null, bool showNext = true, bool doNextOnKeypress = true);
-	protected virtual extern bool CanDoBack();
-	protected virtual extern bool CanDoNext();
-	protected virtual extern void DoNext();
-	protected virtual extern void DoBack();
-	public override extern void OnCancelKeyPressed();
-	public override extern void OnAcceptKeyPressed();
-	static extern Page();
-}
+=================== RimWorld.Planet.GetOrGenerateMapUtility
+Could not find a type named 'RimWorld.Planet.GetOrGenerateMapUtility'.
+Did you mean one of the following?
+    Verse.GetOrGenerateMapUtility
 =================== Verse.Game
 using System;
 using System.Collections.Generic;
@@ -540,71 +113,7 @@ public class Game : IExposable, IDisposable
 	public static extern void ClearCaches();
 	static extern Game();
 }
-=================== RimWorld.DifficultyDef
-using System;
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-public sealed class DifficultyDef : Def
-{
-	[Obsolete]
-	public Color drawColor;
-	[Obsolete]
-	public bool isExtreme;
-	public bool isCustom;
-	[Obsolete]
-	public int difficulty;
-	public float threatScale;
-	public bool allowBigThreats;
-	public bool allowIntroThreats;
-	public bool allowCaveHives;
-	public bool peacefulTemples;
-	public bool allowViolentQuests;
-	public bool predatorsHuntHumanlikes;
-	public bool babiesAreHealthy;
-	public bool noBabiesOrChildren;
-	public float scariaRotChance;
-	public float colonistMoodOffset;
-	public float tradePriceFactorLoss;
-	public float cropYieldFactor;
-	public float mineYieldFactor;
-	public float butcherYieldFactor;
-	public float fishingYieldFactor;
-	public float researchSpeedFactor;
-	public float diseaseIntervalFactor;
-	public float enemyReproductionRateFactor;
-	public float playerPawnInfectionChanceFactor;
-	public float manhunterChanceOnDamageFactor;
-	public float deepDrillInfestationChanceFactor;
-	public float wastepackInfestationChanceFactor;
-	public float nomadicMineableResourcesFactor;
-	public float foodPoisonChanceFactor;
-	[Obsolete]
-	public float threatsGeneratorThreatCountFactor;
-	public float maintenanceCostFactor;
-	public float enemyDeathOnDownedChanceFactor;
-	public float adaptationGrowthRateFactorOverZero;
-	public float adaptationEffectFactor;
-	public float questRewardValueFactor;
-	public float raidLootPointsFactor;
-	public bool allowTraps;
-	public bool allowTurrets;
-	public bool allowMortars;
-	public bool classicMortars;
-	public bool allowExtremeWeatherIncidents;
-	public bool fixedWealthMode;
-	public float lowPopConversionBoost;
-	public float minThreatPointsRangeCeiling;
-	public float childAgingRate;
-	public float adultAgingRate;
-	public bool unwaveringPrisoners;
-	public bool childRaidersAllowed;
-	public float anomalyThreatsInactiveFraction;
-	public float anomalyThreatsActiveFraction;
-	public float studyEfficiencyFactor;
-	public extern DifficultyDef();
-}
-=================== RimWorld.StorytellerDef
+=================== RimWorld.Planet.MapParent
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -612,19 +121,31 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using Verse;
-namespace RimWorld;
-public class StorytellerDef : Def
+namespace RimWorld.Planet;
+[StaticConstructorOnStartup]
+public class MapParent : WorldObject, IThingHolder
 {
 	[CompilerGenerated]
-	private sealed class <ConfigErrors>d__23 : IEnumerable<string>, IEnumerable, IEnumerator<string>, IEnumerator, IDisposable
+	private sealed class <>c__DisplayClass38_0
+	{
+		public MapParent <>4__this;
+		public Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Action<LocalTargetInfo> <>9__1;
+		public extern <>c__DisplayClass38_0();
+		internal extern void <GetTransportersFloatMenuOptions>b__0();
+		internal extern void <GetTransportersFloatMenuOptions>b__1(LocalTargetInfo x);
+	}
+	[CompilerGenerated]
+	private sealed class <GetFloatMenuOptions>d__37 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private string <>2__current;
+		private FloatMenuOption <>2__current;
 		private int <>l__initialThreadId;
-		public StorytellerDef <>4__this;
-		private IEnumerator<string> <>7__wrap1;
-		private int <i>5__3;
-		extern string IEnumerator<string>.Current
+		public MapParent <>4__this;
+		private Caravan caravan;
+		public Caravan <>3__caravan;
+		private IEnumerator<FloatMenuOption> <>7__wrap1;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -635,7 +156,7 @@ public class StorytellerDef : Def
 			get;
 		}
 		[DebuggerHidden]
-		public extern <ConfigErrors>d__23(int <>1__state);
+		public extern <GetFloatMenuOptions>d__37(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
@@ -644,102 +165,19 @@ public class StorytellerDef : Def
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<string> IEnumerable<string>.GetEnumerator();
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	public int listOrder;
-	public bool listVisible;
-	public bool tutorialMode;
-	public bool disableAdaptiveTraining;
-	public bool disableAlerts;
-	public bool disablePermadeath;
-	public DifficultyDef forcedDifficulty;
-	[NoTranslate]
-	private string portraitLarge;
-	[NoTranslate]
-	private string portraitTiny;
-	public List<StorytellerCompProperties> comps;
-	public SimpleCurve populationIntentFactorFromPopCurve;
-	public SimpleCurve populationIntentFactorFromPopAdaptDaysCurve;
-	public SimpleCurve pointsFactorFromDaysPassed;
-	public float adaptDaysMin;
-	public float adaptDaysMax;
-	public float adaptDaysGameStartGraceDays;
-	public SimpleCurve pointsFactorFromAdaptDays;
-	public SimpleCurve adaptDaysLossFromColonistLostByPostPopulation;
-	public SimpleCurve adaptDaysLossFromColonistViolentlyDownedByPopulation;
-	public SimpleCurve adaptDaysGrowthRateCurve;
-	[Unsaved(false)]
-	public Texture2D portraitLargeTex;
-	[Unsaved(false)]
-	public Texture2D portraitTinyTex;
-	public override extern void ResolveReferences();
-	[IteratorStateMachine(typeof(<ConfigErrors>d__23))]
-	public override extern IEnumerable<string> ConfigErrors();
-	public extern StorytellerDef();
-}
-=================== RimWorld.IdeoGenerator
-namespace RimWorld;
-public static class IdeoGenerator
-{
-	public static extern Ideo GenerateIdeo(IdeoGenerationParms parms);
-	public static extern Ideo MakeIdeo(IdeoFoundationDef foundationDef);
-	public static extern Ideo MakeFixedIdeo(IdeoGenerationParms parms);
-	public static extern IdeoFoundation MakeFoundation(IdeoFoundationDef foundationDef);
-	public static extern Ideo InitLoadedIdeo(Ideo ideo);
-	public static extern Ideo GenerateClassicIdeo(CultureDef culture, IdeoGenerationParms genParms, bool noExpansionIdeo);
-	public static extern Ideo GenerateNoExpansionIdeo(CultureDef culture, IdeoGenerationParms genParms);
-	public static extern Ideo GenerateTutorialIdeo();
-}
-=================== RimWorld.IdeoGenerationParms
-using System.Collections.Generic;
-using Verse;
-namespace RimWorld;
-public struct IdeoGenerationParms
-{
-	public FactionDef forFaction;
-	public bool forceNoExpansionIdeo;
-	public bool classicExtra;
-	public List<PreceptDef> disallowedPrecepts;
-	public List<MemeDef> disallowedMemes;
-	public List<MemeDef> forcedMemes;
-	public bool forceNoWeaponPreference;
-	public bool forNewFluidIdeo;
-	public bool fixedIdeo;
-	public string name;
-	public List<StyleCategoryDef> styles;
-	public List<DeityPreset> deities;
-	public bool hidden;
-	public string description;
-	public bool requiredPreceptsOnly;
-	public extern IdeoGenerationParms(FactionDef forFaction, bool forceNoExpansionIdeo = false, List<PreceptDef> disallowedPrecepts = null, List<MemeDef> disallowedMemes = null, List<MemeDef> forcedMemes = null, bool classicExtra = false, bool forceNoWeaponPreference = false, bool forNewFluidIdeo = false, bool fixedIdeo = false, string name = "", List<StyleCategoryDef> styles = null, List<DeityPreset> deities = null, bool hidden = false, string description = "", bool requiredPreceptsOnly = false);
-}
-=================== RimWorld.IdeoUtility
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using RimWorld.Planet;
-using UnityEngine;
-using Verse;
-namespace RimWorld;
-public static class IdeoUtility
-{
 	[CompilerGenerated]
-	private sealed class <AllColonistsWithCharityPrecept>d__17 : IEnumerable<Pawn>, IEnumerable, IEnumerator<Pawn>, IEnumerator, IDisposable
+	private sealed class <GetGizmos>d__35 : IEnumerable<Gizmo>, IEnumerable, IEnumerator<Gizmo>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private Pawn <>2__current;
+		private Gizmo <>2__current;
 		private int <>l__initialThreadId;
-		private List<Pawn> <colonists>5__2;
-		private IEnumerator<Ideo> <>7__wrap2;
-		private Ideo <ideo>5__4;
-		private List<Precept> <precepts>5__5;
-		private int <j>5__6;
-		private int <i>5__7;
-		extern Pawn IEnumerator<Pawn>.Current
+		public MapParent <>4__this;
+		private IEnumerator<Gizmo> <>7__wrap1;
+		extern Gizmo IEnumerator<Gizmo>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -750,7 +188,7 @@ public static class IdeoUtility
 			get;
 		}
 		[DebuggerHidden]
-		public extern <AllColonistsWithCharityPrecept>d__17(int <>1__state);
+		public extern <GetGizmos>d__35(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
@@ -758,85 +196,22 @@ public static class IdeoUtility
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<Pawn> IEnumerable<Pawn>.GetEnumerator();
+		extern IEnumerator<Gizmo> IEnumerable<Gizmo>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	public const int MinFluidIdeoNormalMemes = 1;
-	private static HashSet<Room> tmpCheckRooms;
-	private static List<TreeSighting> tmpTreeSightings;
-	public static extern void Notify_HistoryEvent(HistoryEvent ev, bool canApplySelfTookThoughts = true);
-	public static extern bool DoerWillingToDo(this HistoryEvent ev);
-	public static extern bool DoerWillingToDo(HistoryEventDef def, Pawn pawn);
-	public static extern bool Notify_PawnAboutToDo(this HistoryEvent ev, string messageKey = "MessagePawnUnwillingToDoDueToIdeo");
-	public static extern bool Notify_PawnAboutToDo(this HistoryEvent ev, out FloatMenuOption opt, string baseText);
-	public static extern bool Notify_PawnAboutToDo_Job(this HistoryEvent ev);
-	public static extern List<MemeDef> GenerateRandomMemes(IdeoGenerationParms parms);
-	private static extern bool CanAdd(MemeDef meme, List<MemeDef> memes, FactionDef forFaction = null, bool forNewFluidIdeo = false);
-	public static extern List<MemeDef> GenerateRandomMemes(int count, IdeoGenerationParms parms);
-	public static extern List<MemeDef> RandomizeNormalMemes(int count, List<MemeDef> previousMemes, FactionDef forFaction = null, bool forNewFluidIdeo = false);
-	public static extern List<MemeDef> RandomizeNormalMemesForReforming(int maxMemes, List<MemeDef> existingMemes, FactionDef forFaction = null);
-	public static extern List<MemeDef> RandomizeStructureMeme(List<MemeDef> previousMemes, FactionDef forFaction = null);
-	private static extern bool AnyIdeoHas(MemeDef meme);
-	public static extern bool CanUseIdeo(FactionDef factionDef, Ideo ideo, IdeoGenerationParms parms);
-	public static extern bool IsMemeAllowedFor(MemeDef meme, FactionDef faction);
-	public static extern bool PlayerHasPreceptForBuilding(ThingDef buildingDef);
-	[IteratorStateMachine(typeof(<AllColonistsWithCharityPrecept>d__17))]
-	public static extern IEnumerable<Pawn> AllColonistsWithCharityPrecept();
-	public static extern bool AnyColonistWithRanchingIssue();
-	public static extern void Notify_PlayerRaidedSomeone(IEnumerable<Pawn> allRaiders);
-	public static extern void Notify_QuestCleanedUp(Quest quest, QuestState state);
-	public static extern float GetStyleDominanceFromCellsCenteredOn(IntVec3 center, IntVec3 rootCell, Map map, Ideo ideo);
-	private static extern void GetJoinedRooms(IntVec3 rootCell, Map map, HashSet<Room> rooms);
-	public static extern bool ThingSatisfiesIdeo(Thing thing, Ideo ideo);
-	private static extern float GetStyleDominance(Thing t, Ideo ideo);
-	public static extern List<TreeSighting> TreeSightingsNearPawn(IntVec3 rootCell, Map map, Ideo ideo);
-	public static extern bool IdeoCausesHumanMeatCravings(this Ideo ideo);
-	public static extern bool IdeoPrefersNudity(this Ideo ideo);
-	public static extern bool IdeoPrefersNudityForGender(this Ideo ideo, Gender gender);
-	public static extern bool IdeoApprovesOfSlavery(this Ideo ideo);
-	public static extern bool IdeoPrefersDarkness(this Ideo ideo);
-	public static extern bool IdeoApprovesOfBlindness(this Ideo ideo);
-	public static extern void Notify_NewColonyStarted();
-	public static extern Pawn FindFirstPawnWithLeaderRole(Caravan caravan);
-	public static extern Ideo MakeEmptyIdeo();
-	public static extern Color? GetIdeoColorForBuilding(ThingDef def, Faction faction);
-	public static extern bool IsMemeAllowedForInitialFluidIdeo(MemeDef memeDef);
-	public static extern bool CountsAsNonNPCForPrecepts(this Pawn pawn);
-	public static extern float IdeoChangeToWeight(Pawn pawn, Ideo ideo);
-	static extern IdeoUtility();
-}
-=================== RimWorld.Planet.WorldGenStep
-Could not find a type named 'RimWorld.Planet.WorldGenStep'.
-Did you mean one of the following?
-    RimWorld.Planet.WorldGenStep_AncientRoads
-    RimWorld.Planet.WorldGenStep_AncientSites
-    RimWorld.Planet.WorldGenStep_Factions
-    RimWorld.Planet.WorldGenStep_Features
-    RimWorld.Planet.WorldGenStep_Lakes
-    RimWorld.Planet.WorldGenStep_Landmarks
-    RimWorld.Planet.WorldGenStep_Mutators
-    RimWorld.Planet.WorldGenStep_Pollution
-    RimWorld.Planet.WorldGenStep_Rivers
-    RimWorld.Planet.WorldGenStep_Roads
-=================== RimWorld.ScenPart_ConfigPage
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using Verse;
-namespace RimWorld;
-public class ScenPart_ConfigPage : ScenPart
-{
 	[CompilerGenerated]
-	private sealed class <GetConfigPages>d__0 : IEnumerable<Page>, IEnumerable, IEnumerator<Page>, IEnumerator, IDisposable
+	private sealed class <GetShuttleFloatMenuOptions>d__40 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private Page <>2__current;
+		private FloatMenuOption <>2__current;
 		private int <>l__initialThreadId;
-		public ScenPart_ConfigPage <>4__this;
-		extern Page IEnumerator<Page>.Current
+		public MapParent <>4__this;
+		private Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Action<PlanetTile, TransportersArrivalAction> <>3__launchAction;
+		private IEnumerable<IThingHolder> pods;
+		public IEnumerable<IThingHolder> <>3__pods;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -847,45 +222,31 @@ public class ScenPart_ConfigPage : ScenPart
 			get;
 		}
 		[DebuggerHidden]
-		public extern <GetConfigPages>d__0(int <>1__state);
+		public extern <GetShuttleFloatMenuOptions>d__40(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<Page> IEnumerable<Page>.GetEnumerator();
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	[IteratorStateMachine(typeof(<GetConfigPages>d__0))]
-	public override extern IEnumerable<Page> GetConfigPages();
-	public override extern void DoEditInterface(Listing_ScenEdit listing);
-	public extern ScenPart_ConfigPage();
-}
-=================== RimWorld.Scenario
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Runtime.CompilerServices;
-using Steamworks;
-using Verse;
-using Verse.Steam;
-namespace RimWorld;
-public class Scenario : IExposable, WorkshopUploadable
-{
 	[CompilerGenerated]
-	private sealed class <ConfigErrors>d__31 : IEnumerable<string>, IEnumerable, IEnumerator<string>, IEnumerator, IDisposable
+	private sealed class <GetTransportersFloatMenuOptions>d__38 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private string <>2__current;
+		private FloatMenuOption <>2__current;
 		private int <>l__initialThreadId;
-		public Scenario <>4__this;
-		private IEnumerator<ScenPart> <>7__wrap1;
-		private IEnumerator<string> <>7__wrap2;
-		extern string IEnumerator<string>.Current
+		public MapParent <>4__this;
+		private Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Action<PlanetTile, TransportersArrivalAction> <>3__launchAction;
+		private IEnumerable<IThingHolder> pods;
+		public IEnumerable<IThingHolder> <>3__pods;
+		private <>c__DisplayClass38_0 <>8__1;
+		private IEnumerator<FloatMenuOption> <>7__wrap1;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -896,7 +257,39 @@ public class Scenario : IExposable, WorkshopUploadable
 			get;
 		}
 		[DebuggerHidden]
-		public extern <ConfigErrors>d__31(int <>1__state);
+		public extern <GetTransportersFloatMenuOptions>d__38(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <IncidentTargetTags>d__36 : IEnumerable<IncidentTargetTagDef>, IEnumerable, IEnumerator<IncidentTargetTagDef>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private IncidentTargetTagDef <>2__current;
+		private int <>l__initialThreadId;
+		public MapParent <>4__this;
+		private IEnumerator<IncidentTargetTagDef> <>7__wrap1;
+		private HashSet<IncidentTargetTagDef>.Enumerator <>7__wrap2;
+		extern IncidentTargetTagDef IEnumerator<IncidentTargetTagDef>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <IncidentTargetTags>d__36(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
@@ -905,19 +298,380 @@ public class Scenario : IExposable, WorkshopUploadable
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<string> IEnumerable<string>.GetEnumerator();
+		extern IEnumerator<IncidentTargetTagDef> IEnumerable<IncidentTargetTagDef>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	public bool forceRemoveWorldObjectWhenMapRemoved;
+	public bool doorsAlwaysOpenForPlayerPawns;
+	private HashSet<IncidentTargetTagDef> hibernatableIncidentTargets;
+	private static readonly Texture2D ShowMapCommand;
+	private static Rot4 shuttleRotation;
+	public extern bool HasMap { get; }
+	public virtual extern AcceptanceReport CanBeSettled { get; }
+	protected virtual extern bool UseGenericEnterMapFloatMenuOption { get; }
+	public extern Map Map { get; }
+	public virtual extern MapGeneratorDef MapGeneratorDef { get; }
+	public virtual extern IEnumerable<GenStepWithParams> ExtraGenStepDefs { get; }
+	public override extern bool ExpandMore { get; }
+	public virtual extern bool HandlesConditionCausers { get; }
+	public virtual extern Vector3 WorldCameraPosition { get; }
+	public virtual extern void PostMapGenerate();
+	public virtual extern void Notify_MyMapAboutToBeRemoved();
+	public virtual extern void Notify_MyMapRemoved(Map map);
+	public virtual extern void Notify_MyMapSettled(Map map);
+	public virtual extern void Notify_CaravanFormed(Caravan caravan);
+	public virtual extern void Notify_HibernatableChanged();
+	public virtual extern void FinalizeLoading();
+	public virtual extern bool ShouldRemoveMapNow(out bool alsoRemoveWorldObject);
+	public override extern void PostRemove();
+	public virtual extern void Abandon(bool wasGravshipLaunch);
+	public override extern void Destroy();
+	protected override extern void TickInterval(int delta);
+	public override extern void ExposeData();
+	[IteratorStateMachine(typeof(<GetGizmos>d__35))]
+	public override extern IEnumerable<Gizmo> GetGizmos();
+	[IteratorStateMachine(typeof(<IncidentTargetTags>d__36))]
+	public override extern IEnumerable<IncidentTargetTagDef> IncidentTargetTags();
+	[IteratorStateMachine(typeof(<GetFloatMenuOptions>d__37))]
+	public override extern IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan);
+	[IteratorStateMachine(typeof(<GetTransportersFloatMenuOptions>d__38))]
+	public override extern IEnumerable<FloatMenuOption> GetTransportersFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	[IteratorStateMachine(typeof(<GetShuttleFloatMenuOptions>d__40))]
+	public override extern IEnumerable<FloatMenuOption> GetShuttleFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	public extern void CheckRemoveMapNow();
+	public override extern string GetInspectString();
+	public override extern void DrawExtraSelectionOverlays();
+	public extern ThingOwner GetDirectlyHeldThings();
+	public virtual extern void GetChildHolders(List<IThingHolder> outChildren);
+	private extern void RecalculateHibernatableIncidentTargets();
+	public extern MapParent();
+	static extern MapParent();
+}
+=================== RimWorld.Planet.Settlement
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using Verse;
+namespace RimWorld.Planet;
+[StaticConstructorOnStartup]
+public class Settlement : MapParent, ITrader, ITraderRestockingInfoProvider, INameableWorldObject
+{
+	[CompilerGenerated]
+	private sealed class <>c__DisplayClass66_0
+	{
+		public Caravan caravan;
+		public Settlement <>4__this;
+		public extern <>c__DisplayClass66_0();
+		internal extern void <GetCaravanGizmos>b__0();
+	}
+	[CompilerGenerated]
+	private sealed class <>c__DisplayClass69_0
+	{
+		public Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Settlement <>4__this;
+		public IEnumerable<IThingHolder> pods;
+		public CompTransporter firstPod;
+		public Func<FloatMenuAcceptanceReport> <>9__2;
+		public Func<TransportersArrivalAction_TransportShip> <>9__3;
+		public extern <>c__DisplayClass69_0();
+		internal extern void <GetShuttleFloatMenuOptions>b__0();
+		internal extern void <GetShuttleFloatMenuOptions>b__1();
+		internal extern FloatMenuAcceptanceReport <GetShuttleFloatMenuOptions>b__2();
+		internal extern TransportersArrivalAction_TransportShip <GetShuttleFloatMenuOptions>b__3();
+	}
+	[CompilerGenerated]
+	private sealed class <GetCaravanGizmos>d__66 : IEnumerable<Gizmo>, IEnumerable, IEnumerator<Gizmo>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private Gizmo <>2__current;
+		private int <>l__initialThreadId;
+		private Caravan caravan;
+		public Caravan <>3__caravan;
+		public Settlement <>4__this;
+		private <>c__DisplayClass66_0 <>8__1;
+		private IEnumerator<Gizmo> <>7__wrap1;
+		extern Gizmo IEnumerator<Gizmo>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetCaravanGizmos>d__66(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<Gizmo> IEnumerable<Gizmo>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
 	[CompilerGenerated]
-	private sealed class <get_AllParts>d__23 : IEnumerable<ScenPart>, IEnumerable, IEnumerator<ScenPart>, IEnumerator, IDisposable
+	private sealed class <GetFloatMenuOptions>d__67 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private ScenPart <>2__current;
+		private FloatMenuOption <>2__current;
 		private int <>l__initialThreadId;
-		public Scenario <>4__this;
+		public Settlement <>4__this;
+		private Caravan caravan;
+		public Caravan <>3__caravan;
+		private IEnumerator<FloatMenuOption> <>7__wrap1;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetFloatMenuOptions>d__67(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		private extern void <>m__Finally3();
+		private extern void <>m__Finally4();
+		private extern void <>m__Finally5();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <GetGizmos>d__65 : IEnumerable<Gizmo>, IEnumerable, IEnumerator<Gizmo>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private Gizmo <>2__current;
+		private int <>l__initialThreadId;
+		public Settlement <>4__this;
+		private IEnumerator<Gizmo> <>7__wrap1;
+		extern Gizmo IEnumerator<Gizmo>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetGizmos>d__65(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<Gizmo> IEnumerable<Gizmo>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <GetShuttleFloatMenuOptions>d__69 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private FloatMenuOption <>2__current;
+		private int <>l__initialThreadId;
+		private Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Action<PlanetTile, TransportersArrivalAction> <>3__launchAction;
+		public Settlement <>4__this;
+		private IEnumerable<IThingHolder> pods;
+		public IEnumerable<IThingHolder> <>3__pods;
+		private <>c__DisplayClass69_0 <>8__1;
+		private IEnumerator<FloatMenuOption> <>7__wrap1;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetShuttleFloatMenuOptions>d__69(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <GetTransportersFloatMenuOptions>d__68 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private FloatMenuOption <>2__current;
+		private int <>l__initialThreadId;
+		public Settlement <>4__this;
+		private IEnumerable<IThingHolder> pods;
+		public IEnumerable<IThingHolder> <>3__pods;
+		private Action<PlanetTile, TransportersArrivalAction> launchAction;
+		public Action<PlanetTile, TransportersArrivalAction> <>3__launchAction;
+		private IEnumerator<FloatMenuOption> <>7__wrap1;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetTransportersFloatMenuOptions>d__68(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		private extern void <>m__Finally3();
+		private extern void <>m__Finally4();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <IncidentTargetTags>d__57 : IEnumerable<IncidentTargetTagDef>, IEnumerable, IEnumerator<IncidentTargetTagDef>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private IncidentTargetTagDef <>2__current;
+		private int <>l__initialThreadId;
+		public Settlement <>4__this;
+		private IEnumerator<IncidentTargetTagDef> <>7__wrap1;
+		extern IncidentTargetTagDef IEnumerator<IncidentTargetTagDef>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <IncidentTargetTags>d__57(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<IncidentTargetTagDef> IEnumerable<IncidentTargetTagDef>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	public Settlement_TraderTracker trader;
+	public List<Pawn> previouslyGeneratedInhabitants;
+	private string nameInt;
+	public bool namedByPlayer;
+	private Material cachedMat;
+	public static readonly Texture2D ShowSellableItemsCommand;
+	public static readonly Texture2D FormCaravanCommand;
+	public static readonly Texture2D AttackCommand;
+	public extern string Name { get; set; }
+	public override extern Texture2D ExpandingIcon { get; }
+	public override extern string Label { get; }
+	public override extern bool HasName { get; }
+	protected override extern bool UseGenericEnterMapFloatMenuOption { get; }
+	public virtual extern bool Visitable { get; }
+	public virtual extern bool Attackable { get; }
+	public override extern bool ShowRelatedQuests { get; }
+	public override extern bool GravShipCanLandOn { get; }
+	public override extern AcceptanceReport CanBeSettled { get; }
+	public override extern Material Material { get; }
+	public override extern MapGeneratorDef MapGeneratorDef { get; }
+	public extern TraderKindDef TraderKind { get; }
+	public extern IEnumerable<Thing> Goods { get; }
+	public extern int RandomPriceFactorSeed { get; }
+	public extern string TraderName { get; }
+	public extern bool CanTradeNow { get; }
+	public extern float TradePriceImprovementOffsetForPlayer { get; }
+	public extern TradeCurrency TradeCurrency { get; }
+	public extern bool EverVisited { get; }
+	public extern bool RestockedSinceLastVisit { get; }
+	public extern int NextRestockTick { get; }
+	public extern IEnumerable<Thing> ColonyThingsWillingToBuy(Pawn playerNegotiator);
+	public extern void GiveSoldThingToTrader(Thing toGive, int countToGive, Pawn playerNegotiator);
+	public extern void GiveSoldThingToPlayer(Thing toGive, int countToGive, Pawn playerNegotiator);
+	public extern Settlement();
+	[IteratorStateMachine(typeof(<IncidentTargetTags>d__57))]
+	public override extern IEnumerable<IncidentTargetTagDef> IncidentTargetTags();
+	public override extern void ExposeData();
+	public override extern void PostMapGenerate();
+	protected override extern void TickInterval(int delta);
+	public override extern void Notify_MyMapRemoved(Map map);
+	public override extern bool ShouldRemoveMapNow(out bool alsoRemoveWorldObject);
+	public override extern void PostRemove();
+	public override extern string GetInspectString();
+	[IteratorStateMachine(typeof(<GetGizmos>d__65))]
+	public override extern IEnumerable<Gizmo> GetGizmos();
+	[IteratorStateMachine(typeof(<GetCaravanGizmos>d__66))]
+	public override extern IEnumerable<Gizmo> GetCaravanGizmos(Caravan caravan);
+	[IteratorStateMachine(typeof(<GetFloatMenuOptions>d__67))]
+	public override extern IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan);
+	[IteratorStateMachine(typeof(<GetTransportersFloatMenuOptions>d__68))]
+	public override extern IEnumerable<FloatMenuOption> GetTransportersFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	[IteratorStateMachine(typeof(<GetShuttleFloatMenuOptions>d__69))]
+	public override extern IEnumerable<FloatMenuOption> GetShuttleFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	public override extern void GetChildHolders(List<IThingHolder> outChildren);
+	public override extern void Abandon(bool wasGravshipLaunch);
+	static extern Settlement();
+}
+=================== RimWorld.Planet.WorldObject
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using Verse;
+namespace RimWorld.Planet;
+[StaticConstructorOnStartup]
+public class WorldObject : IExposable, ILoadReferenceable, ISelectable
+{
+	[CompilerGenerated]
+	private sealed class <GetCaravanGizmos>d__112 : IEnumerable<Gizmo>, IEnumerable, IEnumerator<Gizmo>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private Gizmo <>2__current;
+		private int <>l__initialThreadId;
+		public WorldObject <>4__this;
+		private Caravan caravan;
+		public Caravan <>3__caravan;
 		private int <i>5__2;
-		extern ScenPart IEnumerator<ScenPart>.Current
+		private IEnumerator<Gizmo> <>7__wrap2;
+		extern Gizmo IEnumerator<Gizmo>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -928,24 +682,30 @@ public class Scenario : IExposable, WorkshopUploadable
 			get;
 		}
 		[DebuggerHidden]
-		public extern <get_AllParts>d__23(int <>1__state);
+		public extern <GetCaravanGizmos>d__112(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
+		private extern void <>m__Finally1();
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<ScenPart> IEnumerable<ScenPart>.GetEnumerator();
+		extern IEnumerator<Gizmo> IEnumerable<Gizmo>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
 	[CompilerGenerated]
-	private sealed class <get_SupportedVersions>d__16 : IEnumerable<System.Version>, IEnumerable, IEnumerator<System.Version>, IEnumerator, IDisposable
+	private sealed class <GetFloatMenuOptions>d__113 : IEnumerable<FloatMenuOption>, IEnumerable, IEnumerator<FloatMenuOption>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private System.Version <>2__current;
+		private FloatMenuOption <>2__current;
 		private int <>l__initialThreadId;
-		extern System.Version IEnumerator<System.Version>.Current
+		public WorldObject <>4__this;
+		private Caravan caravan;
+		public Caravan <>3__caravan;
+		private int <i>5__2;
+		private IEnumerator<FloatMenuOption> <>7__wrap2;
+		extern FloatMenuOption IEnumerator<FloatMenuOption>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -956,147 +716,251 @@ public class Scenario : IExposable, WorkshopUploadable
 			get;
 		}
 		[DebuggerHidden]
-		public extern <get_SupportedVersions>d__16(int <>1__state);
+		public extern <GetFloatMenuOptions>d__113(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
+		private extern void <>m__Finally1();
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<System.Version> IEnumerable<System.Version>.GetEnumerator();
+		extern IEnumerator<FloatMenuOption> IEnumerable<FloatMenuOption>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	[MustTranslate]
-	public string name;
-	[MustTranslate]
-	public string summary;
-	[MustTranslate]
-	public string description;
-	internal ScenPart_PlayerFaction playerFaction;
-	internal ScenPart_PlanetLayer surfaceLayer;
-	internal List<ScenPart> parts;
-	private PublishedFileId_t publishedFileIdInt;
-	private ScenarioCategory categoryInt;
-	[NoTranslate]
-	public string fileName;
-	private WorkshopItemHook workshopHookInt;
-	[NoTranslate]
-	private string tempUploadDir;
-	public bool enabled;
-	public bool showInUI;
-	public bool valid;
-	public bool standardAnomalyPlaystyleOnly;
-	public const int NameMaxLength = 55;
-	public const int SummaryMaxLength = 300;
-	public const int DescriptionMaxLength = 1000;
-	public extern IEnumerable<System.Version> SupportedVersions
+	[CompilerGenerated]
+	private sealed class <GetGizmos>d__111 : IEnumerable<Gizmo>, IEnumerable, IEnumerator<Gizmo>, IEnumerator, IDisposable
 	{
-		[IteratorStateMachine(typeof(<get_SupportedVersions>d__16))]
-		get;
+		private int <>1__state;
+		private Gizmo <>2__current;
+		private int <>l__initialThreadId;
+		public WorldObject <>4__this;
+		private List<Quest> <quests>5__2;
+		private int <i>5__3;
+		private IEnumerator<Gizmo> <>7__wrap3;
+		extern Gizmo IEnumerator<Gizmo>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <GetGizmos>d__111(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<Gizmo> IEnumerable<Gizmo>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	public extern FileInfo File { get; }
-	public extern IEnumerable<ScenPart> AllParts
+	[CompilerGenerated]
+	private sealed class <IncidentTargetTags>d__85 : IEnumerable<IncidentTargetTagDef>, IEnumerable, IEnumerator<IncidentTargetTagDef>, IEnumerator, IDisposable
 	{
-		[IteratorStateMachine(typeof(<get_AllParts>d__23))]
-		get;
+		private int <>1__state;
+		private IncidentTargetTagDef <>2__current;
+		private int <>l__initialThreadId;
+		public WorldObject <>4__this;
+		private List<IncidentTargetTagDef>.Enumerator <>7__wrap1;
+		private int <i>5__3;
+		private IEnumerator<IncidentTargetTagDef> <>7__wrap3;
+		extern IncidentTargetTagDef IEnumerator<IncidentTargetTagDef>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <IncidentTargetTags>d__85(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<IncidentTargetTagDef> IEnumerable<IncidentTargetTagDef>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	public extern ScenarioCategory Category { get; set; }
-	public extern bool OverrideDangerMusic { get; }
-	public extern Scenario();
-	public extern void ExposeData();
-	[IteratorStateMachine(typeof(<ConfigErrors>d__31))]
-	public extern IEnumerable<string> ConfigErrors();
-	public extern string GetFullInformationText();
-	public extern string GetSummary();
-	public extern Scenario CopyForEditing();
-	public extern void PreConfigure();
-	public virtual extern Page GetFirstConfigPage();
-	public extern bool AllowPlayerStartingPawn(Pawn pawn, bool tryingToRedress, PawnGenerationRequest req);
-	public extern void Notify_NewPawnGenerating(Pawn pawn, PawnGenerationContext context);
-	public extern void Notify_PawnGenerated(Pawn pawn, PawnGenerationContext context, bool redressed);
-	public extern void Notify_PawnDied(Corpse corpse);
-	public extern void PostWorldGenerate();
-	public extern void PostIdeoChosen();
-	public extern void PreMapGenerate();
-	public extern void GenerateIntoMap(Map map);
-	public extern void PostMapGenerate(Map map);
-	public extern void PostGravshipLanded(Map map);
-	public extern void MapRemoved(Map map);
-	public extern void PostGameStart();
-	public extern float GetStatFactor(StatDef stat);
-	public extern void TickScenario();
-	public extern void RemovePart(ScenPart part);
-	public extern bool CanReorder(ScenPart part, ReorderDirection dir);
-	public extern void Reorder(ScenPart part, ReorderDirection dir);
-	public extern bool CanToUploadToWorkshop();
-	public extern void PrepareForWorkshopUpload();
-	public extern AcceptanceReport TryUploadReport();
-	public extern PublishedFileId_t GetPublishedFileId();
-	public extern void SetPublishedFileId(PublishedFileId_t newPfid);
-	public extern string GetWorkshopName();
-	public extern string GetWorkshopDescription();
-	public extern string GetWorkshopPreviewImagePath();
-	public extern IList<string> GetWorkshopTags();
-	public extern DirectoryInfo GetWorkshopUploadDirectory();
-	public extern WorkshopItemHook GetWorkshopItemHook();
+	public WorldObjectDef def;
+	public int ID;
+	private PlanetTile tile;
+	private Faction factionInt;
+	public int creationGameTicks;
+	public List<string> questTags;
+	private bool destroyed;
+	public ThingOwner<Thing> rewards;
+	private int tickDelta;
+	public bool isGeneratedLocation;
+	private List<WorldObjectComp> comps;
+	private Material expandingMaterial;
+	private int drawPosCacheTick;
+	private Vector3 drawPosCached;
+	private static MaterialPropertyBlock propertyBlock;
+	private const float BaseDrawSize = 0.7f;
+	private const float DrawOffsetRange = 0.01f;
+	private static readonly Texture2D ViewQuestCommandTex;
+	private List<IThingHolder> tmpHolders;
+	private bool cached;
+	private bool cachedIsHolder;
+	private IThingHolder cachedHolder;
+	private IThingHolderTickable cachedTickable;
+	public extern List<WorldObjectComp> AllComps { get; }
+	public virtual extern bool ShowRelatedQuests { get; }
+	public virtual extern bool CanReformFoggedEnemies { get; }
+	public extern bool Destroyed { get; }
+	public virtual extern bool VisibleInBackground { get; }
+	public virtual extern bool RequiresSignalJammerToReach { get; }
+	public virtual extern float DrawAltitude { get; }
+	public extern PlanetTile Tile { get; set; }
+	public extern bool Spawned { get; }
+	public virtual extern Vector3 DrawPos { get; }
+	public extern Faction Faction { get; }
+	public virtual extern string Label { get; }
+	public extern string LabelCap { get; }
+	public virtual extern string LabelShort { get; }
+	public virtual extern string LabelShortCap { get; }
+	public virtual extern bool HasName { get; }
+	public virtual extern Material Material { get; }
+	public virtual extern Material ExpandingMaterial { get; }
+	public virtual extern bool SelectableNow { get; }
+	public virtual extern bool NeverMultiSelect { get; }
+	public virtual extern Texture2D ExpandingIcon { get; }
+	public virtual extern Color ExpandingIconColor { get; }
+	public virtual extern float ExpandingIconPriority { get; }
+	public virtual extern bool ExpandMore { get; }
+	public virtual extern bool AppendFactionToInspectString { get; }
+	public extern IThingHolder ParentHolder { get; }
+	public virtual extern IEnumerable<StatDrawEntry> SpecialDisplayStats { get; }
+	public virtual extern BiomeDef Biome { get; }
+	public virtual extern float ExpandingIconRotation { get; }
+	public virtual extern bool ExpandingIconFlipHorizontal { get; }
+	public virtual extern bool GravShipCanLandOn { get; }
+	protected virtual extern int UpdateRateTicks { get; }
+	protected virtual extern int UpdateRateTickOffset { get; }
+	[IteratorStateMachine(typeof(<IncidentTargetTags>d__85))]
+	public virtual extern IEnumerable<IncidentTargetTagDef> IncidentTargetTags();
+	public virtual extern void ExposeData();
+	private extern void InitializeComps();
+	public virtual extern void SetFaction(Faction newFaction);
+	public virtual extern string GetInspectString();
+	public extern void DoTick();
+	protected virtual extern void Tick();
+	protected virtual extern void TickInterval(int delta);
+	public virtual extern void ExtraSelectionOverlaysOnGUI();
+	public virtual extern void DrawExtraSelectionOverlays();
+	public virtual extern void PostMake();
+	public virtual extern void PostAdd();
+	protected virtual extern void PositionChanged(PlanetTile previous, PlanetTile current);
+	public virtual extern void SpawnSetup();
+	public virtual extern void PostRemove();
+	public virtual extern void Destroy();
+	public virtual extern void Print(LayerSubMesh subMesh);
+	public virtual extern void Draw();
+	public extern T GetComponent<T>() where T : WorldObjectComp;
+	public extern bool TryGetComponent<T>(out T comp) where T : WorldObjectComp;
+	public extern WorldObjectComp GetComponent(Type type);
+	[IteratorStateMachine(typeof(<GetGizmos>d__111))]
+	public virtual extern IEnumerable<Gizmo> GetGizmos();
+	[IteratorStateMachine(typeof(<GetCaravanGizmos>d__112))]
+	public virtual extern IEnumerable<Gizmo> GetCaravanGizmos(Caravan caravan);
+	[IteratorStateMachine(typeof(<GetFloatMenuOptions>d__113))]
+	public virtual extern IEnumerable<FloatMenuOption> GetFloatMenuOptions(Caravan caravan);
+	public virtual extern IEnumerable<FloatMenuOption> GetTransportersFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	public virtual extern IEnumerable<FloatMenuOption> GetShuttleFloatMenuOptions(IEnumerable<IThingHolder> pods, Action<PlanetTile, TransportersArrivalAction> launchAction);
+	public virtual extern IEnumerable<InspectTabBase> GetInspectTabs();
+	public virtual extern bool AllMatchingObjectsOnScreenMatchesWith(WorldObject other);
 	public override extern string ToString();
 	public override extern int GetHashCode();
+	public extern string GetUniqueLoadID();
+	public virtual extern string GetDescription();
+	public extern WorldObject();
+	static extern WorldObject();
 }
-=================== RimWorld.Page_ConfigureStartingPawns
-using System;
+=================== Verse.CameraJumper
+using RimWorld.Planet;
+namespace Verse;
+public static class CameraJumper
+{
+	public enum MovementMode
+	{
+		Pan,
+		Cut
+	}
+	public static extern void TryJumpAndSelect(GlobalTargetInfo target, MovementMode mode = MovementMode.Pan);
+	public static extern void TrySelect(GlobalTargetInfo target, bool skipTargetAdjustment = false);
+	private static extern void TrySelectInternal(Thing thing);
+	private static extern void TrySelectInternal(WorldObject worldObject);
+	public static extern void TryJump(GlobalTargetInfo target, MovementMode mode = MovementMode.Pan);
+	public static extern void TryJump(IntVec3 cell, Map map, MovementMode mode = MovementMode.Pan);
+	public static extern void TryJump(PlanetTile tile, MovementMode mode = MovementMode.Pan);
+	private static extern void TryJumpInternal(Thing thing, MovementMode mode);
+	private static extern void TryJumpInternal(IntVec3 cell, Map map, MovementMode mode);
+	private static extern void TryJumpInternal(WorldObject worldObject);
+	private static extern void TryJumpInternal(PlanetTile tile);
+	private static extern void JumpLocalInternal(IntVec3 localCell, MovementMode mode);
+	public static extern bool CanJump(GlobalTargetInfo target);
+	public static extern GlobalTargetInfo GetAdjustedTarget(GlobalTargetInfo target);
+	public static extern GlobalTargetInfo GetWorldTarget(GlobalTargetInfo target);
+	public static extern GlobalTargetInfo GetWorldTargetOfMap(Map map);
+	public static extern bool TryHideWorld();
+	public static extern bool TryShowWorld();
+}
+=================== RimWorld.Planet.WorldRendererUtility
 using UnityEngine;
 using Verse;
-namespace RimWorld;
-public class Page_ConfigureStartingPawns : Page
+namespace RimWorld.Planet;
+public static class WorldRendererUtility
 {
-	private int curPawnIndex;
-	private bool renderClothes;
-	private bool renderHeadgear;
-	private int reorderableGroupID;
-	private Vector2 scroll;
-	private const float TabAreaWidth = 140f;
-	private const float RightRectLeftPadding = 5f;
-	private const float PawnEntryHeight = 60f;
-	private const float SkillSummaryHeight = 127f;
-	public static readonly Vector2 PawnPortraitSize;
-	private static readonly Vector2 PawnSelectorPortraitSize;
-	public override extern string PageTitle { get; }
-	private extern bool StartingPawnsAllBabies { get; }
-	private extern AcceptanceReport ExtraCanDoNextReport { get; }
-	public override extern void PreOpen();
-	public override extern void PostOpen();
-	public override extern void DoWindowContents(Rect rect);
-	private extern void DrawPawnList(Rect rect);
-	private extern void DrawPawnListLabel(ref Rect rect, string label, bool isGray = false);
-	private extern void DrawApparelOptions(Rect rect);
-	private extern void DrawXenotypeEditorButton(Rect rect);
-	protected override extern bool CanDoNext();
-	protected override extern void DoNext();
-	private extern void CheckWarnRequiredWorkTypesDisabledForEveryone(Action nextAction);
-	public extern void SelectPawn(Pawn c);
-	public extern Page_ConfigureStartingPawns();
-	static extern Page_ConfigureStartingPawns();
+	private const float WorldIntersectionFactor = 1f;
+	public static extern WorldRenderMode CurrentWorldRenderMode { get; }
+	public static extern bool WorldRendered { get; }
+	public static extern bool WorldBackgroundNow { get; }
+	public static extern bool WorldSelected { get; }
+	public static extern bool DrawingMap { get; }
+	public static extern void UpdateGlobalShadersParams();
+	public static extern void PrintQuadTangentialToPlanet(Vector3 pos, float size, float altOffset, LayerSubMesh subMesh, bool counterClockwise = false, float rotation = 0f, bool printUVs = true);
+	public static extern void PrintQuadTangentialToPlanet(Vector3 pos, Vector3 posForTangents, float size, float altOffset, LayerSubMesh subMesh, bool counterClockwise = false, float rotation = 0f, bool printUVs = true);
+	public static extern void DrawQuadTangentialToPlanet(Vector3 pos, float size, float altOffset, Material material, float rotationAngle = 0f, bool counterClockwise = false, bool useSkyboxLayer = false, MaterialPropertyBlock propertyBlock = null);
+	public static extern void GetTangentsToPlanet(Vector3 pos, out Vector3 first, out Vector3 second, float rotation = 0f);
+	public static extern Vector3 ProjectOnQuadTangentialToPlanet(Vector3 center, Vector2 point);
+	public static extern void GetTangentialVectorFacing(Vector3 root, Vector3 pointToFace, out Vector3 forward, out Vector3 right);
+	public static extern void PrintTextureAtlasUVs(int indexX, int indexY, int numX, int numY, LayerSubMesh subMesh);
+	public static extern bool HiddenBehindTerrainNow(Vector3 pos);
 }
-=================== RimWorld.FactionIdeosTracker
+=================== RimWorld.Planet.WorldRenderer
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Verse;
-namespace RimWorld;
-public class FactionIdeosTracker : IExposable
+using UnityEngine;
+namespace RimWorld.Planet;
+public class WorldRenderer
 {
 	[CompilerGenerated]
-	private sealed class <get_AllIdeos>d__12 : IEnumerable<Ideo>, IEnumerable, IEnumerator<Ideo>, IEnumerator, IDisposable
+	private sealed class <RegenerateDirtyLayersNow_Async>d__17 : IEnumerable<object>, IEnumerable, IEnumerator<object>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private Ideo <>2__current;
+		private object <>2__current;
 		private int <>l__initialThreadId;
-		public FactionIdeosTracker <>4__this;
-		private int <i>5__2;
-		extern Ideo IEnumerator<Ideo>.Current
+		public WorldRenderer <>4__this;
+		private IEnumerator<WorldDrawLayerBase> <>7__wrap1;
+		private IEnumerator <enumerator>5__3;
+		extern object IEnumerator<object>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -1107,232 +971,330 @@ public class FactionIdeosTracker : IExposable
 			get;
 		}
 		[DebuggerHidden]
-		public extern <get_AllIdeos>d__12(int <>1__state);
+		public extern <RegenerateDirtyLayersNow_Async>d__17(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<Ideo> IEnumerable<Ideo>.GetEnumerator();
+		extern IEnumerator<object> IEnumerable<object>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	private Faction faction;
-	private Ideo primaryIdeo;
-	private List<Ideo> ideosMinor;
-	private const float MajorIdeoSelectionWeight = 4f;
-	private const float MinorIdeoSelectionWeight = 1f;
-	private const float ChanceToReuseExistingIdeo = 0.2f;
-	private const int MaxIdeos = 10;
-	private static Dictionary<Ideo, int> tmpPlayerIdeos;
-	public extern List<Ideo> IdeosMinorListForReading { get; }
-	public extern Ideo PrimaryIdeo { get; }
-	public extern IEnumerable<Ideo> AllIdeos
+	[CompilerGenerated]
+	private sealed class <get_AllDrawLayers>d__5 : IEnumerable<WorldDrawLayerBase>, IEnumerable, IEnumerator<WorldDrawLayerBase>, IEnumerator, IDisposable
 	{
-		[IteratorStateMachine(typeof(<get_AllIdeos>d__12))]
+		private int <>1__state;
+		private WorldDrawLayerBase <>2__current;
+		private int <>l__initialThreadId;
+		private IEnumerator<WorldDrawLayerBase> <>7__wrap1;
+		private IEnumerator<KeyValuePair<int, PlanetLayer>> <>7__wrap2;
+		private List<WorldDrawLayer>.Enumerator <>7__wrap3;
+		extern WorldDrawLayerBase IEnumerator<WorldDrawLayerBase>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <get_AllDrawLayers>d__5(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		private extern void <>m__Finally3();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<WorldDrawLayerBase> IEnumerable<WorldDrawLayerBase>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	[CompilerGenerated]
+	private sealed class <get_AllVisibleDrawLayers>d__7 : IEnumerable<WorldDrawLayerBase>, IEnumerable, IEnumerator<WorldDrawLayerBase>, IEnumerator, IDisposable
+	{
+		private int <>1__state;
+		private WorldDrawLayerBase <>2__current;
+		private int <>l__initialThreadId;
+		private IEnumerator<WorldDrawLayerBase> <>7__wrap1;
+		private IEnumerator<KeyValuePair<int, PlanetLayer>> <>7__wrap2;
+		private List<WorldDrawLayer>.Enumerator <>7__wrap3;
+		extern WorldDrawLayerBase IEnumerator<WorldDrawLayerBase>.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		extern object IEnumerator.Current
+		{
+			[DebuggerHidden]
+			get;
+		}
+		[DebuggerHidden]
+		public extern <get_AllVisibleDrawLayers>d__7(int <>1__state);
+		[DebuggerHidden]
+		extern void IDisposable.Dispose();
+		private extern bool MoveNext();
+		private extern void <>m__Finally1();
+		private extern void <>m__Finally2();
+		private extern void <>m__Finally3();
+		[DebuggerHidden]
+		extern void IEnumerator.Reset();
+		[DebuggerHidden]
+		extern IEnumerator<WorldDrawLayerBase> IEnumerable<WorldDrawLayerBase>.GetEnumerator();
+		[DebuggerHidden]
+		extern IEnumerator IEnumerable.GetEnumerator();
+	}
+	public WorldRenderMode wantedMode;
+	private bool asynchronousRegenerationActive;
+	private extern bool ShouldRegenerateDirtyLayersInLongEvent { get; }
+	public extern IEnumerable<WorldDrawLayerBase> AllDrawLayers
+	{
+		[IteratorStateMachine(typeof(<get_AllDrawLayers>d__5))]
 		get;
 	}
-	public extern CultureDef PrimaryCulture { get; }
-	public extern Ideo FluidIdeo { get; }
-	public extern FactionIdeosTracker(Faction faction);
-	public extern FactionIdeosTracker();
-	public extern bool Has(Ideo ideo);
-	public extern bool HasAnyIdeoWithMeme(MemeDef meme);
-	public extern bool IsPrimary(Ideo ideo);
-	public extern bool IsMinor(Ideo ideo);
-	public extern void Notify_MemberGainedOrLost();
-	public extern void Notify_ColonistChangedIdeo();
-	public extern void RecalculateIdeosBasedOnPlayerPawns();
-	public extern void SetPrimary(Ideo ideo);
-	public extern void ChooseOrGenerateIdeo(IdeoGenerationParms parms);
-	public extern Ideo GetRandomIdeoForNewPawn();
-	public extern Precept GetPrecept(PreceptDef precept);
-	public extern bool AnyPreceptWithRequiredScars();
-	public static extern IdeoGenerationParms IdeoGenerationParmsForFaction_BackCompatibility(FactionDef factionDef, bool forceNoExpansion = false);
-	public extern void RemoveAll();
-	public extern void ExposeData();
-	static extern FactionIdeosTracker();
-}
-=================== RimWorld.Planet.LandmarkDensity
-namespace RimWorld.Planet;
-public enum LandmarkDensity
-{
-	Sparse,
-	SlightlyMoreSparse,
-	SlightlySparse,
-	Normal,
-	SlightlyCrowded,
-	SlightlyMoreCrowded,
-	Crowded
-}
-=================== RimWorld.Planet.OverallRainfall
-namespace RimWorld.Planet;
-public enum OverallRainfall
-{
-	AlmostNone,
-	Little,
-	LittleBitLess,
-	Normal,
-	LittleBitMore,
-	High,
-	VeryHigh
-}
-=================== RimWorld.Planet.OverallPopulation
-namespace RimWorld.Planet;
-public enum OverallPopulation
-{
-	AlmostNone,
-	Little,
-	LittleBitLess,
-	Normal,
-	LittleBitMore,
-	High,
-	VeryHigh
-}
-=================== RimWorld.Planet.OverallTemperature
-namespace RimWorld.Planet;
-public enum OverallTemperature
-{
-	VeryCold,
-	Cold,
-	LittleBitColder,
-	Normal,
-	LittleBitWarmer,
-	Hot,
-	VeryHot
-}
-=================== RimWorld.Planet.WorldFactionsUIUtility
-using System.Collections.Generic;
-using UnityEngine;
-namespace RimWorld.Planet;
-public static class WorldFactionsUIUtility
-{
-	private static Vector2 scrollPosition;
-	private static float listingHeight;
-	private static float warningHeight;
-	private const float RowHeight = 24f;
-	private const float AddButtonHeight = 28f;
-	private const int MaxVisibleFactions = 12;
-	private const int MaxVisibleFactionsRecommended = 11;
-	private const float RowMarginX = 6f;
-	public static extern void DoWindowContents(Rect rect, List<FactionDef> factions, bool isDefaultFactionCounts);
-	public static extern bool DoRow(Rect rect, FactionDef factionDef, List<FactionDef> factions, int index);
-}
-=================== RimWorld.IdeoFoundation
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using Verse;
-using Verse.Grammar;
-namespace RimWorld;
-public abstract class IdeoFoundation : IExposable
-{
-	[CompilerGenerated]
-	private sealed class <GetPreceptsToRemoveFromMemeChanges>d__35 : IEnumerable<Precept>, IEnumerable, IEnumerator<Precept>, IEnumerator, IDisposable
+	public extern IEnumerable<WorldDrawLayerBase> AllVisibleDrawLayers
 	{
-		private int <>1__state;
-		private Precept <>2__current;
-		private int <>l__initialThreadId;
-		private List<MemeDef> prevMemes;
-		public List<MemeDef> <>3__prevMemes;
-		public IdeoFoundation <>4__this;
-		private List<MemeDef> futureMemes;
-		public List<MemeDef> <>3__futureMemes;
-		private List<Precept> <existingPrecepts>5__2;
-		private List<MemeDef> <newMemes>5__3;
-		private int <i>5__4;
-		extern Precept IEnumerator<Precept>.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		extern object IEnumerator.Current
-		{
-			[DebuggerHidden]
-			get;
-		}
-		[DebuggerHidden]
-		public extern <GetPreceptsToRemoveFromMemeChanges>d__35(int <>1__state);
-		[DebuggerHidden]
-		extern void IDisposable.Dispose();
-		private extern bool MoveNext();
-		[DebuggerHidden]
-		extern void IEnumerator.Reset();
-		[DebuggerHidden]
-		extern IEnumerator<Precept> IEnumerable<Precept>.GetEnumerator();
-		[DebuggerHidden]
-		extern IEnumerator IEnumerable.GetEnumerator();
+		[IteratorStateMachine(typeof(<get_AllVisibleDrawLayers>d__7))]
+		get;
 	}
-	public Ideo ideo;
-	public IdeoFoundationDef def;
-	public PlaceDef place;
-	public static readonly IntRange MemeCountRangeAbsolute;
-	public static readonly IntRange MemeCountRangeNPCInitial;
-	public static readonly IntRange MemeCountRangeFluidAbsolute;
-	private static IntRange PreceptCountRange_HighImpact;
-	private static IntRange PreceptCountRange_MediumImpact;
-	private static IntRange PreceptCountRange_LowImpact;
-	private static IntRange InitialVeneratedAnimalsCountRange;
-	public const int MaxStyleCategories = 3;
-	public const int MaxRituals = 6;
-	public const int MaxMultiRoles = 2;
-	private static List<MemeDef> tmpMemes;
-	private static Dictionary<MemeDef, int> tmpMemesNumRitualsToMake;
-	private static List<IdeoWeaponClassPair> tmpWeaponClassPairs;
-	private static List<Precept> tmpInitializedPrecepts;
-	private List<Precept> tmpPreceptsToRemove;
-	private List<MemeDef> tmpAddedMemes;
-	public abstract void Init(IdeoGenerationParms parms);
-	public abstract void DoInfo(ref float curY, float width, IdeoEditMode editMode);
-	public abstract void GenerateTextSymbols();
-	public virtual extern void ExposeData();
-	public static extern IdeoIconDef GetRandomIconDef(Ideo ideo);
-	public static extern ColorDef GetRandomColorDef(Ideo ideo);
-	public virtual extern void RandomizeCulture(IdeoGenerationParms parms);
-	public virtual extern void RandomizePlace();
-	protected virtual extern void RandomizeMemes(IdeoGenerationParms parms);
-	public virtual extern void RandomizeStyles();
-	public extern bool CanAddForFaction(PreceptDef precept, FactionDef forFaction, List<PreceptDef> disallowedPrecepts, bool checkDuplicates, bool ignoreMemeRequirements = false, bool ignoreConflictingMemes = false, bool classic = false);
-	public virtual extern void RandomizePrecepts(bool init, IdeoGenerationParms parms);
-	private extern void AddSpecialPrecepts(IdeoGenerationParms parms, List<PreceptDef> allPreceptDefs);
-	private extern void FinalizeIdeo(Ideo ideo);
-	private extern void AddRequiredPreceptsForMemes(List<MemeDef> memes, IdeoGenerationParms parms, bool generateWeaponPrecept, List<IdeoWeaponClassPair> weaponClassPairsOut = null, Action<PreceptDef> preceptGenerated = null);
-	public extern void EnsurePreceptsCompatibleWithMemes(List<MemeDef> oldMemes, List<MemeDef> newMemes, IdeoGenerationParms parms);
-	[IteratorStateMachine(typeof(<GetPreceptsToRemoveFromMemeChanges>d__35))]
-	public extern IEnumerable<Precept> GetPreceptsToRemoveFromMemeChanges(List<MemeDef> prevMemes, List<MemeDef> futureMemes);
-	private extern bool ConflictsWithNewMemes(Precept precept, List<MemeDef> newMemes);
-	private extern bool HasRequiredMemes(PreceptDef preceptDef, List<MemeDef> memes);
-	public extern void InitPrecepts(IdeoGenerationParms parms, List<Precept> initializedPrecepts = null);
-	private extern void AddRitualsForMemes(List<MemeDef> memes, List<Precept> outPrecepts = null);
-	public virtual extern void RandomizeIcon();
-	public virtual extern void GenerateLeaderTitle();
-	public extern AcceptanceReport CanAdd(PreceptDef precept, bool checkDuplicates = true);
-	public extern void AddPlaceRules(ref GrammarRequest request);
-	public virtual extern void CopyTo(IdeoFoundation other);
-	protected extern IdeoFoundation();
-	static extern IdeoFoundation();
+	public extern void SetAllLayersDirty();
+	public extern void SetDirty<T>(PlanetLayer planetLayer) where T : WorldDrawLayer;
+	public extern bool HasGlobalLayer<T>() where T : WorldDrawLayer;
+	public extern bool HasLayer<T>(PlanetLayer planetLayer) where T : WorldDrawLayer;
+	public extern bool TryGetGlobalLayer<T>(out T layer) where T : WorldDrawLayer;
+	public extern bool TryGetLayer<T>(PlanetLayer planetLayer, out T layer) where T : WorldDrawLayer;
+	public extern T GetGlobalLayer<T>() where T : WorldDrawLayer;
+	public extern T GetLayer<T>(PlanetLayer planetLayer) where T : WorldDrawLayer;
+	public extern void RegenerateAllLayersNow();
+	[IteratorStateMachine(typeof(<RegenerateDirtyLayersNow_Async>d__17))]
+	private extern IEnumerable RegenerateDirtyLayersNow_Async();
+	public extern void Notify_StaticWorldObjectPosChanged();
+	public extern void Notify_TilePollutionChanged(PlanetTile tileId);
+	public extern void CheckActivateWorldCamera();
+	public extern bool RegenerateLayersIfDirtyInLongEvent();
+	public extern void DrawWorldLayers();
+	public extern PlanetTile GetTileFromRayHit(RaycastHit hit);
+	public extern WorldRenderer();
 }
-=================== RimWorld.FactionGenerator
+=================== Verse.GameInitData
+using System.Collections.Generic;
+using RimWorld;
+using RimWorld.Planet;
+namespace Verse;
+public class GameInitData
+{
+	public PlanetTile startingTile;
+	public MapGeneratorDef mapGeneratorDef;
+	public int mapSize;
+	public List<Pawn> startingAndOptionalPawns;
+	public Dictionary<Pawn, List<ThingDefCount>> startingPossessions;
+	public int startingPawnCount;
+	public Faction playerFaction;
+	public Season startingSeason;
+	public bool permadeathChosen;
+	public bool permadeath;
+	public PawnKindDef startingPawnKind;
+	public List<PawnKindCount> startingPawnsRequired;
+	public List<XenotypeCount> startingXenotypesRequired;
+	public List<MutantCount> startingMutantsRequired;
+	public DevelopmentalStage allowedDevelopmentalStages;
+	public List<SkillDef> startingSkillsRequired;
+	public bool startedFromEntry;
+	public string gameToLoad;
+	public const int DefaultMapSize = 250;
+	public extern bool QuickStarted { get; }
+	public extern void ChooseRandomStartingTile();
+	public extern void ResetWorldRelatedMapInitData();
+	public override extern string ToString();
+	public extern void PrepForMapGen();
+	public extern GameInitData();
+}
+=================== Verse.TickManager
+using System.Diagnostics;
+using LudeonTK;
+namespace Verse;
+public sealed class TickManager : IExposable
+{
+	[TweakValue("Gameplay", 0f, 100f)]
+	private static bool UltraSpeedBoost;
+	private int ticksGameInt;
+	public int gameStartAbsTick;
+	private float realTimeToTickThrough;
+	private TimeSpeed curTimeSpeed;
+	public TimeSpeed prePauseTimeSpeed;
+	private int startingYearInt;
+	private Stopwatch clock;
+	private int lastSettleTicksInt;
+	private TickList tickListNormal;
+	private TickList tickListRare;
+	private TickList tickListLong;
+	public TimeSlower slower;
+	private int lastAutoScreenshot;
+	private int ticksThisFrame;
+	private SimpleMovingAverage rawTickTimeAverage;
+	private ExponentialMovingAverage smoothedTickTimeAverage;
+	public const float WorstAllowedFPS = 22f;
+	private int lastNothingHappeningCheckTick;
+	private bool nothingHappeningCached;
+	public extern int TicksGame { get; }
+	public extern int TicksAbs { get; }
+	public extern int TicksSinceSettle { get; }
+	public extern int SettleTick { get; }
+	public extern int StartingYear { get; }
+	public extern float TickRateMultiplier { get; }
+	public extern int TicksThisFrame { get; }
+	private extern float CurTimePerTick { get; }
+	public extern bool Paused { get; }
+	public extern bool ForcePaused { get; }
+	private extern AcceptanceReport PlayerCanControl { get; }
+	public extern bool NotPlaying { get; }
+	public extern TimeSpeed CurTimeSpeed { get; set; }
+	public extern bool HasSettledNewColony { get; }
+	public extern float MeanTickTime { get; }
+	public extern void TogglePaused();
+	public extern void Pause();
+	private extern bool NothingHappeningInGame();
+	public extern void ExposeData();
+	public extern void RegisterAllTickabilityFor(Thing t);
+	public extern void DeRegisterAllTickabilityFor(Thing t);
+	private extern TickList TickListFor(Thing t);
+	public extern void TickManagerUpdate();
+	public extern void DoSingleTick();
+	public extern void RemoveAllFromMap(Map map);
+	public extern void DebugSetTicksGame(int newTicksGame);
+	public extern void Notify_GeneratedPotentiallyHostileMap();
+	public extern void ResetSettlementTicks();
+	public extern TickManager();
+}
+=================== RimWorld.Planet.SettlementUtility
+using Verse;
+namespace RimWorld.Planet;
+public class SettlementUtility
+{
+	public static extern bool IsPlayerAttackingAnySettlementOf(Faction faction);
+	public static extern void Attack(Caravan caravan, Settlement settlement);
+	private static extern void AttackNow(Caravan caravan, Settlement settlement);
+	public static extern void AffectRelationsOnAttacked(MapParent mapParent, ref TaggedString letterText);
+	public extern SettlementUtility();
+}
+=================== Verse.MapGenerator
+using System;
+using System.Collections.Generic;
+using RimWorld;
+using RimWorld.Planet;
+namespace Verse;
+public static class MapGenerator
+{
+	public static Map mapBeingGenerated;
+	private static IntVec3 playerStartSpotInt;
+	private static Gravship gravship;
+	public static List<IntVec3> rootsToUnfog;
+	private static Dictionary<string, object> data;
+	private static List<GenStepWithParams> tmpGenSteps;
+	private static int debugSeed;
+	public static bool debugMode;
+	private static int debugGenStepIndex;
+	private static List<CellRect> cachedUsedRects;
+	public const string ElevationName = "Elevation";
+	public const string FertilityName = "Fertility";
+	public const string CavesName = "Caves";
+	public const string RectOfInterestName = "RectOfInterest";
+	public const string UsedRectsName = "UsedRects";
+	public const string RectOfInterestTurretsGenStepsCount = "RectOfInterestTurretsGenStepsCount";
+	public const string DontGenerateClearedGravShipTerrain = "DontGenerateClearedGravShipTerrain";
+	public const string GravshipSpawnSet = "GravshipSpawnSet";
+	public const string SpawnRectName = "SpawnRect";
+	public static List<MapGenUtility.CellData> tmpDataDump;
+	public static extern MapGenFloatGrid Elevation { get; }
+	public static extern MapGenFloatGrid Fertility { get; }
+	public static extern MapGenFloatGrid Caves { get; }
+	public static extern List<CellRect> UsedRects { get; }
+	public static extern IntVec3 PlayerStartSpot { get; set; }
+	public static extern bool PlayerStartSpotValid { get; }
+	public static extern Map GenerateMap(IntVec3 mapSize, MapParent parent, MapGeneratorDef mapGenerator, IEnumerable<GenStepWithParams> extraGenStepDefs = null, Action<Map> extraInitBeforeContentGen = null, bool isPocketMap = false, bool stepDebugger = false);
+	public static extern bool DebugDoNextGenStep(Map map);
+	public static extern void ClearDebugMode();
+	public static extern void MapGeneratorPostInit(IEnumerable<GenStepWithParams> genStepDefs, Map map);
+	public static extern void GenerateContentsIntoMap(IEnumerable<GenStepWithParams> genStepDefs, Map map, int seed, bool stepDebugger = false);
+	private static extern void ClearWorkingData();
+	public static extern void DebugDraw();
+	public static extern T GetVar<T>(string name);
+	public static extern bool TryGetVar<T>(string name, out T var);
+	public static extern T GetOrGenerateVar<T>(string name);
+	public static extern void SetVar<T>(string name, T var);
+	public static extern MapGenFloatGrid FloatGridNamed(string name);
+	private static extern int GetSeedPart(List<GenStepWithParams> genSteps, int index);
+	static extern MapGenerator();
+}
+=================== RimWorld.Planet.WorldInspectPane
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+using Verse;
+namespace RimWorld.Planet;
+public class WorldInspectPane : Window, IInspectPane
+{
+	private Type openTabType;
+	public extern Type OpenTabType { get; set; }
+	public extern float RecentHeight
+	{
+		[CompilerGenerated]
+		get;
+		[CompilerGenerated]
+		set;
+	}
+	protected override extern float Margin { get; }
+	public override extern Vector2 InitialSize { get; }
+	private extern List<WorldObject> Selected { get; }
+	private extern int NumSelectedObjects { get; }
+	public extern float PaneTopY { get; }
+	public extern bool AnythingSelected { get; }
+	private extern PlanetTile SelectedTile { get; }
+	private extern bool SelectedSingleObjectOrTile { get; }
+	public extern bool ShouldShowSelectNextInCellButton { get; }
+	public extern bool ShouldShowPaneContents { get; }
+	public extern IEnumerable<InspectTabBase> CurTabs { get; }
+	private extern string TileInspectString { get; }
+	public extern WorldInspectPane();
+	protected override extern void SetInitialSizeAndPosition();
+	public extern string GetLabel(Rect rect);
+	public extern void SelectNextInCell();
+	public extern void DoPaneContents(Rect rect);
+	public extern void DoInspectPaneButtons(Rect rect, ref float lineEndWidth);
+	public override extern void DoWindowContents(Rect rect);
+	public override extern void WindowUpdate();
+	public override extern void ExtraOnGUI();
+	public extern void CloseOpenTab();
+	public extern void Reset();
+}
+=================== RimWorld.Planet.WorldSelector
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using RimWorld.Planet;
-namespace RimWorld;
-public static class FactionGenerator
+namespace RimWorld.Planet;
+public class WorldSelector
 {
 	[CompilerGenerated]
-	private sealed class <get_ConfigurableFactions>d__2 : IEnumerable<FactionDef>, IEnumerable, IEnumerator<FactionDef>, IEnumerator, IDisposable
+	private sealed class <SelectableObjectsAt>d__37 : IEnumerable<WorldObject>, IEnumerable, IEnumerator<WorldObject>, IEnumerator, IDisposable
 	{
 		private int <>1__state;
-		private FactionDef <>2__current;
+		private WorldObject <>2__current;
 		private int <>l__initialThreadId;
-		private IEnumerator<FactionDef> <>7__wrap1;
-		extern FactionDef IEnumerator<FactionDef>.Current
+		private PlanetTile tile;
+		public PlanetTile <>3__tile;
+		private IEnumerator<WorldObject> <>7__wrap1;
+		extern WorldObject IEnumerator<WorldObject>.Current
 		{
 			[DebuggerHidden]
 			get;
@@ -1343,7 +1305,7 @@ public static class FactionGenerator
 			get;
 		}
 		[DebuggerHidden]
-		public extern <get_ConfigurableFactions>d__2(int <>1__state);
+		public extern <SelectableObjectsAt>d__37(int <>1__state);
 		[DebuggerHidden]
 		extern void IDisposable.Dispose();
 		private extern bool MoveNext();
@@ -1351,36 +1313,230 @@ public static class FactionGenerator
 		[DebuggerHidden]
 		extern void IEnumerator.Reset();
 		[DebuggerHidden]
-		extern IEnumerator<FactionDef> IEnumerable<FactionDef>.GetEnumerator();
+		extern IEnumerator<WorldObject> IEnumerable<WorldObject>.GetEnumerator();
 		[DebuggerHidden]
 		extern IEnumerator IEnumerable.GetEnumerator();
 	}
-	private const int MaxPreferredFactionNameLength = 20;
-	public static extern IEnumerable<FactionDef> ConfigurableFactions
-	{
-		[IteratorStateMachine(typeof(<get_ConfigurableFactions>d__2))]
-		get;
-	}
-	public static extern void GenerateFactionsIntoWorldLayer(PlanetLayer layer, List<FactionDef> factions = null);
-	private static extern void InitializeFactions(PlanetLayer layer, List<FactionDef> factions);
-	private static extern bool CanExistOnLayer(PlanetLayer layer, FactionDef f);
-	private static extern void AddFactionToManager(PlanetLayer layer, FactionDef facDef);
-	public static extern void CreateFactionAndAddToManager(FactionDef facDef);
-	public static extern void CreateFactionAndAddToManager(PlanetLayer layer, FactionDef facDef);
-	public static extern Faction NewGeneratedFaction(FactionGeneratorParms parms);
-	public static extern Faction NewGeneratedFaction(PlanetLayer layer, FactionGeneratorParms parms);
-	public static extern Faction NewGeneratedFactionWithRelations(FactionDef facDef, List<FactionRelation> relations, bool hidden = false);
-	public static extern Faction NewGeneratedFactionWithRelations(PlanetLayer layer, FactionDef facDef, List<FactionRelation> relations, bool hidden = false);
-	public static extern Faction NewGeneratedFactionWithRelations(FactionGeneratorParms parms, List<FactionRelation> relations);
-	public static extern Faction NewGeneratedFactionWithRelations(PlanetLayer layer, FactionGeneratorParms parms, List<FactionRelation> relations);
-	public static extern float NewRandomColorFromSpectrum(Faction faction);
+	public readonly WorldDragBox dragBox;
+	private readonly List<WorldObject> selected;
+	private PlanetLayer selectedLayer;
+	private PlanetTile selectedTile;
+	private const int MaxNumSelected = 80;
+	private const float MaxDragBoxDiagonalToSelectTile = 30f;
+	private extern bool ShiftIsHeld { get; }
+	public extern PlanetTile SelectedTile { get; set; }
+	public extern PlanetLayer SelectedLayer { get; set; }
+	public extern List<WorldObject> SelectedObjects { get; }
+	public extern WorldObject SingleSelectedObject { get; }
+	public extern WorldObject FirstSelectedObject { get; }
+	public extern int NumSelectedObjects { get; }
+	public extern bool AnyObjectOrTileSelected { get; }
+	public extern bool AnyCaravanSelected { get; }
+	public extern void WorldSelectorOnGUI();
+	private extern void HandleWorldClicks();
+	public extern bool IsSelected(WorldObject obj);
+	public extern void ClearSelection();
+	public extern void Deselect(WorldObject obj);
+	public extern void Select(WorldObject obj, bool playSound = true);
+	public extern void Notify_DialogOpened();
+	private extern void PlaySelectionSoundFor(WorldObject obj);
+	private extern void SelectInsideDragBox();
+	public extern IEnumerable<WorldObject> SelectableObjectsUnderMouse();
+	public extern IEnumerable<WorldObject> SelectableObjectsUnderMouse(out bool clickedDirectlyOnCaravan, out bool usedColonistBar);
+	[IteratorStateMachine(typeof(<SelectableObjectsAt>d__37))]
+	public static extern IEnumerable<WorldObject> SelectableObjectsAt(PlanetTile tile);
+	private extern void SelectUnderMouse(bool canSelectTile = true);
+	public extern void SelectFirstOrNextAt(PlanetTile tile);
+	private extern void SelectAllMatchingObjectUnderMouseOnScreen();
+	private extern void AutoOrderToTile(Caravan c, PlanetTile tile);
+	private extern void AutoOrderToTileNow(Caravan c, PlanetTile tile);
+	private extern void SelectFirstOrNextFrom(List<WorldObject> objects, PlanetTile tile);
+	public extern WorldSelector();
 }
-=================== RimWorld.Planet.WorldGenData
-using System.Collections.Generic;
-namespace RimWorld.Planet;
-public class WorldGenData : WorldComponent
+=================== Verse.Command_Action
+using System;
+using UnityEngine;
+namespace Verse;
+public class Command_Action : Command
 {
-	public Dictionary<PlanetLayer, List<PlanetTile>> roadNodes;
-	public Dictionary<PlanetLayer, List<PlanetTile>> ancientSites;
-	public extern WorldGenData(World world);
+	public Action action;
+	public Action onHover;
+	private Color? iconDrawColorOverride;
+	public override extern Color IconDrawColor { get; }
+	public override extern void ProcessInput(Event ev);
+	public override extern void GizmoUpdateOnMouseover();
+	public extern void SetColorOverride(Color color);
+	public extern Command_Action();
+}
+=================== RimWorld.MainButtonsRoot
+using System.Collections.Generic;
+namespace RimWorld;
+public class MainButtonsRoot
+{
+	public MainTabsRoot tabs;
+	private List<MainButtonDef> allButtonsInOrder;
+	private extern int VisibleButtonsCount { get; }
+	public extern MainButtonsRoot();
+	public extern void MainButtonsOnGUI();
+	public extern void HandleLowPriorityShortcuts();
+	private extern void DoButtons();
+}
+=================== RimWorld.Planet.SettleUtility
+using UnityEngine;
+using Verse;
+namespace RimWorld.Planet;
+[StaticConstructorOnStartup]
+public static class SettleUtility
+{
+	public static readonly Texture2D SettleCommandTex;
+	public static readonly Texture2D CreateCampCommandTex;
+	public static extern bool PlayerSettlementsCountLimitReached { get; }
+	public static extern Settlement AddNewHome(PlanetTile tile, Faction faction);
+	static extern SettleUtility();
+}
+=================== RimWorld.ScenPart_PlayerPawnsArriveMethod
+using System.Collections.Generic;
+using Verse;
+namespace RimWorld;
+public class ScenPart_PlayerPawnsArriveMethod : ScenPart
+{
+	private PlayerPawnsArriveMethod method;
+	public override extern void ExposeData();
+	public override extern void DoEditInterface(Listing_ScenEdit listing);
+	public override extern string Summary(Scenario scen);
+	public override extern void Randomize();
+	public override extern void GenerateIntoMap(Map map);
+	private extern void DoDropPods(Map map, List<Thing> startingItems);
+	private extern void DoGravship(Map map, List<Thing> startingItems);
+	public override extern void PostMapGenerate(Map map);
+	public override extern int GetHashCode();
+	public extern ScenPart_PlayerPawnsArriveMethod();
+}
+=================== RimWorld.Faction
+using System;
+using System.Collections.Generic;
+using System.Text;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+namespace RimWorld;
+public class Faction : IExposable, ILoadReferenceable, ICommunicable
+{
+	public FactionDef def;
+	private string name;
+	public int loadID;
+	public int randomKey;
+	public float colorFromSpectrum;
+	private List<FactionRelation> relations;
+	public Pawn leader;
+	public KidnappedPawnsTracker kidnapped;
+	private List<PredatorThreat> predatorThreats;
+	public bool defeated;
+	public int lastTraderRequestTick;
+	public int lastOrbitalTraderRequestTick;
+	public int lastMilitaryAidRequestTick;
+	public int lastExecutionTick;
+	private int naturalGoodwillTimer;
+	public bool allowRoyalFavorRewards;
+	public bool allowGoodwillRewards;
+	public List<string> questTags;
+	public Color? color;
+	public Color? allegianceColor;
+	public bool? hidden;
+	public bool temporary;
+	public bool factionHostileOnHarmByPlayer;
+	public bool neverFlee;
+	public FactionIdeosTracker ideos;
+	public bool deactivated;
+	private List<Map> avoidGridsBasicKeysWorkingList;
+	private List<ByteGrid> avoidGridsBasicValuesWorkingList;
+	private List<Map> avoidGridsSmartKeysWorkingList;
+	private List<ByteGrid> avoidGridsSmartValuesWorkingList;
+	private const int MinGoodwillForGainFriendlyExit = 4;
+	private static List<PawnKindDef> allPawnKinds;
+	private List<Pawn> tmpPrisonersRequiringBloodfeeders;
+	public const int RoyalThingUseViolationGoodwillImpact = 4;
+	public extern string Name { get; set; }
+	public extern bool HasName { get; }
+	public extern bool IsPlayer { get; }
+	public extern int PlayerGoodwill { get; }
+	public extern FactionRelationKind PlayerRelationKind { get; }
+	public extern int NaturalGoodwill { get; }
+	public extern Color Color { get; }
+	public extern Color AllegianceColor { get; set; }
+	public extern string LeaderTitle { get; }
+	private extern bool ShouldHaveLeader { get; }
+	public extern TaggedString NameColored { get; }
+	public extern bool CanEverGiveGoodwillRewards { get; }
+	public extern string GetReportText { get; }
+	public extern bool Hidden { get; }
+	public extern bool HasGoodwill { get; }
+	public static extern Faction OfPlayer { get; }
+	public static extern Faction OfMechanoids { get; }
+	public static extern Faction OfInsects { get; }
+	public static extern Faction OfAncients { get; }
+	public static extern Faction OfAncientsHostile { get; }
+	public static extern Faction OfEmpire { get; }
+	public static extern Faction OfPirates { get; }
+	public static extern Faction OfHoraxCult { get; }
+	public static extern Faction OfEntities { get; }
+	public static extern Faction OfTradersGuild { get; }
+	public static extern Faction OfSalvagers { get; }
+	public static extern Faction OfPlayerSilentFail { get; }
+	public extern Faction();
+	public extern void ExposeData();
+	public extern void FactionTick();
+	private extern void CheckReachNaturalGoodwill();
+	public extern void TryMakeInitialRelationsWith(Faction other);
+	public extern void SetRelation(FactionRelation relation);
+	public extern PawnKindDef RandomPawnKind();
+	public extern bool IsPlayerGoodwillMinimum();
+	public extern FactionRelation RelationWith(Faction other, bool allowNull = false);
+	public extern int BaseGoodwillWith(Faction other);
+	public extern int GoodwillWith(Faction other);
+	public extern FactionRelationKind RelationKindWith(Faction other);
+	public extern bool CanChangeGoodwillFor(Faction other, int goodwillChange);
+	public extern int GoodwillToMakeHostile(Faction other);
+	public extern int CalculateAdjustedGoodwillChange(Faction other, int goodwillChange);
+	public extern bool TryAffectGoodwillWith(Faction other, int goodwillChange, bool canSendMessage = true, bool canSendHostilityLetter = true, HistoryEventDef reason = null, GlobalTargetInfo? lookTarget = null);
+	public extern void Notify_GoodwillSituationsChanged(Faction other, bool canSendHostilityLetter, string reason, GlobalTargetInfo? lookTarget);
+	public extern void SetRelationDirect(Faction other, FactionRelationKind kind, bool canSendHostilityLetter = true, string reason = null, GlobalTargetInfo? lookTarget = null);
+	public extern void RemoveAllRelations();
+	public extern void TryAppendRelationKindChangedInfo(StringBuilder text, FactionRelationKind previousKind, FactionRelationKind newKind, string reason = null);
+	public extern void TryAppendRelationKindChangedInfo(ref TaggedString text, FactionRelationKind previousKind, FactionRelationKind newKind, string reason = null);
+	public extern void Notify_MemberTookDamage(Pawn member, DamageInfo dinfo);
+	public extern void Notify_BuildingRemoved(Building building, Pawn deconstructor);
+	public extern void Notify_BuildingTookDamage(Building building, DamageInfo dinfo);
+	public extern void Notify_MemberCaptured(Pawn member, Faction violator);
+	public extern void Notify_MemberStripped(Pawn member, Faction violator);
+	public extern void Notify_MemberDied(Pawn member, DamageInfo? dinfo, bool wasWorldPawn, bool wasGuilty, Map map);
+	private extern void CheckForPrisonersAssignedToBloodfeederInteractionMode(Map map, Pawn member);
+	public extern void Notify_PawnJoined(Pawn p);
+	public extern void Notify_LeaderDied();
+	public extern void Notify_LeaderLost();
+	public extern void Notify_RelationKindChanged(Faction other, FactionRelationKind previousKind, bool canSendLetter, string reason, GlobalTargetInfo lookTarget, out bool sentLetter);
+	public extern void Notify_PlayerTraded(float marketValueSentByPlayer, Pawn playerNegotiator);
+	public extern void Notify_MemberExitedMap(Pawn member, bool freed);
+	public extern int GetGoodwillGainForExit(Pawn member, bool freed, out bool isHealthy, out bool isInMentalState);
+	public extern void Notify_MemberLeftExtraFaction(Pawn member);
+	[Obsolete("Will be removed in the future")]
+	public extern void GenerateNewLeader();
+	public extern bool TryGenerateNewLeader();
+	public extern string GetCallLabel();
+	public extern string GetInfoText();
+	extern Faction ICommunicable.GetFaction();
+	public extern void TryOpenComms(Pawn negotiator);
+	private extern bool LeaderIsAvailableToTalk();
+	public extern FloatMenuOption CommFloatMenuOption(Building_CommsConsole console, Pawn negotiator);
+	private extern void TookDamageFromPredator(Pawn predator);
+	public extern bool HasPredatorRecentlyAttackedAnyone(Pawn predator);
+	private extern bool IsMutuallyHostileCrossfire(DamageInfo dinfo);
+	public extern void Notify_RoyalThingUseViolation(Def implantOrWeapon, Pawn pawn, string violationSourceName, float detectionChance, int violationSourceLevel = 0);
+	public extern RoyalTitleDef GetMinTitleForImplant(HediffDef implantDef, int level = 0);
+	public extern RoyalImplantRule GetMaxAllowedImplantLevel(HediffDef implantDef, RoyalTitleDef title);
+	public static extern Pair<Faction, RoyalTitleDef> GetMinTitleForImplantAllFactions(HediffDef implantDef);
+	public extern void ChangeGoodwill_Debug(Faction other, int goodwillChange);
+	public extern string GetUniqueLoadID();
+	public override extern string ToString();
+	static extern Faction();
 }
