@@ -476,7 +476,64 @@ namespace AgeOfMigrations
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
         private static readonly Texture2D BarFull = SolidColorMaterials.NewSolidColorTexture(new Color(0.55f, 0.78f, 0.4f));
         private static readonly Texture2D BarMove = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.7f, 0.35f));
+        private static readonly Dictionary<string, Texture2D> Sym = new Dictionary<string, Texture2D>
+        {
+            { "Spear", ContentFinder<Texture2D>.Get("UI/LR_Sym_Spear", false) }, { "Sword", ContentFinder<Texture2D>.Get("UI/LR_Sym_Sword", false) },
+            { "Bow", ContentFinder<Texture2D>.Get("UI/LR_Sym_Bow", false) }, { "Horse", ContentFinder<Texture2D>.Get("UI/LR_Sym_Horse", false) },
+        };
         private static WorldObject_Army shown;
+
+        // ---- the soldier shown on each card: a pawn of the right kind, in the right gear, generated once and kept
+        private static readonly Dictionary<string, string> Prefix = new Dictionary<string, string>
+        {
+            { "LR_WesternEmpire", "West" }, { "LR_EasternEmpire", "East" }, { "LR_Sassanids", "Persian" }, { "LR_Vandals", "Vandal" },
+            { "LR_Visigoths", "Goth" }, { "LR_Ostrogoths", "Ostro" }, { "LR_Franks", "Frank" }, { "LR_Saxons", "Saxon" }, { "LR_Huns", "Hun" },
+        };
+        private static readonly Dictionary<string, string[]> Kinds = new Dictionary<string, string[]>
+        {   // levy, missile, line, cavalry, elite
+            { "West", new[] { "LR_West_Lanciarius", "LR_West_Sagittarius", "LR_West_Legionarius", "LR_West_Eques", "LR_West_Centenarius" } },
+            { "East", new[] { "LR_East_Lanciarius", "LR_East_Sagittarius", "LR_East_Legionarius", "LR_East_Eques", "LR_East_Centenarius" } },
+            { "Persian", new[] { "LR_Persian_PaighanSpearman", "LR_Persian_Archer", "LR_Persian_Dailamite", "LR_Persian_Savaran", "LR_Persian_Immortal" } },
+            { "Vandal", new[] { "LR_Vandal_Spearman", "LR_Vandal_Archer", "LR_Vandal_Warrior", "LR_Vandal_Raider", "LR_Vandal_NobleSwordsman" } },
+            { "Goth", new[] { "LR_Goth_Spearman", "LR_Goth_Archer", "LR_Goth_Warrior", "LR_Goth_Rider", "LR_Goth_Comitatus" } },
+            { "Ostro", new[] { "LR_Ostro_Spearman", "LR_Ostro_Archer", "LR_Ostro_Warrior", "LR_Ostro_Rider", "LR_Ostro_Comitatus" } },
+            { "Frank", new[] { "LR_Frank_Spearman", "LR_Frank_Archer", "LR_Frank_Warrior", "LR_Frank_Rider", "LR_Frank_Antrustion" } },
+            { "Saxon", new[] { "LR_Saxon_Spearman", "LR_Saxon_Archer", "LR_Saxon_Warrior", "LR_Saxon_Rider", "LR_Saxon_HearthGuard" } },
+            { "Hun", new[] { "LR_Hun_SubjectSpearman", "LR_Hun_FootArcher", "LR_Hun_SubjectWarrior", "LR_Hun_HorseArcher", "LR_Hun_Noble" } },
+        };
+        private static readonly Dictionary<string, Pawn> Models = new Dictionary<string, Pawn>();
+        private static readonly HashSet<string> Failed = new HashSet<string>();
+
+        public static int Role(CampaignUnitDef u) =>
+            u.kind == "Missile" ? 1 : u.kind == "Cavalry" ? 3 : u.barracksTier >= 3 ? 4 : u.barracksTier == 2 || u.requiresTech == "UnitLine2" ? 2 : 0;
+
+        public static string Symbol(CampaignUnitDef u)
+        {
+            switch (Role(u)) { case 0: return "Spear"; case 1: return "Bow"; case 3: return "Horse"; default: return "Sword"; }
+        }
+
+        public static PawnKindDef KindFor(CampaignUnitDef u, Faction f)
+        {
+            if (u.pawnKind != null) return u.pawnKind;
+            if (f == null || !Prefix.TryGetValue(f.def.defName, out string p) || !Kinds.TryGetValue(p, out var arr)) return null;
+            return DefDatabase<PawnKindDef>.GetNamedSilentFail(arr[Role(u)]);
+        }
+
+        public static Pawn Model(CampaignUnitDef u, Faction f)
+        {
+            string key = u.defName + "|" + f?.def.defName;
+            if (Models.TryGetValue(key, out var p) && p != null && !p.Destroyed) return p;
+            if (Failed.Contains(key)) return null;
+            try
+            {
+                var kind = KindFor(u, f);
+                if (kind == null) { Failed.Add(key); return null; }
+                p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true));
+                Models[key] = p;
+                return p;
+            }
+            catch (Exception e) { Failed.Add(key); Log.Warning("[Age of Migrations] unit portrait for " + u.defName + ": " + e.Message); return null; }
+        }
         private static readonly HashSet<ArmyUnit> picked = new HashSet<ArmyUnit>();
 
         public static void Draw(WorldComponent_Campaign c, WorldObject_Army a)
@@ -535,17 +592,25 @@ namespace AgeOfMigrations
                 bool sel = picked.Contains(u);
                 if (sel) Widgets.DrawBoxSolid(cr.ExpandedBy(3f), Bronze);
                 if (Card != null) GUI.DrawTexture(cr, Card);
-                if (Kind.TryGetValue(u.def.kind, out var ic) && ic != null)
+                var model = Model(u.def, a.Faction);
+                var pr = new Rect(cr.x + 4f, cr.y + 4f, cw - 8f, ch - 26f);
+                if (model != null)
                 {
-                    GUI.color = a.Faction != null ? Color.Lerp(Color.white, a.Faction.Color, 0.15f) : Color.white;
-                    GUI.DrawTexture(new Rect(cr.x + 10f, cr.y + 10f, cw - 20f, cw - 20f), ic, ScaleMode.ScaleToFit);
-                    GUI.color = Color.white;
+                    GUI.BeginGroup(pr);
+                    GUI.DrawTexture(new Rect(-10f, -4f, pr.width + 20f, pr.height + 12f),
+                        PortraitsCache.Get(model, new Vector2(pr.width + 20f, pr.height + 12f), Rot4.South, default(Vector3), 1.05f));
+                    GUI.EndGroup();
                 }
-                if (u.def.barracksTier >= 3) { GUI.color = Bronze; Widgets.Label(new Rect(cr.x + 6f, cr.y + 4f, 20f, 20f), "★"); GUI.color = Color.white; }
+                else if (Kind.TryGetValue(u.def.kind, out var ic) && ic != null)
+                    GUI.DrawTexture(new Rect(cr.x + 10f, cr.y + 10f, cw - 20f, cw - 20f), ic, ScaleMode.ScaleToFit);
+                if (Sym.TryGetValue(Symbol(u.def), out var sym) && sym != null)
+                    GUI.DrawTexture(new Rect(cr.xMax - 24f, cr.y + 4f, 20f, 20f), sym);
+                if (u.def.barracksTier >= 3) { GUI.color = Bronze; Widgets.Label(new Rect(cr.x + 6f, cr.y + 2f, 20f, 20f), "★"); GUI.color = Color.white; }
                 Widgets.FillableBar(new Rect(cr.x + 8f, cr.yMax - 15f, cw - 16f, 7f), (float)u.men / u.def.men, BarFull);
                 Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
                 Widgets.Label(new Rect(cr.x - 6f, cr.yMax + 1f, cw + 12f, 18f), u.def.LabelCap);
-                Widgets.Label(new Rect(cr.x, cr.y + cw - 8f, cw, 18f), $"{u.men}/{u.def.men}");
+                Widgets.DrawBoxSolid(new Rect(cr.x + 14f, cr.yMax - 30f, cw - 28f, 14f), new Color(0f, 0f, 0f, 0.6f));
+                Widgets.Label(new Rect(cr.x, cr.yMax - 31f, cw, 18f), $"{u.men}/{u.def.men}");
                 Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
                 TooltipHandler.TipRegion(cr, $"{u.def.LabelCap}\n{u.def.description}\n\n{u.men} of {u.def.men} men, strength {Mathf.RoundToInt(u.Strength)}, upkeep {u.def.upkeep}.\nClick to select, shift-click for several.");
                 if (Widgets.ButtonInvisible(cr))
