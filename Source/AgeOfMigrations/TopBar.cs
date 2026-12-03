@@ -14,6 +14,7 @@ namespace AgeOfMigrations
         public static readonly Texture2D Frame = ContentFinder<Texture2D>.Get("UI/LR_TopBar", false);
         public static readonly Texture2D Income = ContentFinder<Texture2D>.Get("UI/LR_IconIncome", false);
         public static readonly Texture2D Year = ContentFinder<Texture2D>.Get("UI/LR_IconYear", false);
+        public static readonly Texture2D Manpower = ContentFinder<Texture2D>.Get("UI/LR_IconManpower", false);
         public static readonly Texture2D Bottom = ContentFinder<Texture2D>.Get("UI/LR_BottomBar", false);
         public static readonly Texture2D MapFrame = ContentFinder<Texture2D>.Get("UI/LR_MinimapFrame", false);
         public static readonly Texture2D Parchment = ContentFinder<Texture2D>.Get("UI/LR_Parchment", false);
@@ -88,8 +89,32 @@ namespace AgeOfMigrations
                 Refresh();
                 var r = new Rect((UI.screenWidth - W) / 2f, 0f, W, H);
                 if (TopBarTex.Frame != null) GUI.DrawTexture(r, TopBarTex.Frame);
-                float x0 = r.x + Cap + 12f, slot = (W - 2 * Cap - 24f) / 4f;
+                float x0 = r.x + Cap + 12f, slot = (W - 2 * Cap - 24f) / 5f;
                 const float rowH = 34f;
+                var camp = WorldComponent_Campaign.Get;
+                if (camp?.ruled != null)
+                {
+                    // the realm's accounts, per turn
+                    int inc = camp.Income, food = camp.FoodSurplus;
+                    Slot(new Rect(x0, 2f, slot, rowH), ThingDefOf.Silver.uiIcon, camp.treasury.ToString("N0"), Color.white,
+                        $"Treasury of the {camp.ruled.def.label}: {camp.treasury:N0} gold.");
+                    Slot(new Rect(x0 + slot, 2f, slot, rowH), TopBarTex.Income, inc.ToString("+#,0;-#,0;0"),
+                        inc >= 0 ? new Color(0.55f, 0.85f, 0.45f) : new Color(0.95f, 0.4f, 0.32f),
+                        $"Income per turn: {inc:+#,0;-#,0;0} gold (taxes and buildings, less upkeep).");
+                    var hayc = DefDatabase<ThingDef>.GetNamedSilentFail("Hay");
+                    Slot(new Rect(x0 + 2 * slot, 2f, slot, rowH), hayc?.uiIcon, food.ToString("+#,0;-#,0;0"),
+                        food >= 0 ? Color.white : new Color(0.95f, 0.45f, 0.35f),
+                        $"Food surplus per turn: {food:+#,0;-#,0;0}. With a shortage, your settlements stop growing.");
+                    Slot(new Rect(x0 + 3 * slot, 2f, slot, rowH), TopBarTex.Manpower, camp.manpower.ToString("N0"), Color.white,
+                        $"Manpower: {camp.manpower:N0} men available to raise armies, +{camp.ManpowerPerTurn} a turn.");
+                    Slot(new Rect(x0 + 4 * slot, 2f, slot, rowH), TopBarTex.Year, camp.Year + " AD", Color.white,
+                        $"{camp.Season} of the year {camp.Year}. Turn {camp.turn + 1}.");
+                    BlockClicks(r);
+                    if (AoMMod.Settings?.showBottomBar ?? true) BottomBar();
+                    if (AoMMod.Settings?.showMinimap ?? true) Minimap.Draw();
+                    CampaignUI.OnGUI();
+                    return;
+                }
 
                 int colonists = Find.Maps.Where(m => m.IsPlayerHome).Sum(m => m.mapPawns.FreeColonistsCount);
                 float perDay = Mathf.Max(1, colonists) * 1.6f;
@@ -104,7 +129,9 @@ namespace AgeOfMigrations
                 Slot(new Rect(x0 + 2 * slot, 2f, slot, rowH), hay?.uiIcon, cachedFood.ToString("N0"),
                     foodChange < 0 ? new Color(0.95f, 0.75f, 0.4f) : Color.white,
                     $"Food in store: {cachedFood:N0} nutrition, enough for about {cachedFood / perDay:N0} days for {colonists} people.\nChange over the last day: {foodChange:+#,0;-#,0;0}.");
-                Slot(new Rect(x0 + 3 * slot, 2f, slot, rowH), TopBarTex.Year, YearAD() + " AD", Color.white,
+                Slot(new Rect(x0 + 3 * slot, 2f, slot, rowH), TopBarTex.Manpower, colonists.ToString(), Color.white,
+                    $"{colonists} free people in your settlements.");
+                Slot(new Rect(x0 + 4 * slot, 2f, slot, rowH), TopBarTex.Year, YearAD() + " AD", Color.white,
                     $"The year {YearAD()} after Christ{(season.NullOrEmpty() ? "" : ", " + season)}.");
                 BlockClicks(r);
                 if (AoMMod.Settings?.showBottomBar ?? true) BottomBar();
@@ -129,7 +156,7 @@ namespace AgeOfMigrations
             const float BW = 520f, BH = 96f;
             var r = new Rect((UI.screenWidth - BW) / 2f, UI.screenHeight - 35f - BH + 4f, BW, BH);
             if (TopBarTex.Bottom != null) GUI.DrawTexture(r, TopBarTex.Bottom);
-            Faction me = Faction.OfPlayer;
+            Faction me = WorldComponent_Campaign.Get?.ruled ?? Faction.OfPlayer;
             var med = new Rect(r.x + 260f - 27f, r.y + 48f - 27f, 54f, 54f);
             if (me != null)
             {
@@ -251,7 +278,8 @@ namespace AgeOfMigrations
             // your settlements
             foreach (var s in Find.WorldObjects.Settlements)
             {
-                if (s.Faction == null || !s.Faction.IsPlayer || !s.Tile.Valid || s.Tile.Layer == null || !s.Tile.Layer.IsRootSurface) continue;
+                var mine = WorldComponent_Campaign.Get?.ruled;
+                if (s.Faction == null || !(mine != null ? s.Faction == mine : s.Faction.IsPlayer) || !s.Tile.Valid || s.Tile.Layer == null || !s.Tile.Layer.IsRootSurface) continue;
                 var p = ToScreen(inner, LL(s.Tile.tileId));
                 Widgets.DrawBoxSolid(new Rect(p.x - 3.5f, p.y - 3.5f, 7f, 7f), new Color(0.1f, 0.07f, 0.03f));
                 Widgets.DrawBoxSolid(new Rect(p.x - 2.5f, p.y - 2.5f, 5f, 5f), new Color(1f, 0.82f, 0.3f));

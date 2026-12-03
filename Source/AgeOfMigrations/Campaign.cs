@@ -1,0 +1,525 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.Sound;
+
+namespace AgeOfMigrations
+{
+    // =====================================================================================================================
+    // Grand campaign, Total War style: the player rules a whole faction from the world map. No colonists, no colony map.
+    // Each of the faction's settlements is a province with a level, building slots and an economy; End Turn moves a season.
+    // =====================================================================================================================
+
+    /// <summary>A province building: one tier of a chain (farmland 1-2-3, market 1-2-3, ...). Names differ per culture.</summary>
+    public class ProvinceBuildingDef : Def
+    {
+        public string chain;
+        public int tier = 1;
+        public string labelRoman, labelBarbarian, labelPersian;
+        public int cost = 300, turns = 2, upkeep;
+        public int gold, food, manpower, order, defense, growth;
+        public int minLevel = 1;
+        public string iconPath;
+        [Unsaved] private Texture2D icon;
+
+        public Texture2D Icon => icon ?? (icon = ContentFinder<Texture2D>.Get(iconPath ?? "UI/Province/LR_Prov_" + chain, false) ?? BaseContent.BadTex);
+
+        public string LabelFor(string culture)
+        {
+            string s = culture == "Roman" ? labelRoman : culture == "Persian" ? labelPersian : labelBarbarian;
+            return (s.NullOrEmpty() ? label : s).CapitalizeFirst();
+        }
+
+        public ProvinceBuildingDef Next => DefDatabase<ProvinceBuildingDef>.AllDefsListForReading.FirstOrDefault(d => d.chain == chain && d.tier == tier + 1);
+
+        public string Effects()
+        {
+            var p = new List<string>();
+            if (gold != 0) p.Add($"{gold:+#;-#} gold");
+            if (food != 0) p.Add($"{food:+#;-#} food");
+            if (manpower != 0) p.Add($"{manpower:+#;-#} manpower");
+            if (order != 0) p.Add($"{order:+#;-#} public order");
+            if (defense != 0) p.Add($"{defense:+#;-#} defence");
+            if (growth != 0) p.Add($"{growth:+#;-#} growth");
+            if (upkeep != 0) p.Add($"-{upkeep} upkeep");
+            return string.Join(", ", p);
+        }
+    }
+
+    /// <summary>One settlement of the ruled faction, as a province.</summary>
+    public class Holding : IExposable
+    {
+        public Settlement settlement;
+        public int level = 1;
+        public float growth;
+        public List<ProvinceBuildingDef> slots = new List<ProvinceBuildingDef>();
+        public int buildSlot = -1, turnsLeft;
+        public ProvinceBuildingDef building;
+
+        public int SlotCount => Mathf.Clamp(level + 1, 2, 6);
+
+        public void ExposeData()
+        {
+            Scribe_References.Look(ref settlement, "settlement");
+            Scribe_Values.Look(ref level, "level", 1);
+            Scribe_Values.Look(ref growth, "growth");
+            Scribe_Collections.Look(ref slots, "slots", LookMode.Def);
+            Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
+            Scribe_Values.Look(ref turnsLeft, "turnsLeft");
+            Scribe_Defs.Look(ref building, "building");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && slots == null) slots = new List<ProvinceBuildingDef>();
+        }
+
+        public void EnsureSlots()
+        {
+            while (slots.Count < SlotCount) slots.Add(null);
+        }
+
+        public IEnumerable<ProvinceBuildingDef> Built => slots.Where(b => b != null);
+
+        // per-turn yields of this province
+        public int Gold => 40 * level + Built.Sum(b => b.gold - b.upkeep);
+        public int Food => 2 - 2 * level + Built.Sum(b => b.food);
+        public int Manpower => 2 + Built.Sum(b => b.manpower);
+        public int Order => 2 - level + Built.Sum(b => b.order);
+        public int Defense => level + Built.Sum(b => b.defense);
+        public int Growth => 1 + Built.Sum(b => b.growth);
+        public float GrowthNeeded => 3f + level * 2f;
+    }
+
+    public class WorldComponent_Campaign : WorldComponent
+    {
+        public Faction ruled;
+        public int turn;
+        public int treasury = 2000;
+        public int manpower = 40;
+        public List<Holding> holdings = new List<Holding>();
+        public int lastIncome, lastFood;
+
+        public WorldComponent_Campaign(World world) : base(world) { }
+
+        public static WorldComponent_Campaign Get => Find.World?.GetComponent<WorldComponent_Campaign>();
+        public static bool Active => Current.ProgramState == ProgramState.Playing && Get?.ruled != null;
+
+        public string Culture => CultureOf(ruled?.def);
+
+        public static string CultureOf(FactionDef d)
+        {
+            if (d == null) return "Barbarian";
+            if (d.defName == "LR_WesternEmpire" || d.defName == "LR_EasternEmpire") return "Roman";
+            if (d.defName == "LR_Sassanids") return "Persian";
+            return "Barbarian";
+        }
+
+        public static readonly string[] Seasons = { "Spring", "Summer", "Autumn", "Winter" };
+        public int Year => 395 + turn / 4;
+        public string Season => Seasons[turn % 4];
+
+        public override void ExposeData()
+        {
+            Scribe_References.Look(ref ruled, "ruled");
+            Scribe_Values.Look(ref turn, "turn");
+            Scribe_Values.Look(ref treasury, "treasury", 2000);
+            Scribe_Values.Look(ref manpower, "manpower", 40);
+            Scribe_Values.Look(ref lastIncome, "lastIncome");
+            Scribe_Values.Look(ref lastFood, "lastFood");
+            Scribe_Collections.Look(ref holdings, "holdings", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (holdings == null) holdings = new List<Holding>();
+                holdings.RemoveAll(h => h?.settlement == null);
+            }
+        }
+
+        /// <summary>Takes charge of a faction: every settlement it holds becomes a province.</summary>
+        public void Begin(Faction f)
+        {
+            ruled = f;
+            turn = 0;
+            treasury = 2000;
+            manpower = 40;
+            holdings.Clear();
+            SyncHoldings();
+            var me = Faction.OfPlayer;
+            if (me != null && f != me)
+            {
+                me.TryAffectGoodwillWith(f, 200, false, false);
+                foreach (var other in Find.FactionManager.AllFactions)
+                {
+                    if (other == me || other == f || other.Hidden || other.def.permanentEnemy) continue;
+                    int delta = f.GoodwillWith(other) - me.GoodwillWith(other);
+                    if (delta != 0) me.TryAffectGoodwillWith(other, delta, false, false);
+                }
+            }
+        }
+
+        /// <summary>Settlements gained or lost since the last turn.</summary>
+        public void SyncHoldings()
+        {
+            if (ruled == null) return;
+            holdings.RemoveAll(h => h.settlement == null || h.settlement.Destroyed || h.settlement.Faction != ruled);
+            foreach (var s in Find.WorldObjects.Settlements)
+            {
+                if (s.Faction != ruled || holdings.Any(h => h.settlement == s)) continue;
+                int level = GameComponent_RomanCapitals.IsCapital(s, out _) ? 4
+                    : SettlementKinds.TryGet(s, out bool camp, out _) && camp ? 1 : 3;
+                var h = new Holding { settlement = s, level = level };
+                h.EnsureSlots();
+                holdings.Add(h);
+            }
+        }
+
+        public Holding HoldingOf(Settlement s) => holdings.FirstOrDefault(h => h.settlement == s);
+
+        public int Income => holdings.Sum(h => h.Gold);
+        public int FoodSurplus => holdings.Sum(h => h.Food);
+        public int ManpowerPerTurn => holdings.Sum(h => h.Manpower);
+
+        public bool CanBuild(Holding h, int slot, ProvinceBuildingDef d, out string reason)
+        {
+            reason = null;
+            if (h.building != null) { reason = "Already building something here."; return false; }
+            if (d.minLevel > h.level) { reason = $"Needs a settlement of level {d.minLevel}."; return false; }
+            if (treasury < d.cost) { reason = $"Needs {d.cost} gold."; return false; }
+            var current = slot >= 0 && slot < h.slots.Count ? h.slots[slot] : null;
+            if (current == null && h.Built.Any(b => b.chain == d.chain)) { reason = "This settlement already has one."; return false; }
+            return true;
+        }
+
+        public void StartBuilding(Holding h, int slot, ProvinceBuildingDef d)
+        {
+            treasury -= d.cost;
+            h.building = d; h.buildSlot = slot; h.turnsLeft = d.turns;
+            SoundDefOf.Tick_High.PlayOneShotOnCamera();
+        }
+
+        public void CancelBuilding(Holding h)
+        {
+            if (h.building == null) return;
+            treasury += h.building.cost;
+            h.building = null; h.buildSlot = -1; h.turnsLeft = 0;
+        }
+
+        /// <summary>A season passes: taxes, food, recruits, building work and growth.</summary>
+        public void EndTurn()
+        {
+            SyncHoldings();
+            lastIncome = Income;
+            lastFood = FoodSurplus;
+            treasury += lastIncome;
+            manpower += ManpowerPerTurn;
+            var report = new List<string>();
+            foreach (var h in holdings)
+            {
+                if (h.building != null && --h.turnsLeft <= 0)
+                {
+                    h.EnsureSlots();
+                    if (h.buildSlot >= 0 && h.buildSlot < h.slots.Count) h.slots[h.buildSlot] = h.building;
+                    report.Add($"{h.settlement.Name}: {h.building.LabelFor(Culture)} completed.");
+                    h.building = null; h.buildSlot = -1;
+                }
+                // growth needs food; a starving realm does not grow
+                if (lastFood >= 0) h.growth += h.Growth;
+                if (h.growth >= h.GrowthNeeded && h.level < 5)
+                {
+                    h.growth -= h.GrowthNeeded;
+                    h.level++;
+                    h.EnsureSlots();
+                    report.Add($"{h.settlement.Name} has grown to level {h.level}: a new building slot.");
+                }
+            }
+            turn++;
+            string head = $"{Season} {Year} AD. Income {lastIncome:+#;-#;0} gold, food {lastFood:+#;-#;0}, {ManpowerPerTurn} recruits.";
+            if (lastFood < 0) head += " Food shortage: your settlements do not grow.";
+            Messages.Message(head, MessageTypeDefOf.NeutralEvent, false);
+            foreach (var r in report) Messages.Message(r, MessageTypeDefOf.PositiveEvent, false);
+            SoundDefOf.Tick_Tiny.PlayOneShotOnCamera();
+        }
+
+        // ------------------------------------------------------------- start: drop the colony, keep the world
+        public static string pendingFaction;
+        public bool cleaned = true;
+
+        public override void WorldComponentUpdate()
+        {
+            if (cleaned || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
+            cleaned = true;
+            string def = pendingFaction;
+            pendingFaction = null;
+            try
+            {
+                var f = Find.FactionManager.AllFactions.FirstOrDefault(x => x.def.defName == def && !x.defeated);
+                if (f == null) { Log.Error("[Age of Migrations] campaign faction not found: " + def); return; }
+                // the colony the game always starts with is not part of a campaign
+                foreach (var map in Find.Maps.Where(m => m.IsPlayerHome).ToList())
+                {
+                    foreach (var p in map.mapPawns.AllPawns.Where(p => p.Faction == Faction.OfPlayer).ToList())
+                        if (!p.Destroyed) p.Destroy(DestroyMode.Vanish);
+                    var parent = map.Parent;
+                    Current.Game.DeinitAndRemoveMap(map, false);
+                    if (parent != null && !parent.Destroyed) parent.Destroy();
+                }
+                Begin(f);
+                Find.LetterStack.ReceiveLetter(f.Name, $"You rule the {f.def.label}: {holdings.Count} settlements look to you. " +
+                    "Select one of them on the map to see its buildings and build more. Press End Turn (bottom right) to let a season pass: " +
+                    "taxes are gathered, buildings are finished and your settlements grow.", LetterDefOf.PositiveEvent);
+                var capital = holdings.OrderByDescending(h => h.level).FirstOrDefault()?.settlement;
+                CameraJumper.TryShowWorld();
+                if (capital != null) CameraJumper.TryJumpAndSelect(capital);
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            }
+            catch (Exception e) { Log.Error("[Age of Migrations] starting the campaign failed: " + e); }
+        }
+
+        public override void WorldComponentTick()
+        {
+            // in a campaign the world clock does not run on its own: time moves with End Turn
+            if (ruled != null && CampaignUI.visiting == null && Find.TickManager.CurTimeSpeed != TimeSpeed.Paused)
+                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        }
+    }
+
+    /// <summary>Marks a freshly started campaign game, so the world component can clear away the starting colony.</summary>
+    public class GameComponent_CampaignStart : GameComponent
+    {
+        public GameComponent_CampaignStart(Game game) { }
+
+        public override void StartedNewGame()
+        {
+            if (WorldComponent_Campaign.pendingFaction != null && WorldComponent_Campaign.Get != null)
+                WorldComponent_Campaign.Get.cleaned = false;
+        }
+    }
+
+    // =====================================================================================================================
+    // Interface: province panel, End Turn, visiting a town
+    // =====================================================================================================================
+
+    [StaticConstructorOnStartup]
+    public static class CampaignUI
+    {
+        public static Map visiting;
+        private static readonly Texture2D EndTurnTex = ContentFinder<Texture2D>.Get("UI/LR_EndTurn", false);
+        private static readonly Texture2D SlotTex = ContentFinder<Texture2D>.Get("UI/LR_ProvSlot", false);
+        private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
+        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Texture2D GrowthTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
+
+        public static void OnGUI()
+        {
+            var c = WorldComponent_Campaign.Get;
+            if (c?.ruled == null) return;
+            if (visiting != null)
+            {
+                if (visiting.Disposed || !Find.Maps.Contains(visiting)) { visiting = null; return; }
+                var r = new Rect((UI.screenWidth - 300f) / 2f, 60f, 300f, 40f);
+                if (Widgets.ButtonText(r, "Return to the campaign map")) LeaveTown();
+                return;
+            }
+            if (!WorldRendererUtility.WorldRendered) return;
+            // End Turn, above the minimap
+            var et = new Rect(UI.screenWidth - 260f - 214f, UI.screenHeight - 35f - 196f - 6f - 52f, 260f, 48f);
+            if (EndTurnTex != null) GUI.DrawTexture(et, EndTurnTex);
+            else Widgets.DrawBoxSolid(et, new Color(0.25f, 0.2f, 0.14f));
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
+            GUI.color = Mouse.IsOver(et) ? Color.white : new Color(0.95f, 0.86f, 0.62f);
+            Widgets.Label(et, "End Turn");
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+            TooltipHandler.TipRegion(et, $"Let the season pass.\nIncome next turn: {c.Income:+#;-#;0} gold, food {c.FoodSurplus:+#;-#;0}, {c.ManpowerPerTurn} recruits.");
+            if (Widgets.ButtonInvisible(et)) c.EndTurn();
+
+            // the selected province
+            if (Find.WorldSelector.SingleSelectedObject is Settlement s && s.Faction == c.ruled)
+            {
+                var h = c.HoldingOf(s);
+                if (h == null) { c.SyncHoldings(); h = c.HoldingOf(s); }
+                if (h != null) ProvincePanel(c, h);
+            }
+        }
+
+        private static void ProvincePanel(WorldComponent_Campaign c, Holding h)
+        {
+            h.EnsureSlots();
+            const float W = 760f, H = 236f;
+            var r = new Rect((UI.screenWidth - W) / 2f, UI.screenHeight - 35f - 96f - H, W, H);
+            if (PanelTex != null) GUI.DrawTexture(r, PanelTex);
+            else { Widgets.DrawBoxSolid(r, new Color(0.1f, 0.09f, 0.08f, 0.92f)); GUI.color = Bronze; Widgets.DrawBox(r, 2); GUI.color = Color.white; }
+            var inner = r.ContractedBy(16f);
+            string culture = c.Culture;
+
+            // header: name, level, growth
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(inner.x, inner.y, 360f, 32f), h.settlement.Name);
+            Text.Font = GameFont.Small;
+            GUI.color = Bronze;
+            Widgets.Label(new Rect(inner.x, inner.y + 30f, 360f, 22f), $"{LevelName(h, culture)}  ·  level {h.level}");
+            GUI.color = Color.white;
+            var gr = new Rect(inner.x + 220f, inner.y + 34f, 140f, 12f);
+            Widgets.FillableBar(gr, Mathf.Clamp01(h.growth / h.GrowthNeeded), GrowthTex);
+            TooltipHandler.TipRegion(gr, h.level >= 5 ? "This settlement is as large as it can grow." : $"Growth {h.growth:0}/{h.GrowthNeeded:0}: +{h.Growth} a turn while the realm has food.");
+
+            // yields
+            string[] labels = { "Gold", "Food", "Manpower", "Order", "Defence" };
+            int[] vals = { h.Gold, h.Food, h.Manpower, h.Order, h.Defense };
+            float sx = inner.x + 380f;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var vr = new Rect(sx + i * 68f, inner.y, 66f, 52f);
+                Widgets.DrawBoxSolid(vr, new Color(0f, 0f, 0f, 0.3f));
+                Text.Anchor = TextAnchor.UpperCenter;
+                GUI.color = Bronze; Widgets.Label(new Rect(vr.x, vr.y + 4f, vr.width, 20f), labels[i]);
+                int v = vals[i];
+                GUI.color = i >= 4 ? Color.white : v > 0 ? new Color(0.6f, 0.9f, 0.5f) : v < 0 ? new Color(0.95f, 0.45f, 0.35f) : Color.white;
+                Widgets.Label(new Rect(vr.x, vr.y + 26f, vr.width, 22f), i >= 4 ? v.ToString() : v.ToString("+#;-#;0"));
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            }
+
+            // building slots
+            float sy = inner.y + 64f, size = 104f;
+            for (int i = 0; i < 6; i++)
+            {
+                var sr = new Rect(inner.x + i * (size + 10f), sy, size, size + 24f);
+                bool open = i < h.SlotCount;
+                var b = open ? h.slots[i] : null;
+                if (SlotTex != null) GUI.DrawTexture(new Rect(sr.x, sr.y, size, size), SlotTex);
+                else Widgets.DrawBoxSolid(new Rect(sr.x, sr.y, size, size), new Color(0f, 0f, 0f, 0.4f));
+                var ir = new Rect(sr.x + 14f, sr.y + 14f, size - 28f, size - 28f);
+                if (!open)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.35f);
+                    Text.Anchor = TextAnchor.MiddleCenter;
+                    Widgets.Label(ir, "Locked");
+                    Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
+                    TooltipHandler.TipRegion(sr, "The settlement must grow to open this slot.");
+                    continue;
+                }
+                bool underWork = h.building != null && h.buildSlot == i;
+                var show = underWork ? h.building : b;
+                if (show != null)
+                {
+                    GUI.color = underWork ? new Color(1f, 1f, 1f, 0.45f) : Color.white;
+                    GUI.DrawTexture(ir, show.Icon, ScaleMode.ScaleToFit);
+                    GUI.color = Color.white;
+                    Text.Anchor = TextAnchor.UpperCenter; Text.Font = GameFont.Tiny;
+                    Widgets.Label(new Rect(sr.x - 4f, sr.y + size + 2f, size + 8f, 22f), show.LabelFor(culture));
+                    Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
+                    for (int t = 0; t < show.tier; t++)
+                        Widgets.DrawBoxSolid(new Rect(sr.x + 10f + t * 10f, sr.y + size - 16f, 7f, 7f), Bronze);
+                    if (underWork)
+                    {
+                        Text.Anchor = TextAnchor.MiddleCenter;
+                        Widgets.Label(ir, $"{h.turnsLeft} turn{(h.turnsLeft == 1 ? "" : "s")}");
+                        Text.Anchor = TextAnchor.UpperLeft;
+                    }
+                    TooltipHandler.TipRegion(sr, $"{show.LabelFor(culture)}\n{show.description}\n\n{show.Effects()}" +
+                                                 (underWork ? $"\n\nUnder construction: {h.turnsLeft} more turn(s). Click to cancel and get the gold back." : ""));
+                }
+                else
+                {
+                    Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.9f, 0.82f, 0.6f, 0.8f);
+                    Widgets.Label(ir, "+ Build");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                    TooltipHandler.TipRegion(sr, "An empty building slot. Click to build.");
+                }
+                if (Mouse.IsOver(new Rect(sr.x, sr.y, size, size))) Widgets.DrawHighlight(new Rect(sr.x, sr.y, size, size));
+                if (Widgets.ButtonInvisible(new Rect(sr.x, sr.y, size, size)))
+                {
+                    if (underWork) c.CancelBuilding(h);
+                    else Find.WindowStack.Add(new FloatMenu(BuildOptions(c, h, i, b)));
+                }
+            }
+
+            // visit
+            var vb = new Rect(inner.xMax - 150f, inner.yMax - 30f, 150f, 30f);
+            if (Widgets.ButtonText(vb, "Visit the town")) VisitTown(h.settlement);
+            GameComponent_TopBar.BlockClicks(r);
+        }
+
+        private static string LevelName(Holding h, string culture)
+        {
+            string[] roman = { "Village", "Town", "City", "Great city", "Capital" };
+            string[] barb = { "Hamlet", "Village", "Stronghold", "Great hall", "Royal seat" };
+            string[] pers = { "Village", "Town", "City", "Great city", "Royal city" };
+            var arr = culture == "Roman" ? roman : culture == "Persian" ? pers : barb;
+            return arr[Mathf.Clamp(h.level - 1, 0, 4)];
+        }
+
+        private static List<FloatMenuOption> BuildOptions(WorldComponent_Campaign c, Holding h, int slot, ProvinceBuildingDef current)
+        {
+            var opts = new List<FloatMenuOption>();
+            string culture = c.Culture;
+            IEnumerable<ProvinceBuildingDef> choices = current != null
+                ? new[] { current.Next }.Where(d => d != null)
+                : DefDatabase<ProvinceBuildingDef>.AllDefsListForReading.Where(d => d.tier == 1);
+            foreach (var d in choices)
+            {
+                string label = $"{(current != null ? "Upgrade to " : "")}{d.LabelFor(culture)}: {d.cost} gold, {d.turns} turn{(d.turns == 1 ? "" : "s")}  ({d.Effects()})";
+                if (c.CanBuild(h, slot, d, out string reason))
+                    opts.Add(new FloatMenuOption(label, () => c.StartBuilding(h, slot, d), d.Icon, Color.white));
+                else
+                    opts.Add(new FloatMenuOption(label + "  — " + reason, null, d.Icon, Color.white));
+            }
+            if (current != null)
+                opts.Add(new FloatMenuOption($"Demolish {current.LabelFor(culture)}", () => h.slots[slot] = null));
+            if (opts.Count == 0) opts.Add(new FloatMenuOption("Nothing more can be built here.", null));
+            return opts;
+        }
+
+        public static void VisitTown(Settlement s)
+        {
+            try
+            {
+                LongEventHandler.QueueLongEvent(delegate
+                {
+                    var map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, null);
+                    LongEventHandler.ExecuteWhenFinished(delegate
+                    {
+                        visiting = map;
+                        Current.Game.CurrentMap = map;
+                        CameraJumper.TryHideWorld();
+                        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                    });
+                }, "GeneratingMap", true, null);
+            }
+            catch (Exception e) { Log.Error("[Age of Migrations] visiting the town failed: " + e); }
+        }
+
+        public static void LeaveTown()
+        {
+            var map = visiting;
+            visiting = null;
+            var parent = map?.Parent;
+            if (map != null && Find.Maps.Contains(map)) Current.Game.DeinitAndRemoveMap(map, false);
+            CameraJumper.TryShowWorld();
+            if (parent != null && !parent.Destroyed) CameraJumper.TryJumpAndSelect(parent);
+        }
+    }
+
+    // =====================================================================================================================
+    // Patches
+    // =====================================================================================================================
+
+    /// <summary>A campaign has no colonists: the game does not end for want of them.</summary>
+    [HarmonyPatch(typeof(GameEnder), nameof(GameEnder.CheckOrUpdateGameOver))]
+    public static class Patch_CampaignNoGameOver
+    {
+        public static bool Prefix(GameEnder __instance)
+        {
+            if (!WorldComponent_Campaign.Active) return true;
+            __instance.gameEnding = false;
+            return false;
+        }
+    }
+
+    /// <summary>A town you are visiting stays open although none of your colonists is on it.</summary>
+    [HarmonyPatch(typeof(MapParent), nameof(MapParent.CheckRemoveMapNow))]
+    public static class Patch_KeepVisitedTown
+    {
+        public static bool Prefix(MapParent __instance) => CampaignUI.visiting == null || __instance.Map != CampaignUI.visiting;
+    }
+}

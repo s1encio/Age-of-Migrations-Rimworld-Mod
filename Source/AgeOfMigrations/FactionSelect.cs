@@ -348,7 +348,10 @@ namespace AgeOfMigrations
         private static void FinishSetup(CampaignEntry entry)
         {
             var init = Find.GameInitData;
-            init.startingTile = TileFinder.RandomStartingTile();   // inside the faction's lands (Patch_RandomStartInOwnLands)
+            init.startingTile = TileFinder.RandomStartingTile();
+            // ruling a faction: the game still needs a first map to start; it is a small one, cleared away at once
+            WorldComponent_Campaign.pendingFaction = entry.faction;
+            if (entry.faction != null) init.mapSize = 75;   // inside the faction's lands (Patch_RandomStartInOwnLands)
 
             if (ModsConfig.IdeologyActive && Faction.OfPlayer?.ideos != null)
             {

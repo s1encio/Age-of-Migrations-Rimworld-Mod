@@ -1,0 +1,423 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Farms</defName>
+    <label>fields</label>
+    <description>Ploughed fields and pasture around the settlement.</description>
+    <chain>Farms</chain>
+    <tier>1</tier>
+    <labelRoman>fields</labelRoman>
+    <labelBarbarian>fields</labelBarbarian>
+    <labelPersian>fields</labelPersian>
+    <cost>300</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>10</gold>
+    <food>4</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Farms_b</defName>
+    <label>villa estates</label>
+    <description>Larger estates working more land with better tools.</description>
+    <chain>Farms</chain>
+    <tier>2</tier>
+    <labelRoman>villa estates</labelRoman>
+    <labelBarbarian>farmsteads</labelBarbarian>
+    <labelPersian>qanat farms</labelPersian>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>20</gold>
+    <food>7</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Farms_c</defName>
+    <label>latifundia</label>
+    <description>Vast estates feeding a whole region, worked by many hands.</description>
+    <chain>Farms</chain>
+    <tier>3</tier>
+    <labelRoman>latifundia</labelRoman>
+    <labelBarbarian>great farmsteads</labelBarbarian>
+    <labelPersian>royal estates</labelPersian>
+    <cost>1400</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>30</gold>
+    <food>11</food>
+    <manpower>0</manpower>
+    <order>-1</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Market</defName>
+    <label>market</label>
+    <description>Merchants come to sell and the settlement takes its share.</description>
+    <chain>Market</chain>
+    <tier>1</tier>
+    <labelRoman>market</labelRoman>
+    <labelBarbarian>trading post</labelBarbarian>
+    <labelPersian>bazaar</labelPersian>
+    <cost>400</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>60</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Market_b</defName>
+    <label>forum</label>
+    <description>A busy marketplace drawing traders from the whole province.</description>
+    <chain>Market</chain>
+    <tier>2</tier>
+    <labelRoman>forum</labelRoman>
+    <labelBarbarian>market</labelBarbarian>
+    <labelPersian>great bazaar</labelPersian>
+    <cost>900</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>120</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Market_c</defName>
+    <label>great forum</label>
+    <description>One of the great markets of the age.</description>
+    <chain>Market</chain>
+    <tier>3</tier>
+    <labelRoman>great forum</labelRoman>
+    <labelBarbarian>great market</labelBarbarian>
+    <labelPersian>royal bazaar</labelPersian>
+    <cost>1800</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>220</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Barracks</defName>
+    <label>barracks</label>
+    <description>Quarters for soldiers and a place to drill recruits.</description>
+    <chain>Barracks</chain>
+    <tier>1</tier>
+    <labelRoman>barracks</labelRoman>
+    <labelBarbarian>warriors' hall</labelBarbarian>
+    <labelPersian>barracks</labelPersian>
+    <cost>500</cost>
+    <turns>2</turns>
+    <upkeep>20</upkeep>
+    <gold>0</gold>
+    <food>-1</food>
+    <manpower>10</manpower>
+    <order>0</order>
+    <defense>1</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Barracks_b</defName>
+    <label>castra</label>
+    <description>A permanent military base that trains men all year.</description>
+    <chain>Barracks</chain>
+    <tier>2</tier>
+    <labelRoman>castra</labelRoman>
+    <labelBarbarian>mead hall</labelBarbarian>
+    <labelPersian>cavalry stables</labelPersian>
+    <cost>1000</cost>
+    <turns>3</turns>
+    <upkeep>40</upkeep>
+    <gold>0</gold>
+    <food>-2</food>
+    <manpower>20</manpower>
+    <order>0</order>
+    <defense>1</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Barracks_c</defName>
+    <label>legionary fortress</label>
+    <description>A great military base and the pride of the realm's army.</description>
+    <chain>Barracks</chain>
+    <tier>3</tier>
+    <labelRoman>legionary fortress</labelRoman>
+    <labelBarbarian>king's hall</labelBarbarian>
+    <labelPersian>savaran fortress</labelPersian>
+    <cost>2000</cost>
+    <turns>4</turns>
+    <upkeep>70</upkeep>
+    <gold>0</gold>
+    <food>-3</food>
+    <manpower>35</manpower>
+    <order>1</order>
+    <defense>2</defense>
+    <growth>0</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Temple</defName>
+    <label>shrine</label>
+    <description>A small holy place that comforts the people.</description>
+    <chain>Temple</chain>
+    <tier>1</tier>
+    <labelRoman>shrine</labelRoman>
+    <labelBarbarian>holy grove</labelBarbarian>
+    <labelPersian>fire shrine</labelPersian>
+    <cost>300</cost>
+    <turns>2</turns>
+    <upkeep>10</upkeep>
+    <gold>0</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>2</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Temple_b</defName>
+    <label>church</label>
+    <description>A proper house of worship with its own priests.</description>
+    <chain>Temple</chain>
+    <tier>2</tier>
+    <labelRoman>church</labelRoman>
+    <labelBarbarian>temple</labelBarbarian>
+    <labelPersian>fire temple</labelPersian>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>20</upkeep>
+    <gold>0</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>4</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Temple_c</defName>
+    <label>basilica</label>
+    <description>A great holy place that pilgrims travel far to see.</description>
+    <chain>Temple</chain>
+    <tier>3</tier>
+    <labelRoman>basilica</labelRoman>
+    <labelBarbarian>great temple</labelBarbarian>
+    <labelPersian>great fire temple</labelPersian>
+    <cost>1400</cost>
+    <turns>4</turns>
+    <upkeep>30</upkeep>
+    <gold>20</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>6</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Walls</defName>
+    <label>palisade</label>
+    <description>A ring of defences around the settlement.</description>
+    <chain>Walls</chain>
+    <tier>1</tier>
+    <labelRoman>palisade</labelRoman>
+    <labelBarbarian>palisade</labelBarbarian>
+    <labelPersian>mudbrick walls</labelPersian>
+    <cost>400</cost>
+    <turns>2</turns>
+    <upkeep>10</upkeep>
+    <gold>0</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>1</order>
+    <defense>2</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Walls_b</defName>
+    <label>stone walls</label>
+    <description>Strong walls with towers and gates.</description>
+    <chain>Walls</chain>
+    <tier>2</tier>
+    <labelRoman>stone walls</labelRoman>
+    <labelBarbarian>earth rampart</labelBarbarian>
+    <labelPersian>brick walls</labelPersian>
+    <cost>900</cost>
+    <turns>3</turns>
+    <upkeep>20</upkeep>
+    <gold>0</gold>
+    <food>0</food>
+    <manpower>2</manpower>
+    <order>1</order>
+    <defense>4</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Walls_c</defName>
+    <label>great walls</label>
+    <description>Walls that can hold off a great army for months.</description>
+    <chain>Walls</chain>
+    <tier>3</tier>
+    <labelRoman>great walls</labelRoman>
+    <labelBarbarian>stone walls</labelBarbarian>
+    <labelPersian>great walls</labelPersian>
+    <cost>1800</cost>
+    <turns>4</turns>
+    <upkeep>30</upkeep>
+    <gold>0</gold>
+    <food>0</food>
+    <manpower>4</manpower>
+    <order>2</order>
+    <defense>7</defense>
+    <growth>0</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Workshops</defName>
+    <label>workshops</label>
+    <description>Craftsmen make goods for sale.</description>
+    <chain>Workshops</chain>
+    <tier>1</tier>
+    <labelRoman>workshops</labelRoman>
+    <labelBarbarian>smithy</labelBarbarian>
+    <labelPersian>workshops</labelPersian>
+    <cost>350</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>40</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>-1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Workshops_b</defName>
+    <label>smithies</label>
+    <description>Smiths and weavers working for the whole province.</description>
+    <chain>Workshops</chain>
+    <tier>2</tier>
+    <labelRoman>smithies</labelRoman>
+    <labelBarbarian>forge</labelBarbarian>
+    <labelPersian>royal workshops</labelPersian>
+    <cost>800</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>80</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>-1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Workshops_c</defName>
+    <label>fabrica</label>
+    <description>An arms factory supplying gold and equipment for the army.</description>
+    <chain>Workshops</chain>
+    <tier>3</tier>
+    <labelRoman>fabrica</labelRoman>
+    <labelBarbarian>weaponsmiths</labelBarbarian>
+    <labelPersian>royal armoury</labelPersian>
+    <cost>1600</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>140</gold>
+    <food>0</food>
+    <manpower>5</manpower>
+    <order>-2</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Granary</defName>
+    <label>granary</label>
+    <description>Stores grain against bad years, so the settlement grows.</description>
+    <chain>Granary</chain>
+    <tier>1</tier>
+    <labelRoman>granary</labelRoman>
+    <labelBarbarian>storehouse</labelBarbarian>
+    <labelPersian>granary</labelPersian>
+    <cost>300</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>0</gold>
+    <food>2</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Granary_b</defName>
+    <label>horrea</label>
+    <description>Large stone warehouses for grain and goods.</description>
+    <chain>Granary</chain>
+    <tier>2</tier>
+    <labelRoman>horrea</labelRoman>
+    <labelBarbarian>great storehouse</labelBarbarian>
+    <labelPersian>great granary</labelPersian>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>0</gold>
+    <food>4</food>
+    <manpower>0</manpower>
+    <order>1</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Prov_Granary_c</defName>
+    <label>aqueduct</label>
+    <description>Fresh water in plenty: people flock to the settlement.</description>
+    <chain>Granary</chain>
+    <tier>3</tier>
+    <labelRoman>aqueduct</labelRoman>
+    <labelBarbarian>well and cisterns</labelBarbarian>
+    <labelPersian>qanats</labelPersian>
+    <cost>1400</cost>
+    <turns>4</turns>
+    <upkeep>10</upkeep>
+    <gold>0</gold>
+    <food>5</food>
+    <manpower>0</manpower>
+    <order>2</order>
+    <defense>0</defense>
+    <growth>2</growth>
+    <minLevel>3</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+</Defs>
