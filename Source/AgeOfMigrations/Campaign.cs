@@ -255,6 +255,8 @@ namespace AgeOfMigrations
             {
                 var f = Find.FactionManager.AllFactions.FirstOrDefault(x => x.def.defName == def && !x.defeated);
                 if (f == null) { Log.Error("[Age of Migrations] campaign faction not found: " + def); return; }
+                ruled = f;
+                Find.GameEnder.gameEnding = false;
                 // the colony the game always starts with is not part of a campaign
                 foreach (var map in Find.Maps.Where(m => m.IsPlayerHome).ToList())
                 {
@@ -323,7 +325,7 @@ namespace AgeOfMigrations
             }
             if (!WorldRendererUtility.WorldRendered) return;
             // End Turn, above the minimap
-            var et = new Rect(UI.screenWidth - 260f - 214f, UI.screenHeight - 35f - 196f - 6f - 52f, 260f, 48f);
+            var et = new Rect(UI.screenWidth - 260f - 12f, UI.screenHeight - 196f - 12f - 52f, 260f, 48f);
             if (EndTurnTex != null) GUI.DrawTexture(et, EndTurnTex);
             else Widgets.DrawBoxSolid(et, new Color(0.25f, 0.2f, 0.14f));
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
@@ -346,7 +348,7 @@ namespace AgeOfMigrations
         {
             h.EnsureSlots();
             const float W = 760f, H = 236f;
-            var r = new Rect((UI.screenWidth - W) / 2f, UI.screenHeight - 35f - 96f - H, W, H);
+            var r = new Rect((UI.screenWidth - W) / 2f, UI.screenHeight - 96f - H, W, H);
             if (PanelTex != null) GUI.DrawTexture(r, PanelTex);
             else { Widgets.DrawBoxSolid(r, new Color(0.1f, 0.09f, 0.08f, 0.92f)); GUI.color = Bronze; Widgets.DrawBox(r, 2); GUI.color = Color.white; }
             var inner = r.ContractedBy(16f);
@@ -476,10 +478,11 @@ namespace AgeOfMigrations
             {
                 LongEventHandler.QueueLongEvent(delegate
                 {
-                    var map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, null);
+                    var map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(250, 1, 250), null);
                     LongEventHandler.ExecuteWhenFinished(delegate
                     {
                         visiting = map;
+                        RevealAll(map);
                         Current.Game.CurrentMap = map;
                         CameraJumper.TryHideWorld();
                         Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
@@ -487,6 +490,19 @@ namespace AgeOfMigrations
                 }, "GeneratingMap", true, null);
             }
             catch (Exception e) { Log.Error("[Age of Migrations] visiting the town failed: " + e); }
+        }
+
+        /// <summary>You rule this town: nothing in it is hidden from you.</summary>
+        private static void RevealAll(Map map)
+        {
+            try
+            {
+                var clear = AccessTools.Method(typeof(FogGrid), "ClearAllFog");
+                if (clear != null) { clear.Invoke(map.fogGrid, null); return; }
+                var unfog = AccessTools.Method(typeof(FogGrid), "Unfog", new[] { typeof(IntVec3) });
+                if (unfog != null) foreach (var c in map.AllCells) unfog.Invoke(map.fogGrid, new object[] { c });
+            }
+            catch (Exception e) { Log.Warning("[Age of Migrations] could not clear the fog: " + e.Message); }
         }
 
         public static void LeaveTown()
@@ -514,6 +530,44 @@ namespace AgeOfMigrations
             __instance.gameEnding = false;
             return false;
         }
+    }
+
+    [HarmonyPatch(typeof(GameEnder), nameof(GameEnder.GameEndTick))]
+    public static class Patch_CampaignNoGameEndTick
+    {
+        public static bool Prefix(GameEnder __instance)
+        {
+            if (!WorldComponent_Campaign.Active) return true;
+            __instance.gameEnding = false;
+            return false;
+        }
+    }
+
+    /// <summary>No tab bar along the bottom in a campaign: the faction bar and End Turn take its place. Shortcuts (Escape) still work.</summary>
+    [HarmonyPatch(typeof(MainButtonsRoot), nameof(MainButtonsRoot.MainButtonsOnGUI))]
+    public static class Patch_CampaignNoTabBar
+    {
+        public static bool Prefix(MainButtonsRoot __instance)
+        {
+            if (!WorldComponent_Campaign.Active) return true;
+            __instance.HandleLowPriorityShortcuts();
+            return false;
+        }
+    }
+
+    /// <summary>No clock and speed controls on the campaign map: time moves with End Turn. (Shown again while visiting a town.)</summary>
+    [HarmonyPatch]
+    public static class Patch_CampaignNoTimeControls
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            var a = AccessTools.Method(AccessTools.TypeByName("RimWorld.GlobalControls"), "GlobalControlsOnGUI");
+            if (a != null) yield return a;
+            var b = AccessTools.Method(AccessTools.TypeByName("RimWorld.Planet.WorldGlobalControls"), "WorldGlobalControlsOnGUI");
+            if (b != null) yield return b;
+        }
+
+        public static bool Prefix() => !WorldComponent_Campaign.Active || CampaignUI.visiting != null;
     }
 
     /// <summary>A town you are visiting stays open although none of your colonists is on it.</summary>

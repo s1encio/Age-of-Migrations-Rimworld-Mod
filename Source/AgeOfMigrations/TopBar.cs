@@ -154,7 +154,8 @@ namespace AgeOfMigrations
         private static void BottomBar()
         {
             const float BW = 520f, BH = 96f;
-            var r = new Rect((UI.screenWidth - BW) / 2f, UI.screenHeight - 35f - BH + 4f, BW, BH);
+            float barY = WorldComponent_Campaign.Active ? UI.screenHeight - BH : UI.screenHeight - 35f - BH + 4f;
+            var r = new Rect((UI.screenWidth - BW) / 2f, barY, BW, BH);
             if (TopBarTex.Bottom != null) GUI.DrawTexture(r, TopBarTex.Bottom);
             Faction me = WorldComponent_Campaign.Get?.ruled ?? Faction.OfPlayer;
             var med = new Rect(r.x + 260f - 27f, r.y + 48f - 27f, 54f, 54f);
@@ -271,7 +272,9 @@ namespace AgeOfMigrations
         {
             if (Find.World == null || Find.WorldGrid == null) return;
             Build();
-            var r = new Rect(UI.screenWidth - FW - 214f, UI.screenHeight - 35f - FH - 6f, FW, FH);
+            var r = WorldComponent_Campaign.Active
+                ? new Rect(UI.screenWidth - FW - 12f, UI.screenHeight - FH - 12f, FW, FH)
+                : new Rect(UI.screenWidth - FW - 214f, UI.screenHeight - 35f - FH - 6f, FW, FH);
             var inner = new Rect(r.x + B, r.y + B, FW - 2 * B, FH - 2 * B);
             if (TopBarTex.Parchment != null) GUI.DrawTexture(inner, TopBarTex.Parchment);
             if (tex != null) GUI.DrawTexture(inner, tex);
