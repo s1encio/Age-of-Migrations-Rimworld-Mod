@@ -386,7 +386,29 @@ namespace AgeOfMigrations
 
         private void RefreshArmies()
         {
-            foreach (var a in Armies.ToList()) a.movesLeft = a.Speed;
+            foreach (var a in Armies.ToList())
+            {
+                a.movesLeft = a.Speed;
+                // battalions refill in their own lands
+                if (Territory.OwnerOf(a.Tile) == ruled) Replenish(a.units);
+            }
+            foreach (var h in holdings) Replenish(h.garrison);
+        }
+
+        private static void Replenish(List<ArmyUnit> units)
+        {
+            foreach (var u in units)
+                if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * 0.15f)));
+        }
+
+        public WorldObject_Army SplitArmy(WorldObject_Army a, List<ArmyUnit> take)
+        {
+            if (take.Count == 0 || take.Count >= a.units.Count) return null;
+            var na = NewArmy(a.Tile, a.Label + " (detachment)", false);
+            na.units.AddRange(take);
+            a.units.RemoveAll(take.Contains);
+            na.movesLeft = a.MovesLeft;
+            return na;
         }
 
         public bool CanBuild(Holding h, int slot, ProvinceBuildingDef d, out string reason)
@@ -565,6 +587,13 @@ namespace AgeOfMigrations
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
             TooltipHandler.TipRegion(et, $"Let the season pass.\nIncome next turn: {c.Income:+#;-#;0} gold, food {c.FoodSurplus:+#;-#;0}, {c.ManpowerPerTurn} recruits.");
             if (Widgets.ButtonInvisible(et)) c.EndTurn();
+
+            // the selected army
+            if (Find.WorldSelector.SingleSelectedObject is WorldObject_Army sa && sa.Faction == c.ruled)
+            {
+                ArmyPanel.Draw(c, sa);
+                return;
+            }
 
             // the selected province
             if (Find.WorldSelector.SingleSelectedObject is Settlement s && s.Faction == c.ruled)

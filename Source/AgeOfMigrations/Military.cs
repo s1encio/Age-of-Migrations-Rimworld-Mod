@@ -457,4 +457,171 @@ namespace AgeOfMigrations
             return false;
         }
     }
+
+    // =====================================================================================================================
+    // The army panel, Attila style: one card per battalion along the bottom of the screen
+    // =====================================================================================================================
+
+    [StaticConstructorOnStartup]
+    public static class ArmyPanel
+    {
+        private static readonly Texture2D Card = ContentFinder<Texture2D>.Get("UI/LR_UnitCard", false);
+        private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
+        private static readonly Dictionary<string, Texture2D> Kind = new Dictionary<string, Texture2D>
+        {
+            { "Infantry", ContentFinder<Texture2D>.Get("UI/LR_Unit_Infantry", false) },
+            { "Missile", ContentFinder<Texture2D>.Get("UI/LR_Unit_Missile", false) },
+            { "Cavalry", ContentFinder<Texture2D>.Get("UI/LR_Unit_Cavalry", false) },
+        };
+        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Texture2D BarFull = SolidColorMaterials.NewSolidColorTexture(new Color(0.55f, 0.78f, 0.4f));
+        private static readonly Texture2D BarMove = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.7f, 0.35f));
+        private static WorldObject_Army shown;
+        private static readonly HashSet<ArmyUnit> picked = new HashSet<ArmyUnit>();
+
+        public static void Draw(WorldComponent_Campaign c, WorldObject_Army a)
+        {
+            if (shown != a) { shown = a; picked.Clear(); }
+            picked.RemoveWhere(u => !a.units.Contains(u));
+            const float W = 820f, H = 236f;
+            var r = new Rect((UI.screenWidth - W) / 2f, UI.screenHeight - 96f - H, W, H);
+            if (PanelTex != null) GUI.DrawTexture(r, PanelTex);
+            else Widgets.DrawBoxSolid(r, new Color(0.1f, 0.09f, 0.08f, 0.92f));
+            var inner = r.ContractedBy(16f);
+
+            // header: emblem, name, numbers, movement
+            if (a.Faction != null)
+            {
+                GUI.color = a.Faction.Color;
+                GUI.DrawTexture(new Rect(inner.x, inner.y, 40f, 40f), a.Faction.def.FactionIcon, ScaleMode.ScaleToFit);
+                GUI.color = Color.white;
+            }
+            Text.Font = GameFont.Medium;
+            var nr = new Rect(inner.x + 48f, inner.y - 2f, 330f, 32f);
+            Widgets.Label(nr, a.Label);
+            if (Widgets.ButtonInvisible(nr)) Find.WindowStack.Add(new Dialog_NameArmy(a));
+            TooltipHandler.TipRegion(nr, "Click to rename.");
+            Text.Font = GameFont.Small;
+            GUI.color = Bronze;
+            Widgets.Label(new Rect(inner.x + 48f, inner.y + 28f, 420f, 22f),
+                $"{(a.IsHorde ? "Horde" : "Army")}  ·  {a.units.Count}/{WorldObject_Army.MaxUnits} battalions  ·  {a.Men} men  ·  strength {Mathf.RoundToInt(a.Strength)}  ·  upkeep {a.Upkeep}");
+            GUI.color = Color.white;
+            var mv = new Rect(inner.xMax - 230f, inner.y + 6f, 230f, 16f);
+            Widgets.FillableBar(mv, a.Speed > 0 ? (float)a.MovesLeft / a.Speed : 0f, BarMove);
+            Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter;
+            Widgets.Label(mv, $"Movement {a.MovesLeft}/{a.Speed}");
+            Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+            TooltipHandler.TipRegion(mv, "Tiles this army can still march this turn. Right-click on the map to march; End Turn restores it.");
+            if (a.path.Count > 0)
+            {
+                GUI.color = Bronze;
+                Widgets.Label(new Rect(inner.xMax - 230f, inner.y + 26f, 230f, 22f), $"Marching: {a.path.Count} tiles to go");
+                GUI.color = Color.white;
+            }
+
+            // unit cards
+            float cy = inner.y + 60f, cw = 68f, ch = 100f;
+            for (int i = 0; i < WorldObject_Army.MaxUnits; i++)
+            {
+                var cr = new Rect(inner.x + i * (cw + 10f), cy, cw, ch);
+                if (i >= a.units.Count)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, 0.18f);
+                    if (Card != null) GUI.DrawTexture(cr, Card);
+                    GUI.color = Color.white;
+                    continue;
+                }
+                var u = a.units[i];
+                bool sel = picked.Contains(u);
+                if (sel) Widgets.DrawBoxSolid(cr.ExpandedBy(3f), Bronze);
+                if (Card != null) GUI.DrawTexture(cr, Card);
+                if (Kind.TryGetValue(u.def.kind, out var ic) && ic != null)
+                {
+                    GUI.color = a.Faction != null ? Color.Lerp(Color.white, a.Faction.Color, 0.15f) : Color.white;
+                    GUI.DrawTexture(new Rect(cr.x + 10f, cr.y + 10f, cw - 20f, cw - 20f), ic, ScaleMode.ScaleToFit);
+                    GUI.color = Color.white;
+                }
+                if (u.def.barracksTier >= 3) { GUI.color = Bronze; Widgets.Label(new Rect(cr.x + 6f, cr.y + 4f, 20f, 20f), "★"); GUI.color = Color.white; }
+                Widgets.FillableBar(new Rect(cr.x + 8f, cr.yMax - 15f, cw - 16f, 7f), (float)u.men / u.def.men, BarFull);
+                Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
+                Widgets.Label(new Rect(cr.x - 6f, cr.yMax + 1f, cw + 12f, 18f), u.def.LabelCap);
+                Widgets.Label(new Rect(cr.x, cr.y + cw - 8f, cw, 18f), $"{u.men}/{u.def.men}");
+                Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+                TooltipHandler.TipRegion(cr, $"{u.def.LabelCap}\n{u.def.description}\n\n{u.men} of {u.def.men} men, strength {Mathf.RoundToInt(u.Strength)}, upkeep {u.def.upkeep}.\nClick to select, shift-click for several.");
+                if (Widgets.ButtonInvisible(cr))
+                {
+                    if (!Event.current.shift) { bool was = sel && picked.Count == 1; picked.Clear(); if (!was) picked.Add(u); }
+                    else if (sel) picked.Remove(u); else picked.Add(u);
+                }
+            }
+
+            // actions
+            var here = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Tile.tileId == a.Tile.tileId && s.Faction == c.ruled);
+            var h = here != null ? c.HoldingOf(here) : null;
+            var others = c.Armies.Where(o => o != a && o.Tile.tileId == a.Tile.tileId && !o.IsHorde).ToList();
+            float bx = inner.x, by = inner.yMax - 28f, bw = 128f;
+            bool Btn(string label, string tip, bool enabled = true)
+            {
+                var br = new Rect(bx, by, bw, 28f);
+                bx += bw + 6f;
+                TooltipHandler.TipRegion(br, tip);
+                if (!enabled) { GUI.color = Color.gray; Widgets.ButtonText(br, label, true, true, false); GUI.color = Color.white; return false; }
+                return Widgets.ButtonText(br, label);
+            }
+            if (h != null && !a.IsHorde)
+            {
+                int free = WorldObject_Army.MaxUnits - a.units.Count;
+                if (Btn($"Take garrison ({h.garrison.Count})", "Battalions waiting in this settlement join the army.", h.garrison.Count > 0 && free > 0))
+                {
+                    int n = Mathf.Min(free, h.garrison.Count);
+                    a.units.AddRange(h.garrison.Take(n)); h.garrison.RemoveRange(0, n);
+                }
+                if (Btn("Leave in garrison", "The selected battalions stay behind to defend this settlement.", picked.Count > 0))
+                {
+                    h.garrison.AddRange(picked); a.units.RemoveAll(picked.Contains); picked.Clear();
+                    if (a.units.Count == 0) { a.Destroy(); return; }
+                }
+                if (Btn("Recruit", "Train new battalions in this settlement (they wait in the garrison).")) Find.WindowStack.Add(new Dialog_Military(h));
+            }
+            if (!a.IsHorde && Btn("Split off", "The selected battalions form a new army here.", picked.Count > 0 && picked.Count < a.units.Count))
+            {
+                var na = c.SplitArmy(a, picked.ToList());
+                picked.Clear();
+                if (na != null) Find.WorldSelector.Select(na);
+            }
+            if (others.Count > 0 && Btn("Merge", "Armies on this spot join this one (up to ten battalions).", a.units.Count < WorldObject_Army.MaxUnits))
+                foreach (var o in others)
+                {
+                    int n = Mathf.Min(WorldObject_Army.MaxUnits - a.units.Count, o.units.Count);
+                    a.units.AddRange(o.units.Take(n)); o.units.RemoveRange(0, n);
+                    if (o.units.Count == 0) o.Destroy();
+                }
+            if (Btn("Disband", "Send the selected battalions home. Their men return to the manpower pool.", picked.Count > 0))
+            {
+                c.manpower += picked.Sum(u => u.men);
+                a.units.RemoveAll(picked.Contains); picked.Clear();
+                if (a.units.Count == 0 && !a.IsHorde) { a.Destroy(); return; }
+            }
+            if (a.IsHorde && Btn("Settle here", "Found a new settlement on this spot with everything the people carried.")) c.SettleHorde(a);
+            GameComponent_TopBar.BlockClicks(r);
+        }
+    }
+
+    public class Dialog_NameArmy : Window
+    {
+        private readonly WorldObject_Army army;
+        private string name;
+        public Dialog_NameArmy(WorldObject_Army a) { army = a; name = a.Label; doCloseX = true; closeOnAccept = false; absorbInputAroundWindow = true; }
+        public override Vector2 InitialSize => new Vector2(400f, 150f);
+        public override void DoWindowContents(Rect inRect)
+        {
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 26f), "Name of the army:");
+            name = Widgets.TextField(new Rect(0f, 30f, inRect.width, 32f), name);
+            if (Widgets.ButtonText(new Rect(inRect.width - 120f, inRect.height - 34f, 120f, 34f), "OK") || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return))
+            {
+                if (!name.NullOrEmpty()) army.name = name;
+                Close();
+            }
+        }
+    }
 }
