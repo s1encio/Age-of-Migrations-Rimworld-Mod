@@ -29,7 +29,7 @@ jobs:
           DLL=$(find ~/.nuget/packages/krafs.rimworld.ref -name Assembly-CSharp.dll | head -1)
           echo "DLL=$DLL"
           mkdir -p out
-          for T in RimWorld.GameEnder Verse.GetOrGenerateMapUtility RimWorld.Planet.GetOrGenerateMapUtility Verse.Game RimWorld.Planet.MapParent RimWorld.Planet.Settlement RimWorld.Planet.WorldObject Verse.CameraJumper RimWorld.Planet.WorldRendererUtility RimWorld.Planet.WorldRenderer Verse.GameInitData Verse.TickManager RimWorld.Planet.SettlementUtility Verse.MapGenerator RimWorld.Planet.WorldInspectPane RimWorld.Planet.WorldSelector Verse.Command_Action RimWorld.MainButtonsRoot RimWorld.Planet.SettleUtility RimWorld.ScenPart_PlayerPawnsArriveMethod RimWorld.Faction; do
+          for T in RimWorld.Planet.WorldPathFinder RimWorld.Planet.WorldPath RimWorld.Planet.WorldTargeter RimWorld.Planet.WorldObject RimWorld.WorldObjectDef RimWorld.Planet.WorldObjectMaker RimWorld.Planet.SettlementNameGenerator RimWorld.Planet.GlobalTargetInfo Verse.GenDraw RimWorld.Planet.WorldObjectDefOf RimWorld.WorldObjectDefOf RimWorld.Planet.Tile; do
             echo "=================== $T"
             ilspycmd -t "$T" "$DLL" 2>&1 | grep -v "^\s*$" | sed 's/{ throw null; }//' | head -400 || true
           done > out/api.txt
