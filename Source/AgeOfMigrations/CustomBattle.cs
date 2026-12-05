@@ -538,6 +538,7 @@ namespace AgeOfMigrations
                         var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
                             dirX = side == 0 ? 1f : -1f, dirZ = 0f };
                         units.Add(unit);
+                        for (int m = 0; m < men; m++)
                         {
                             Pawn p;
                             try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
