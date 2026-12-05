@@ -163,6 +163,8 @@ namespace AgeOfMigrations
                 if (known == null) known = new List<CampaignTechDef>();
                 if (holdings == null) holdings = new List<Holding>();
                 holdings.RemoveAll(h => h?.settlement == null);
+                known.RemoveAll(t => t == null);
+                GrantRoots();
             }
         }
 
@@ -175,6 +177,7 @@ namespace AgeOfMigrations
             manpower = 40;
             holdings.Clear();
             known.Clear(); researching = null; researchProgress = 0;
+            GrantRoots();
             SyncHoldings(true);
             var me = Faction.OfPlayer;
             if (me != null && f != me)
@@ -238,6 +241,15 @@ namespace AgeOfMigrations
         public int ResearchPerTurn => Mathf.RoundToInt((4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2) * (1f + TechResearchPct));
 
         // ------------------------------------------------------------- research
+        /// <summary>The first node of each band is known from the start, as in Attila.</summary>
+        public void GrantRoots()
+        {
+            if (ruled == null) return;
+            string cu = Culture;
+            foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading)
+                if (t.culture == cu && t.tier == 0 && !known.Contains(t)) known.Add(t);
+        }
+
         public bool CanResearch(CampaignTechDef t) => !known.Contains(t) && t.prerequisites.All(known.Contains);
         public bool Knows(string key) => key.NullOrEmpty() || known.Any(t => t.unlocks.Contains(key));
 

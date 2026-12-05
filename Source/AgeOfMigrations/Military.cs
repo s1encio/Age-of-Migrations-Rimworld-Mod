@@ -17,13 +17,18 @@ namespace AgeOfMigrations
     public class CampaignTechDef : Def
     {
         public string culture;               // Roman, Barbarian, Persian
-        public string branch;                // Economy, Military, Civic
+        public string branch;                // Military or Civic: the band of the tree
+        public int tier;                     // 0 the root, 1-4 the panels, 5 the capstone
+        public int col;                      // column inside its tier panel (0 or 1)
+        public string icon;                  // medallion texture
+        private Texture2D iconTex;
+        public Texture2D Icon => iconTex ?? (iconTex = (icon != null ? ContentFinder<Texture2D>.Get(icon, false) : null) ?? BaseContent.BadTex);
         public int cost = 50;
         public List<CampaignTechDef> prerequisites = new List<CampaignTechDef>();
         public List<string> unlocks = new List<string>();   // keys named by buildings and units
         public float goldPct, foodPct, manpowerPct, strengthPct, upkeepPct, siegePct, lossesPct, researchPct;
         public int order, growth, moveBonus;
-        public int row;                      // position in its branch column
+        public int row;                      // row inside its band, 0 (top) to 4
 
         public string Effects()
         {
@@ -375,63 +380,182 @@ namespace AgeOfMigrations
         }
     }
 
+    /// <summary>The research screen, laid out like Attila's: a Military band and a Civic band, each a root medallion,
+    /// four tier panels of medallions joined by arrows, and a capstone.</summary>
+    [StaticConstructorOnStartup]
     public class Dialog_CampaignResearch : Window
     {
-        private Vector2 scroll;
+        private static readonly Texture2D TierTex = ContentFinder<Texture2D>.Get("UI/LR_TechTier", false);
+        private static readonly Texture2D BandTex = ContentFinder<Texture2D>.Get("UI/LR_TechBand", false);
+        private static readonly Texture2D RibbonMil = ContentFinder<Texture2D>.Get("UI/LR_RibbonMilitary", false);
+        private static readonly Texture2D RibbonCiv = ContentFinder<Texture2D>.Get("UI/LR_RibbonCivic", false);
+        private static readonly Texture2D BarTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.68f, 0.3f));
+        private static readonly Color Ink = new Color(0.22f, 0.17f, 0.11f);
+        private static readonly Color GoldTint = new Color(1f, 0.82f, 0.42f);
+        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly string[] Numerals = { "", "I", "II", "III", "IV" };
+
         public Dialog_CampaignResearch()
         {
             doCloseX = true; forcePause = true; absorbInputAroundWindow = true; closeOnClickedOutside = true;
         }
-        public override Vector2 InitialSize => new Vector2(Mathf.Min(UI.screenWidth - 40f, 1180f), Mathf.Min(UI.screenHeight - 60f, 820f));
+        public override Vector2 InitialSize => new Vector2(Mathf.Min(UI.screenWidth - 30f, 1560f), Mathf.Min(UI.screenHeight - 30f, 920f));
+        protected override float Margin => 12f;
 
         public override void DoWindowContents(Rect inRect)
         {
             var c = WorldComponent_Campaign.Get;
             if (c == null) { Close(); return; }
             string culture = c.Culture;
-            Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"Knowledge of the {c.ruled?.def.label}");
-            Text.Font = GameFont.Small;
-            GUI.color = new Color(0.82f, 0.64f, 0.32f);
-            string cur = c.researching != null ? $"Studying {c.researching.LabelCap}: {c.researchProgress}/{c.researching.cost}" : "Choose what to study next.";
-            int known = c.known.Count, all = DefDatabase<CampaignTechDef>.AllDefsListForReading.Count(t => t.culture == culture);
-            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f), $"{cur}   ·   {c.ResearchPerTurn} research a turn   ·   {known}/{all} known");
-            GUI.color = Color.white;
-            string[] branches = { "Economy", "Military", "Civic" };
-            var outer = new Rect(0f, 64f, inRect.width, inRect.height - 64f);
-            int rows = DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture).Select(t => t.row).DefaultIfEmpty(0).Max() + 1;
-            const float cardH = 78f, gap = 8f;
-            var view = new Rect(0f, 0f, outer.width - 16f, 30f + rows * (cardH + gap));
-            Widgets.BeginScrollView(outer, ref scroll, view);
-            float colW = (view.width - 40f) / 3f;
-            for (int b = 0; b < 3; b++)
+            var techs = DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture).ToList();
+
+            // header: title, points a turn, what is being studied
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 36f), "TECHNOLOGY");
+            Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleLeft; GUI.color = Color.white;
+            Widgets.Label(new Rect(8f, 4f, 420f, 28f), $"+{c.ResearchPerTurn} research a turn   ·   {techs.Count(c.known.Contains)}/{techs.Count} known");
+            var cur = new Rect(inRect.width - 470f, 8f, 420f, 22f);
+            if (c.researching != null)
             {
-                float x = b * (colW + 20f);
+                Widgets.FillableBar(cur, (float)c.researchProgress / Mathf.Max(1, c.researching.cost), BarTex, BaseContent.BlackTex, false);
                 Text.Anchor = TextAnchor.MiddleCenter;
-                GUI.color = new Color(0.82f, 0.64f, 0.32f);
-                Widgets.Label(new Rect(x, 0f, colW, 26f), branches[b].ToUpper());
-                GUI.color = Color.white;
-                Text.Anchor = TextAnchor.UpperLeft;
-                foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == culture && t.branch == branches[b]))
+                Widgets.Label(cur, $"{c.researching.LabelCap}: {c.researchProgress}/{c.researching.cost}");
+            }
+            else { Text.Anchor = TextAnchor.MiddleRight; GUI.color = Bronze; Widgets.Label(cur, "Choose something to study."); }
+            Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
+
+            float top = 44f, bandH = (inRect.height - top - 10f) / 2f;
+            DrawBand(c, techs.Where(t => t.branch == "Military").ToList(), new Rect(0f, top, inRect.width, bandH - 6f), "MILITARY", RibbonMil);
+            DrawBand(c, techs.Where(t => t.branch != "Military").ToList(), new Rect(0f, top + bandH + 4f, inRect.width, bandH - 6f), "CIVIC", RibbonCiv);
+        }
+
+        private static int Column(CampaignTechDef t) => t.tier <= 0 ? 0 : t.tier >= 5 ? 9 : (t.tier - 1) * 2 + 1 + t.col;
+
+        private void DrawBand(WorldComponent_Campaign c, List<CampaignTechDef> techs, Rect band, string title, Texture2D ribbon)
+        {
+            if (BandTex != null) GUI.DrawTexture(band, BandTex, ScaleMode.StretchToFill);
+            else Widgets.DrawBoxSolid(band, new Color(0.62f, 0.55f, 0.42f));
+            GUI.color = new Color(0.15f, 0.12f, 0.09f); Widgets.DrawBox(band, 2); GUI.color = Color.white;
+
+            var content = new Rect(band.x + 10f, band.y + 30f, band.width - 20f, band.height - 38f);
+            const float side = 96f, gap = 14f;
+            float pw = (content.width - 2f * side - 5f * gap) / 4f;
+            float rowH = content.height / 5f;
+            float d = Mathf.Clamp(rowH - 18f, 30f, 54f);
+            bool labels = rowH - d >= 14f;
+
+            // tier panels
+            for (int i = 1; i <= 4; i++)
+            {
+                var pr = new Rect(content.x + side + gap + (i - 1) * (pw + gap), content.y - 4f, pw, content.height + 6f);
+                if (TierTex != null) GUI.DrawTexture(pr, TierTex, ScaleMode.StretchToFill);
+                else { Widgets.DrawBoxSolid(pr, new Color(0.86f, 0.8f, 0.68f)); Widgets.DrawBox(pr, 2); }
+                var nr = new Rect(pr.x + 8f, pr.y + 7f, 34f, 22f);
+                Widgets.DrawBoxSolid(nr, new Color(0.45f, 0.12f, 0.1f));
+                Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 0.9f, 0.7f);
+                Widgets.Label(nr, Numerals[i]);
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            }
+
+            // node centres
+            Vector2 Pos(CampaignTechDef t)
+            {
+                float y = content.y + rowH * (t.row + 0.5f) - (labels ? 6f : 0f);
+                if (t.tier <= 0) return new Vector2(content.x + side / 2f, y);
+                if (t.tier >= 5) return new Vector2(content.xMax - side / 2f, y);
+                float px = content.x + side + gap + (t.tier - 1) * (pw + gap);
+                return new Vector2(px + pw * (t.col == 0 ? 0.3f : 0.72f), y);
+            }
+            float Size(CampaignTechDef t) => t.tier <= 0 || t.tier >= 5 ? d * 1.2f : d;
+            var occupied = new HashSet<(int, int)>(techs.Select(t => (Column(t), t.row)));
+
+            // arrows first, so the medallions sit on top of them
+            foreach (var t in techs)
+                foreach (var p in t.prerequisites.Where(techs.Contains))
                 {
-                    var r = new Rect(x, 30f + t.row * (cardH + gap), colW, cardH);
-                    bool done = c.known.Contains(t), now = c.researching == t, avail = c.CanResearch(t);
-                    Widgets.DrawBoxSolid(r, done ? new Color(0.25f, 0.35f, 0.18f, 0.9f) : now ? new Color(0.45f, 0.34f, 0.14f, 0.9f) : avail ? new Color(0.18f, 0.16f, 0.13f, 0.95f) : new Color(0.1f, 0.1f, 0.1f, 0.8f));
-                    GUI.color = new Color(0.82f, 0.64f, 0.32f, done || avail || now ? 1f : 0.4f);
-                    Widgets.DrawBox(r, 1);
-                    GUI.color = done || avail || now ? Color.white : Color.gray;
-                    Widgets.Label(new Rect(r.x + 8f, r.y + 3f, r.width - 16f, 24f), t.LabelCap + (done ? "  ✓" : ""));
-                    Text.Font = GameFont.Tiny;
-                    Widgets.Label(new Rect(r.x + 8f, r.y + 24f, r.width - 16f, 34f), t.Effects());
-                    Widgets.Label(new Rect(r.x + 8f, r.yMax - 18f, r.width - 16f, 18f),
-                        done ? "Known" : now ? $"Studying: {c.researchProgress}/{t.cost}" : $"{t.cost} research" + (t.prerequisites.Count > 0 ? "  ·  needs " + string.Join(", ", t.prerequisites.Select(p => p.label)) : ""));
-                    Text.Font = GameFont.Small;
-                    GUI.color = Color.white;
-                    TooltipHandler.TipRegion(r, t.description + "\n\n" + t.Effects());
-                    if (avail && !now && Widgets.ButtonInvisible(r)) { c.researching = t; c.researchProgress = 0; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                    Vector2 a = Pos(p), b = Pos(t);
+                    float x0 = a.x + Size(p) / 2f, x1 = b.x - Size(t) / 2f - 2f;
+                    bool lit = c.known.Contains(p);
+                    var col = lit ? new Color(0.55f, 0.38f, 0.12f) : new Color(Ink.r, Ink.g, Ink.b, 0.75f);
+                    if (Mathf.Abs(a.y - b.y) < 1f) Widgets.DrawLine(new Vector2(x0, a.y), new Vector2(x1, b.y), col, 2f);
+                    else
+                    {
+                        int g1 = Column(p), g2 = Column(t);
+                        bool lateBlocked = Enumerable.Range(g1 + 1, Mathf.Max(0, g2 - g1 - 1)).Any(g => occupied.Contains((g, p.row)));
+                        float xm = lateBlocked ? x0 + 12f : x1 - 12f;
+                        Widgets.DrawLine(new Vector2(x0, a.y), new Vector2(xm, a.y), col, 2f);
+                        Widgets.DrawLine(new Vector2(xm, a.y), new Vector2(xm, b.y), col, 2f);
+                        Widgets.DrawLine(new Vector2(xm, b.y), new Vector2(x1, b.y), col, 2f);
+                    }
+                    Widgets.DrawLine(new Vector2(x1, b.y), new Vector2(x1 - 6f, b.y - 4f), col, 2f);
+                    Widgets.DrawLine(new Vector2(x1, b.y), new Vector2(x1 - 6f, b.y + 4f), col, 2f);
+                }
+
+            // medallions
+            foreach (var t in techs)
+            {
+                Vector2 ctr = Pos(t);
+                float sz = Size(t);
+                var r = new Rect(ctr.x - sz / 2f, ctr.y - sz / 2f, sz, sz);
+                bool done = c.known.Contains(t), now = c.researching == t, avail = c.CanResearch(t);
+                bool over = Mouse.IsOver(r);
+                if (now)
+                {
+                    GUI.color = new Color(1f, 0.78f, 0.3f, 0.55f + 0.25f * Mathf.Sin(Time.realtimeSinceStartup * 4f));
+                    GUI.DrawTexture(r.ExpandedBy(5f), t.Icon);
+                }
+                GUI.color = done ? GoldTint : now ? Color.white : avail ? new Color(0.95f, 0.93f, 0.9f) : new Color(0.6f, 0.58f, 0.55f, 0.75f);
+                GUI.DrawTexture(over && (avail || done) ? r.ExpandedBy(2f) : r, t.Icon);
+                GUI.color = Color.white;
+                if (done && t.tier > 0)
+                    GUI.DrawTexture(new Rect(r.xMax - 15f, r.yMax - 15f, 16f, 16f), Widgets.CheckboxOnTex);
+                if (now)
+                    Widgets.FillableBar(new Rect(r.x + 4f, r.yMax + 1f, r.width - 8f, 4f), (float)c.researchProgress / Mathf.Max(1, t.cost), BarTex, BaseContent.BlackTex, false);
+                if (labels && t.tier > 0 && t.tier < 5)
+                {
+                    Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
+                    GUI.color = done ? new Color(0.45f, 0.3f, 0.05f) : avail || now ? Ink : new Color(Ink.r, Ink.g, Ink.b, 0.55f);
+                    float lw = pw * 0.46f;
+                    Widgets.Label(new Rect(ctr.x - lw / 2f, r.yMax + (now ? 4f : 1f), lw, 18f), t.LabelCap.Resolve().Truncate(lw));
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+                }
+                TooltipHandler.TipRegion(r, () => Tip(c, t), t.GetHashCode());
+                if (avail && !now && Widgets.ButtonInvisible(r))
+                {
+                    c.researching = t; c.researchProgress = 0;
+                    SoundDefOf.Tick_High.PlayOneShotOnCamera();
                 }
             }
-            Widgets.EndScrollView();
+
+            // band ribbon on top of the frame
+            var rb = new Rect(band.center.x - 130f, band.y - 3f, 260f, 34f);
+            if (ribbon != null) GUI.DrawTexture(rb, ribbon);
+            else Widgets.DrawBoxSolid(rb, new Color(0.3f, 0.1f, 0.08f));
+            Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 0.92f, 0.75f);
+            Widgets.Label(rb, title);
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+        }
+
+        private static string Tip(WorldComponent_Campaign c, CampaignTechDef t)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(t.LabelCap.Resolve().Colorize(new Color(1f, 0.85f, 0.5f)));
+            sb.AppendLine(t.description);
+            string eff = t.Effects();
+            if (!eff.NullOrEmpty()) { sb.AppendLine(); sb.AppendLine("Effects: " + eff); }
+            sb.AppendLine();
+            if (c.known.Contains(t)) sb.Append("Known.");
+            else
+            {
+                int rpt = Mathf.Max(1, c.ResearchPerTurn);
+                int left = t.cost - (c.researching == t ? c.researchProgress : 0);
+                sb.Append($"Cost {t.cost} research, about {Mathf.CeilToInt((float)left / rpt)} turns.");
+                var missing = t.prerequisites.Where(p => !c.known.Contains(p)).ToList();
+                if (missing.Count > 0) sb.Append("\nNeeds first: " + string.Join(", ", missing.Select(p => p.label)));
+                else if (c.researching != t) sb.Append("\nClick to study this next.");
+                else sb.Append("\nBeing studied now.");
+            }
+            return sb.ToString();
         }
     }
 
