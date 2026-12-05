@@ -440,7 +440,7 @@ namespace AgeOfMigrations
             var content = new Rect(band.x + 10f, band.y + 30f, band.width - 20f, band.height - 38f);
             const float side = 96f, gap = 14f;
             float pw = (content.width - 2f * side - 5f * gap) / 4f;
-            float rowH = content.height / 5f;
+            float rowH = (content.height - 14f) / 5f;
             float d = Mathf.Clamp(rowH - 18f, 30f, 54f);
             bool labels = rowH - d >= 14f;
 
@@ -460,7 +460,7 @@ namespace AgeOfMigrations
             // node centres
             Vector2 Pos(CampaignTechDef t)
             {
-                float y = content.y + rowH * (t.row + 0.5f) - (labels ? 6f : 0f);
+                float y = content.y + 4f + rowH * (t.row + 0.5f) - (labels ? 7f : 0f);
                 if (t.tier <= 0) return new Vector2(content.x + side / 2f, y);
                 if (t.tier >= 5) return new Vector2(content.xMax - side / 2f, y);
                 float px = content.x + side + gap + (t.tier - 1) * (pw + gap);
