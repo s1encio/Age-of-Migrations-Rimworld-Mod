@@ -84,7 +84,9 @@ namespace AgeOfMigrations
         {
             try
             {
-                if (!(AoMMod.Settings?.showTopBar ?? true) || Find.UIRoot == null || Find.UIRoot.screenshotMode.FiltersCurrentEvent) return;
+                if (Find.UIRoot == null || Find.UIRoot.screenshotMode.FiltersCurrentEvent) return;
+                if (CustomBattle.Active) { BattleUI.OnGUI(CustomBattle.Get); return; }
+                if (!(AoMMod.Settings?.showTopBar ?? true)) return;
                 if (Current.ProgramState != ProgramState.Playing) return;
                 Refresh();
                 var r = new Rect((UI.screenWidth - W) / 2f, 0f, W, H);

@@ -832,7 +832,7 @@ namespace AgeOfMigrations
     {
         public static bool Prefix(MainButtonsRoot __instance)
         {
-            if (!WorldComponent_Campaign.Active) return true;
+            if (!WorldComponent_Campaign.Active && !CustomBattle.Active) return true;
             __instance.HandleLowPriorityShortcuts();
             return false;
         }
@@ -850,7 +850,7 @@ namespace AgeOfMigrations
             if (b != null) yield return b;
         }
 
-        public static bool Prefix() => !WorldComponent_Campaign.Active || CampaignUI.visiting != null;
+        public static bool Prefix() => (!WorldComponent_Campaign.Active || CampaignUI.visiting != null) && !CustomBattle.Active;
     }
 
     /// <summary>A town you are visiting stays open although none of your colonists is on it.</summary>

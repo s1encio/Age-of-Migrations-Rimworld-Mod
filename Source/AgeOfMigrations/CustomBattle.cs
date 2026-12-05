@@ -401,6 +401,19 @@ namespace AgeOfMigrations
         public bool active, over;
         public List<Faction> attackers = new List<Faction>(), defenders = new List<Faction>();
         public bool playerAttacks;
+        public List<BattleUnit> units = new List<BattleUnit>();
+        public int nextId, startTick;
+        private Dictionary<Pawn, BattleUnit> lookup;
+        public int PlayerSide => playerAttacks ? 0 : 1;
+        public BattleUnit UnitOf(Pawn p)
+        {
+            if (p == null) return null;
+            if (lookup == null) { lookup = new Dictionary<Pawn, BattleUnit>(); foreach (var u in units) foreach (var m in u.men) if (m != null) lookup[m] = u; }
+            return lookup.TryGetValue(p, out var r) ? r : null;
+        }
+        public BattleUnit UnitById(int id) => units.FirstOrDefault(u => u.id == id);
+        public IEnumerable<BattleUnit> Mine => units.Where(u => u.player);
+        public IEnumerable<BattleUnit> Enemies => units.Where(u => u.side != PlayerSide);
 
         public CustomBattle(Game game) { }
         public static CustomBattle Get => Current.Game?.GetComponent<CustomBattle>();
@@ -413,11 +426,16 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref playerAttacks, "playerAttacks");
             Scribe_Collections.Look(ref attackers, "attackers", LookMode.Reference);
             Scribe_Collections.Look(ref defenders, "defenders", LookMode.Reference);
+            Scribe_Collections.Look(ref units, "units", LookMode.Deep);
+            Scribe_Values.Look(ref nextId, "nextId");
+            Scribe_Values.Look(ref startTick, "startTick");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (attackers == null) attackers = new List<Faction>();
                 if (defenders == null) defenders = new List<Faction>();
                 attackers.RemoveAll(f => f == null); defenders.RemoveAll(f => f == null);
+                if (units == null) units = new List<BattleUnit>();
+                lookup = null;
             }
         }
 
@@ -517,7 +535,9 @@ namespace AgeOfMigrations
                         var centre = new IntVec3(side == 0 ? xBase + depth : xBase - depth, 0,
                             Mathf.Clamp(zMid + (u - (slot.units.Count - 1) / 2) * 7, 6, map.Size.z - 7));
                         int men = Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
-                        for (int m = 0; m < men; m++)
+                        var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
+                            dirX = side == 0 ? 1f : -1f, dirZ = 0f };
+                        units.Add(unit);
                         {
                             Pawn p;
                             try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
@@ -528,7 +548,10 @@ namespace AgeOfMigrations
                             GenSpawn.Spawn(p, cell, map, side == 0 ? Rot4.East : Rot4.West);
                             if (slot.player) { p.SetFaction(me); playerPawns.Add(p); }
                             else pawns.Add(p);
+                            unit.men.Add(p);
                         }
+                        unit.size = unit.men.Count;
+                        if (unit.size == 0) units.Remove(unit);
                     }
                     if (pawns.Count > 0)
                     {
@@ -541,16 +564,16 @@ namespace AgeOfMigrations
             }
             foreach (var p in playerPawns)
                 if (p.drafter != null) p.drafter.Drafted = true;
+            startTick = Find.TickManager.TicksGame;
+            lookup = null;
 
             CampaignUI.RevealAll(map);
             Find.GameEnder.gameEnding = false;
             active = true; over = false;
             if (playerPawns.Count > 0) CameraJumper.TryJump(playerPawns[0]);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
-            Find.LetterStack.ReceiveLetter("The battle",
-                $"Your army stands on the {(playerAttacks ? "western" : "eastern")} edge of the field. The {(playerAttacks ? "enemy holds the east" : "enemy comes from the west")}.\n\n"
-                + "Your men are drafted: select them and right-click to move and attack. Your allies fight on their own. The battle is won when no enemy is left standing.",
-                LetterDefOf.NeutralEvent);
+            Messages.Message("Your army stands on the " + (playerAttacks ? "western" : "eastern") + " edge of the field. Click a unit (or its card) to select it, "
+                + "right-click the ground to march there in formation, right-click an enemy to attack it. Space pauses.", MessageTypeDefOf.NeutralEvent, false);
         }
 
         private bool Standing(Faction f, Map map) =>
@@ -558,7 +581,13 @@ namespace AgeOfMigrations
 
         public override void GameComponentTick()
         {
-            if (!active || over || Find.TickManager.TicksGame % 250 != 0) return;
+            if (!active) return;
+            if (Find.TickManager.TicksGame % 20 == 0)
+            {
+                try { foreach (var u in units) if (u.player) u.Drive(this); }
+                catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle orders: " + e, 77311); }
+            }
+            if (over || Find.TickManager.TicksGame % 250 != 0) return;
             var map = Find.CurrentMap ?? Find.Maps.FirstOrDefault();
             if (map == null) return;
             var me = Faction.OfPlayer;
