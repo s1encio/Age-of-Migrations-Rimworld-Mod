@@ -1,0 +1,603 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.AI.Group;
+using Verse.Profile;
+using Verse.Sound;
+
+namespace AgeOfMigrations
+{
+    // =====================================================================================================================
+    // Custom battles, as in Attila: up to four factions on each side, an army for each, a battlefield, and fight.
+    // A small world is generated, the battle map is made, the scenario's colonists are cleared away, and the armies are
+    // spawned on opposite edges. You command your own faction's men; the others fight under the AI.
+    // =====================================================================================================================
+
+    public class BattleSlot
+    {
+        public FactionDef faction;
+        public List<CampaignUnitDef> units = new List<CampaignUnitDef>();
+        public bool player;
+        public string Culture => WorldComponent_Campaign.CultureOf(faction);
+        public IEnumerable<CampaignUnitDef> Available =>
+            DefDatabase<CampaignUnitDef>.AllDefsListForReading.Where(u => u.culture == Culture && (u.factions.NullOrEmpty() || u.factions.Contains(faction)));
+    }
+
+    public class BattleSetup
+    {
+        public BattleSlot[] attackers = new BattleSlot[4], defenders = new BattleSlot[4];
+        public string biome = "TemperateForest";
+        public Hilliness? hills = Hilliness.SmallHills;
+        public int mapSize = 200;
+        public float scale = 1f;
+        public IEnumerable<BattleSlot> Attackers => attackers.Where(s => s?.faction != null);
+        public IEnumerable<BattleSlot> Defenders => defenders.Where(s => s?.faction != null);
+        public BattleSlot Player => Attackers.Concat(Defenders).FirstOrDefault(s => s.player);
+        public int Men(IEnumerable<BattleSlot> side) => side.Sum(s => s.units.Sum(u => Mathf.Max(1, Mathf.RoundToInt(u.men * scale))));
+    }
+
+    [StaticConstructorOnStartup]
+    public class Page_CustomBattle : Window
+    {
+        public static readonly string[] Peoples =
+            { "LR_WesternEmpire", "LR_EasternEmpire", "LR_Sassanids", "LR_Visigoths", "LR_Ostrogoths", "LR_Vandals", "LR_Franks", "LR_Saxons", "LR_Huns" };
+        private static readonly (string label, string def)[] Biomes =
+        {
+            ("Temperate forest", "TemperateForest"), ("Steppe and scrub", "AridShrubland"), ("Desert", "Desert"),
+            ("Northern forest", "BorealForest"), ("Tundra", "Tundra"), ("Any", null),
+        };
+        private static readonly (string label, Hilliness? h)[] Terrain =
+            { ("Open plain", Hilliness.Flat), ("Rolling hills", Hilliness.SmallHills), ("Broken hills", Hilliness.LargeHills), ("Any", null) };
+        private static readonly (string label, int size)[] Sizes = { ("Small field (150)", 150), ("Field (200)", 200), ("Wide field (250)", 250) };
+        private static readonly (string label, float f)[] Scales = { ("Full battalions", 1f), ("Half strength", 0.5f), ("A third", 0.34f) };
+
+        private static readonly Texture2D CardTex = ContentFinder<Texture2D>.Get("UI/LR_UnitCard", false);
+        private static readonly Dictionary<string, Texture2D> KindTex = new Dictionary<string, Texture2D>
+        {
+            { "Infantry", ContentFinder<Texture2D>.Get("UI/LR_Unit_Infantry", false) },
+            { "Missile", ContentFinder<Texture2D>.Get("UI/LR_Unit_Missile", false) },
+            { "Cavalry", ContentFinder<Texture2D>.Get("UI/LR_Unit_Cavalry", false) },
+        };
+        private static readonly Dictionary<string, Texture2D> SymTex = new Dictionary<string, Texture2D>
+        {
+            { "Spear", ContentFinder<Texture2D>.Get("UI/LR_Sym_Spear", false) }, { "Sword", ContentFinder<Texture2D>.Get("UI/LR_Sym_Sword", false) },
+            { "Bow", ContentFinder<Texture2D>.Get("UI/LR_Sym_Bow", false) }, { "Horse", ContentFinder<Texture2D>.Get("UI/LR_Sym_Horse", false) },
+        };
+        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private const int MaxUnits = 10;
+
+        private static BattleSetup last;
+        private readonly BattleSetup setup;
+        private BattleSlot selected;
+        private Vector2 addScroll;
+
+        public Page_CustomBattle()
+        {
+            forcePause = true; doCloseX = false; doCloseButton = false; absorbInputAroundWindow = true;
+            closeOnClickedOutside = false; closeOnAccept = false; closeOnCancel = true; preventCameraMotion = true;
+            if (last == null)
+            {
+                last = new BattleSetup();
+                last.attackers[0] = NewSlot("LR_WesternEmpire", true);
+                last.defenders[0] = NewSlot("LR_Visigoths", false);
+            }
+            setup = last;
+            selected = setup.Player ?? setup.Attackers.FirstOrDefault();
+        }
+
+        public override Vector2 InitialSize => new Vector2(UI.screenWidth, UI.screenHeight);
+        protected override float Margin => 0f;
+
+        private static BattleSlot NewSlot(string def, bool player)
+        {
+            var s = new BattleSlot { faction = DefDatabase<FactionDef>.GetNamedSilentFail(def), player = player };
+            if (s.faction == null) return null;
+            DefaultArmy(s);
+            return s;
+        }
+
+        /// <summary>A sensible first army: two of the basic infantry, archers, the line, horse and an elite unit.</summary>
+        private static void DefaultArmy(BattleSlot s)
+        {
+            s.units.Clear();
+            var av = s.Available.ToList();
+            if (av.Count == 0) return;
+            CampaignUnitDef Pick(int role) => av.FirstOrDefault(u => ArmyPanel.Role(u) == role);
+            foreach (int role in new[] { 0, 0, 2, 2, 1, 1, 3, 4 })
+            {
+                var u = Pick(role) ?? av[0];
+                if (s.units.Count < 8) s.units.Add(u);
+            }
+        }
+
+        private static Color ColorOf(FactionDef d) =>
+            d != null && Page_ChooseFaction.Colors.TryGetValue(d.defName, out var c) ? Color.Lerp(c, Color.white, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
+            else Widgets.DrawBoxSolid(inRect, new Color(0.1f, 0.09f, 0.08f));
+
+            var title = new Rect((inRect.width - 640f) / 2f, 0f, 640f, 54f);
+            if (CampaignTex.Plaque != null) GUI.DrawTexture(title, CampaignTex.Plaque);
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.95f, 0.85f, 0.6f);
+            Widgets.Label(new Rect(title.x, 2f, title.width, 34f), "Custom battle");
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+
+            float top = 70f, bottom = inRect.height - 24f;
+            var left = new Rect(24f, top, 340f, bottom - top);
+            var right = new Rect(inRect.width - 24f - 340f, top, 340f, bottom - top);
+            var center = new Rect(left.xMax + 18f, top, right.x - left.xMax - 36f, bottom - top);
+            DoSide(left, setup.attackers, "ATTACKERS", new Color(0.7f, 0.2f, 0.16f));
+            DoSide(right, setup.defenders, "DEFENDERS", new Color(0.2f, 0.36f, 0.7f));
+            DoCenter(center);
+        }
+
+        private void DoSide(Rect r, BattleSlot[] slots, string title, Color tone)
+        {
+            Page_ChooseFaction.Panel(r);
+            var inner = r.ContractedBy(12f);
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Color.Lerp(tone, Color.white, 0.35f);
+            Widgets.Label(new Rect(inner.x, inner.y, inner.width, 34f), title);
+            Text.Font = GameFont.Small; GUI.color = Bronze;
+            var filled = slots.Where(s => s?.faction != null).ToList();
+            Widgets.Label(new Rect(inner.x, inner.y + 32f, inner.width, 24f), $"{filled.Count} of 4 factions  ·  {setup.Men(filled)} men");
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            float y = inner.y + 66f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var row = new Rect(inner.x, y, inner.width, 84f);
+                var s = slots[i];
+                Widgets.DrawBoxSolid(row, s != null && s == selected ? new Color(0.55f, 0.4f, 0.18f, 0.45f) : new Color(0f, 0f, 0f, 0.3f));
+                GUI.color = new Color(Bronze.r, Bronze.g, Bronze.b, 0.5f); Widgets.DrawBox(row, 1); GUI.color = Color.white;
+                if (s?.faction == null)
+                {
+                    Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 1f, 1f, Mouse.IsOver(row) ? 0.95f : 0.55f);
+                    Widgets.Label(row, "+  Add a faction");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                    int idx = i;
+                    if (Widgets.ButtonInvisible(row)) ChooseFaction(f => { slots[idx] = NewSlot(f, false); selected = slots[idx]; });
+                }
+                else
+                {
+                    GUI.color = ColorOf(s.faction);
+                    GUI.DrawTexture(new Rect(row.x + 10f, row.y + 12f, 60f, 60f), s.faction.FactionIcon, ScaleMode.ScaleToFit);
+                    GUI.color = Color.white;
+                    Text.Font = GameFont.Medium;
+                    Widgets.Label(new Rect(row.x + 80f, row.y + 8f, row.width - 110f, 32f), s.faction.LabelCap);
+                    Text.Font = GameFont.Small; GUI.color = Bronze;
+                    Widgets.Label(new Rect(row.x + 80f, row.y + 40f, row.width - 110f, 22f), $"{s.units.Count} units  ·  {setup.Men(new[] { s })} men");
+                    GUI.color = Color.white;
+                    if (s.player)
+                    {
+                        var you = new Rect(row.x + 80f, row.y + 60f, 120f, 20f);
+                        Widgets.DrawBoxSolid(you, new Color(0.55f, 0.4f, 0.12f));
+                        Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter;
+                        Widgets.Label(you, "YOUR FACTION");
+                        Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
+                    }
+                    var x = new Rect(row.xMax - 28f, row.y + 6f, 22f, 22f);
+                    int idx = i;
+                    if (Widgets.ButtonImage(x, TexButton.CloseXSmall))
+                    {
+                        if (selected == s) selected = null;
+                        slots[idx] = null;
+                        SoundDefOf.Click.PlayOneShotOnCamera();
+                    }
+                    else if (Widgets.ButtonInvisible(row)) { selected = s; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                }
+                y += 92f;
+            }
+        }
+
+        private static void ChooseFaction(Action<string> act)
+        {
+            var opts = new List<FloatMenuOption>();
+            foreach (string p in Peoples)
+            {
+                var d = DefDatabase<FactionDef>.GetNamedSilentFail(p);
+                if (d == null) continue;
+                opts.Add(new FloatMenuOption(d.LabelCap, () => act(p), d.FactionIcon, ColorOf(d)));
+            }
+            Find.WindowStack.Add(new FloatMenu(opts));
+        }
+
+        private void DoCenter(Rect r)
+        {
+            Page_ChooseFaction.Panel(r);
+            var inner = r.ContractedBy(16f);
+            float y = inner.y;
+
+            if (selected?.faction == null)
+            {
+                Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
+                Widgets.Label(new Rect(inner.x, y, inner.width, 60f), "Select a faction on either side to raise its army.");
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                y += 70f;
+            }
+            else
+            {
+                var s = selected;
+                GUI.color = ColorOf(s.faction);
+                GUI.DrawTexture(new Rect(inner.x, y, 48f, 48f), s.faction.FactionIcon, ScaleMode.ScaleToFit);
+                GUI.color = Color.white;
+                Text.Font = GameFont.Medium;
+                Widgets.Label(new Rect(inner.x + 58f, y + 6f, 400f, 36f), $"Army of the {s.faction.LabelCap}");
+                Text.Font = GameFont.Small;
+                var you = new Rect(inner.xMax - 200f, y + 10f, 200f, 30f);
+                if (s.player) { GUI.color = Bronze; Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(you, "You command this army"); Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white; }
+                else if (Widgets.ButtonText(you, "Command this army"))
+                {
+                    foreach (var o in setup.Attackers.Concat(setup.Defenders)) o.player = false;
+                    s.player = true;
+                }
+                y += 58f;
+
+                // the army: ten cards
+                float cw = Mathf.Min(96f, (inner.width - 9f * 8f) / 10f), ch = cw * 1.45f;
+                for (int i = 0; i < MaxUnits; i++)
+                {
+                    var cr = new Rect(inner.x + i * (cw + 8f), y, cw, ch);
+                    if (i >= s.units.Count)
+                    {
+                        Widgets.DrawBoxSolid(cr, new Color(0f, 0f, 0f, 0.35f));
+                        GUI.color = new Color(Bronze.r, Bronze.g, Bronze.b, 0.3f); Widgets.DrawBox(cr, 1); GUI.color = Color.white;
+                        continue;
+                    }
+                    var u = s.units[i];
+                    if (CardTex != null) GUI.DrawTexture(cr, CardTex); else Widgets.DrawBoxSolid(cr, new Color(0.2f, 0.17f, 0.13f));
+                    if (KindTex.TryGetValue(u.kind ?? "Infantry", out var kt) && kt != null)
+                        GUI.DrawTexture(new Rect(cr.x + cw * 0.15f, cr.y + ch * 0.14f, cw * 0.7f, cw * 0.7f), kt, ScaleMode.ScaleToFit);
+                    if (SymTex.TryGetValue(ArmyPanel.Symbol(u), out var st) && st != null)
+                        GUI.DrawTexture(new Rect(cr.xMax - 26f, cr.y + 4f, 22f, 22f), st);
+                    Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.LowerCenter;
+                    Widgets.Label(new Rect(cr.x + 2f, cr.y, cr.width - 4f, cr.height - 18f), u.LabelCap);
+                    GUI.color = Bronze;
+                    Widgets.Label(new Rect(cr.x, cr.y, cr.width, cr.height - 3f), $"{Mathf.Max(1, Mathf.RoundToInt(u.men * setup.scale))} men");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+                    TooltipHandler.TipRegion(cr, u.LabelCap + "\n" + u.Summary + "\n\nClick to remove.");
+                    if (Mouse.IsOver(cr)) Widgets.DrawHighlight(cr);
+                    if (Widgets.ButtonInvisible(cr)) { s.units.RemoveAt(i); SoundDefOf.Click.PlayOneShotOnCamera(); break; }
+                }
+                y += ch + 14f;
+
+                // what can be added
+                GUI.color = Bronze; Widgets.Label(new Rect(inner.x, y, inner.width, 24f), $"Recruit ({s.units.Count}/{MaxUnits})   ·   click a unit to add it");
+                var clear = new Rect(inner.xMax - 230f, y - 2f, 110f, 26f);
+                var deflt = new Rect(inner.xMax - 110f, y - 2f, 110f, 26f);
+                GUI.color = Color.white;
+                if (Widgets.ButtonText(clear, "Clear")) s.units.Clear();
+                if (Widgets.ButtonText(deflt, "Default army")) DefaultArmy(s);
+                y += 28f;
+                var list = s.Available.ToList();
+                var outer = new Rect(inner.x, y, inner.width, Mathf.Max(60f, inner.yMax - 190f - y));
+                float bw = (outer.width - 16f - 8f) / 2f;
+                var view = new Rect(0f, 0f, outer.width - 16f, Mathf.CeilToInt(list.Count / 2f) * 40f);
+                Widgets.BeginScrollView(outer, ref addScroll, view);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var u = list[i];
+                    var br = new Rect((i % 2) * (bw + 8f), (i / 2) * 40f, bw, 36f);
+                    Widgets.DrawBoxSolid(br, new Color(0f, 0f, 0f, Mouse.IsOver(br) ? 0.55f : 0.35f));
+                    if (SymTex.TryGetValue(ArmyPanel.Symbol(u), out var st) && st != null) GUI.DrawTexture(new Rect(br.x + 6f, br.y + 5f, 26f, 26f), st);
+                    Text.Anchor = TextAnchor.MiddleLeft;
+                    Widgets.Label(new Rect(br.x + 40f, br.y, br.width - 140f, br.height), u.LabelCap);
+                    GUI.color = Bronze; Text.Anchor = TextAnchor.MiddleRight;
+                    Widgets.Label(new Rect(br.x, br.y, br.width - 8f, br.height), $"{u.kind.ToLower()}, {Mathf.Max(1, Mathf.RoundToInt(u.men * setup.scale))} men");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                    TooltipHandler.TipRegion(br, u.LabelCap + "\n" + u.Summary);
+                    if (Widgets.ButtonInvisible(br))
+                    {
+                        if (s.units.Count < MaxUnits) { s.units.Add(u); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                        else Messages.Message("An army holds at most ten units.", MessageTypeDefOf.RejectInput, false);
+                    }
+                }
+                Widgets.EndScrollView();
+            }
+
+            // the battlefield and the start
+            float by = inner.yMax - 172f;
+            GUI.color = Bronze; Widgets.DrawLineHorizontal(inner.x, by - 8f, inner.width); GUI.color = Color.white;
+            float w4 = (inner.width - 24f) / 4f;
+            Choice(new Rect(inner.x, by, w4, 54f), "Battlefield", Biomes.First(b => b.def == setup.biome).label,
+                Biomes.Select(b => (b.label, (Action)(() => setup.biome = b.def))));
+            Choice(new Rect(inner.x + (w4 + 8f), by, w4, 54f), "Terrain", Terrain.First(t => t.h == setup.hills).label,
+                Terrain.Select(t => (t.label, (Action)(() => setup.hills = t.h))));
+            Choice(new Rect(inner.x + 2 * (w4 + 8f), by, w4, 54f), "Map size", Sizes.First(t => t.size == setup.mapSize).label,
+                Sizes.Select(t => (t.label, (Action)(() => setup.mapSize = t.size))));
+            Choice(new Rect(inner.x + 3 * (w4 + 8f), by, w4, 54f), "Battalion size", Scales.First(t => Mathf.Approximately(t.f, setup.scale)).label,
+                Scales.Select(t => (t.label, (Action)(() => setup.scale = t.f))));
+
+            int total = setup.Men(setup.Attackers) + setup.Men(setup.Defenders);
+            string problem = Problem();
+            Text.Anchor = TextAnchor.MiddleCenter;
+            GUI.color = problem != null ? new Color(1f, 0.55f, 0.45f) : total > 400 ? new Color(1f, 0.8f, 0.4f) : Bronze;
+            Widgets.Label(new Rect(inner.x, by + 60f, inner.width, 24f),
+                problem ?? $"{setup.Men(setup.Attackers)} attackers against {setup.Men(setup.Defenders)} defenders" + (total > 400 ? "  ·  a very large battle may run slowly" : ""));
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            if (Widgets.ButtonText(new Rect(inner.x, by + 92f, 180f, 48f), "Back")) Close();
+            if (problem == null && Widgets.ButtonText(new Rect(inner.xMax - 320f, by + 92f, 320f, 48f), "Start the battle")) Launch();
+        }
+
+        private static void Choice(Rect r, string title, string value, IEnumerable<(string label, Action act)> opts)
+        {
+            GUI.color = Bronze; Text.Font = GameFont.Tiny;
+            Widgets.Label(new Rect(r.x, r.y, r.width, 18f), title.ToUpper());
+            GUI.color = Color.white; Text.Font = GameFont.Small;
+            if (Widgets.ButtonText(new Rect(r.x, r.y + 18f, r.width, 34f), value))
+                Find.WindowStack.Add(new FloatMenu(opts.Select(o => new FloatMenuOption(o.label, o.act)).ToList()));
+        }
+
+        private string Problem()
+        {
+            if (!setup.Attackers.Any()) return "Add at least one faction to the attackers.";
+            if (!setup.Defenders.Any()) return "Add at least one faction to the defenders.";
+            if (setup.Attackers.Concat(setup.Defenders).Any(s => s.units.Count == 0)) return "Every faction needs at least one unit.";
+            if (setup.Player == null) return "Choose the army you will command.";
+            return null;
+        }
+
+        private void Launch()
+        {
+            var b = setup;
+            Close();
+            CustomBattle.pending = b;
+            try
+            {
+                var scen = DefDatabase<ScenarioDef>.GetNamedSilentFail("LR_ScenarioFreeman") ?? ScenarioDefOf.Crashlanded;
+                Current.Game = new Game();
+                Current.Game.InitData = new GameInitData();
+                Current.Game.Scenario = scen.scenario.CopyForEditing();
+                Current.Game.Scenario.PreConfigure();
+                var diff = DefDatabase<DifficultyDef>.GetNamedSilentFail("Peaceful") ?? DefDatabase<DifficultyDef>.AllDefs.First();
+                Current.Game.storyteller = new Storyteller(StorytellerDefOf.Cassandra, diff);
+
+                var wp = new Page_CreateWorldParams();
+                wp.Reset();
+                var t = Traverse.Create(wp);
+                string seed = GenText.RandomSeedString();
+                var rain = t.Field("rainfall").GetValue<OverallRainfall>();
+                var temp = t.Field("temperature").GetValue<OverallTemperature>();
+                var pop = t.Field("population").GetValue<OverallPopulation>();
+                var lm = t.Field("landmarkDensity").GetValue<LandmarkDensity>();
+                var factions = t.Field("factions").GetValue<List<FactionDef>>();
+                float coverage = Mathf.Min(0.1f, t.Field("planetCoverage").GetValue<float>());
+
+                LongEventHandler.QueueLongEvent(delegate
+                {
+                    AccessTools.Method(typeof(GameInitData), "ResetWorldRelatedMapInitData")?.Invoke(Find.GameInitData, null);
+                    Current.Game.World = WorldGenerator.GenerateWorld(coverage, seed, rain, temp, pop, lm, factions, 0f);
+                    LongEventHandler.ExecuteWhenFinished(delegate
+                    {
+                        try
+                        {
+                            Find.World.renderer.RegenerateAllLayersNow();
+                            MemoryUtility.UnloadUnusedUnityAssets();
+                            var init = Find.GameInitData;
+                            init.startingTile = CustomBattle.FindTile(b);
+                            init.mapSize = b.mapSize;
+                            var ideo = Find.FactionManager.FirstFactionOfDef(b.Player.faction)?.ideos?.PrimaryIdeo;
+                            if (ModsConfig.IdeologyActive && ideo != null && Faction.OfPlayer?.ideos != null) Faction.OfPlayer.ideos.SetPrimary(ideo);
+                            Find.Scenario.PostIdeoChosen();
+                            PageUtility.InitGameStart();
+                        }
+                        catch (Exception e) { CustomBattle.pending = null; Log.Error("[Age of Migrations] starting the battle failed: " + e); GenScene.GoToMainMenu(); }
+                    });
+                }, "GeneratingWorld", true, null);
+            }
+            catch (Exception e) { CustomBattle.pending = null; Log.Error("[Age of Migrations] starting the battle failed: " + e); }
+        }
+    }
+
+    /// <summary>Runs the battle once the map exists, and watches for its end.</summary>
+    public class CustomBattle : GameComponent
+    {
+        public static BattleSetup pending;
+        public bool active, over;
+        public List<Faction> attackers = new List<Faction>(), defenders = new List<Faction>();
+        public bool playerAttacks;
+
+        public CustomBattle(Game game) { }
+        public static CustomBattle Get => Current.Game?.GetComponent<CustomBattle>();
+        public static bool Active => Current.ProgramState == ProgramState.Playing && Get?.active == true;
+
+        public override void ExposeData()
+        {
+            Scribe_Values.Look(ref active, "active");
+            Scribe_Values.Look(ref over, "over");
+            Scribe_Values.Look(ref playerAttacks, "playerAttacks");
+            Scribe_Collections.Look(ref attackers, "attackers", LookMode.Reference);
+            Scribe_Collections.Look(ref defenders, "defenders", LookMode.Reference);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (attackers == null) attackers = new List<Faction>();
+                if (defenders == null) defenders = new List<Faction>();
+                attackers.RemoveAll(f => f == null); defenders.RemoveAll(f => f == null);
+            }
+        }
+
+        public static PlanetTile FindTile(BattleSetup b)
+        {
+            var biome = b.biome != null ? DefDatabase<BiomeDef>.GetNamedSilentFail(b.biome) : null;
+            PlanetTile best = TileFinder.RandomStartingTile();
+            for (int i = 0; i < 3000; i++)
+            {
+                var t = TileFinder.RandomStartingTile();
+                var tile = Find.WorldGrid[t];
+                bool okBiome = biome == null || tile.PrimaryBiome == biome;
+                bool okHills = b.hills == null || tile.hilliness == b.hills.Value;
+                if (okBiome && okHills) return t;
+                if (okBiome) best = t;
+            }
+            return best;
+        }
+
+        public override void StartedNewGame()
+        {
+            var b = pending;
+            pending = null;
+            if (b == null) return;
+            try { Begin(b); }
+            catch (Exception e) { Log.Error("[Age of Migrations] setting up the battle failed: " + e); }
+        }
+
+        private void Begin(BattleSetup b)
+        {
+            var map = Find.CurrentMap ?? Find.Maps.FirstOrDefault();
+            if (map == null) return;
+            var me = Faction.OfPlayer;
+
+            // clear away the scenario's people and their gear
+            foreach (var p in map.mapPawns.AllPawns.Where(p => p.Faction == me).ToList())
+                if (!p.Destroyed) p.Destroy(DestroyMode.Vanish);
+            foreach (var t in map.listerThings.AllThings.Where(t => t.Spawned && (t.Faction == me || t.def.category == ThingCategory.Item && !t.def.defName.Contains("Chunk") && !(t is Corpse))).ToList())
+                if (!t.Destroyed) t.Destroy(DestroyMode.Vanish);
+
+            // a faction for every slot; the same people on both sides become two factions
+            var used = new Dictionary<FactionDef, Faction>[] { new Dictionary<FactionDef, Faction>(), new Dictionary<FactionDef, Faction>() };
+            Faction FactionFor(BattleSlot s, int side)
+            {
+                if (used[side].TryGetValue(s.faction, out var f)) return f;
+                f = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x.def == s.faction && !used[1 - side].ContainsValue(x));
+                if (f == null)
+                {
+                    f = FactionGenerator.NewGeneratedFaction(new FactionGeneratorParms(s.faction));
+                    Find.FactionManager.Add(f);
+                }
+                used[side][s.faction] = f;
+                return f;
+            }
+            var slotFactions = new List<(BattleSlot slot, Faction f, int side)>();
+            foreach (var s in b.Attackers) slotFactions.Add((s, FactionFor(s, 0), 0));
+            foreach (var s in b.Defenders) slotFactions.Add((s, FactionFor(s, 1), 1));
+            attackers = used[0].Values.ToList();
+            defenders = used[1].Values.ToList();
+            playerAttacks = b.Attackers.Contains(b.Player);
+
+            // sides: allies within, war across, and you with your side
+            var mine = playerAttacks ? attackers : defenders;
+            var theirs = playerAttacks ? defenders : attackers;
+            void Set(Faction x, Faction y, FactionRelationKind k)
+            {
+                if (x == null || y == null || x == y) return;
+                int target = k == FactionRelationKind.Hostile ? -100 : 100;
+                int delta = target - x.GoodwillWith(y);
+                if (delta != 0) x.TryAffectGoodwillWith(y, delta, false, false);
+                x.SetRelationDirect(y, k, false);
+            }
+            foreach (var a in attackers) foreach (var d in defenders) Set(a, d, FactionRelationKind.Hostile);
+            foreach (var side in new[] { attackers, defenders })
+                foreach (var x in side) foreach (var y in side) Set(x, y, FactionRelationKind.Ally);
+            foreach (var x in mine) Set(me, x, FactionRelationKind.Ally);
+            foreach (var x in theirs) Set(me, x, FactionRelationKind.Hostile);
+
+            // the armies: attackers on the west edge, defenders on the east, each faction in its own stretch of the line
+            var playerPawns = new List<Pawn>();
+            for (int side = 0; side < 2; side++)
+            {
+                var entries = slotFactions.Where(e => e.side == side).ToList();
+                for (int k = 0; k < entries.Count; k++)
+                {
+                    var (slot, f, _) = entries[k];
+                    int zMid = Mathf.RoundToInt(map.Size.z * (k + 1f) / (entries.Count + 1f));
+                    int xBase = side == 0 ? 14 : map.Size.x - 15;
+                    var pawns = new List<Pawn>();
+                    for (int u = 0; u < slot.units.Count; u++)
+                    {
+                        var def = slot.units[u];
+                        var kind = ArmyPanel.KindFor(def, f) ?? f.def.basicMemberKind;
+                        if (kind == null) continue;
+                        // battalions stand in two ranks of five, side by side along the line
+                        int depth = def.kind == "Cavalry" ? 10 : def.kind == "Missile" ? 0 : 5;
+                        var centre = new IntVec3(side == 0 ? xBase + depth : xBase - depth, 0,
+                            Mathf.Clamp(zMid + (u - (slot.units.Count - 1) / 2) * 7, 6, map.Size.z - 7));
+                        int men = Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
+                        for (int m = 0; m < men; m++)
+                        {
+                            Pawn p;
+                            try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
+                            catch (Exception e) { Log.Warning("[Age of Migrations] battle pawn " + kind.defName + ": " + e.Message); continue; }
+                            if (!CellFinder.TryFindRandomCellNear(centre, map, 4, c => c.Standable(map) && !c.Fogged(map) && c.GetFirstPawn(map) == null, out var cell)
+                                && !CellFinder.TryFindRandomCellNear(centre, map, 12, c => c.Standable(map), out cell))
+                                cell = CellFinder.RandomEdgeCell(map);
+                            GenSpawn.Spawn(p, cell, map, side == 0 ? Rot4.East : Rot4.West);
+                            if (slot.player) { p.SetFaction(me); playerPawns.Add(p); }
+                            else pawns.Add(p);
+                        }
+                    }
+                    if (pawns.Count > 0)
+                    {
+                        LordJob job = side == 0
+                            ? new LordJob_AssaultColony(f, canKidnap: false, canTimeoutOrFlee: false, canSteal: false)
+                            : (LordJob)new LordJob_DefendPoint(new IntVec3(xBase - 8, 0, zMid));
+                        LordMaker.MakeNewLord(f, job, map, pawns);
+                    }
+                }
+            }
+            foreach (var p in playerPawns)
+                if (p.drafter != null) p.drafter.Drafted = true;
+
+            CampaignUI.RevealAll(map);
+            Find.GameEnder.gameEnding = false;
+            active = true; over = false;
+            if (playerPawns.Count > 0) CameraJumper.TryJump(playerPawns[0]);
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            Find.LetterStack.ReceiveLetter("The battle",
+                $"Your army stands on the {(playerAttacks ? "western" : "eastern")} edge of the field. The {(playerAttacks ? "enemy holds the east" : "enemy comes from the west")}.\n\n"
+                + "Your men are drafted: select them and right-click to move and attack. Your allies fight on their own. The battle is won when no enemy is left standing.",
+                LetterDefOf.NeutralEvent);
+        }
+
+        private bool Standing(Faction f, Map map) =>
+            map.mapPawns.AllPawnsSpawned.Any(p => p.Faction == f && !p.Dead && !p.Downed && p.RaceProps.Humanlike);
+
+        public override void GameComponentTick()
+        {
+            if (!active || over || Find.TickManager.TicksGame % 250 != 0) return;
+            var map = Find.CurrentMap ?? Find.Maps.FirstOrDefault();
+            if (map == null) return;
+            var me = Faction.OfPlayer;
+            var mine = (playerAttacks ? attackers : defenders).Append(me).ToList();
+            var theirs = playerAttacks ? defenders : attackers;
+            bool weStand = mine.Any(f => Standing(f, map));
+            bool theyStand = theirs.Any(f => Standing(f, map));
+            if (weStand && theyStand) return;
+            over = true;
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            string text = weStand ? "Victory! The enemy is broken and the field is yours." : "Defeat. Your army is destroyed and the enemy holds the field.";
+            Find.WindowStack.Add(new Dialog_MessageBox(text, "Main menu", () => GenScene.GoToMainMenu(), "Stay on the field", null, weStand ? "Victory" : "Defeat"));
+        }
+    }
+
+    /// <summary>A custom battle ends with its own message, not the vanilla "everyone is dead" ending.</summary>
+    [HarmonyPatch(typeof(GameEnder), nameof(GameEnder.CheckOrUpdateGameOver))]
+    public static class Patch_BattleNoGameOver
+    {
+        public static bool Prefix(GameEnder __instance)
+        {
+            if (!CustomBattle.Active) return true;
+            __instance.gameEnding = false;
+            return false;
+        }
+    }
+
+    /// <summary>"Custom battle" on the main menu, under "New colony".</summary>
+    [HarmonyPatch(typeof(OptionListingUtility), nameof(OptionListingUtility.DrawOptionListing))]
+    public static class Patch_MainMenuCustomBattle
+    {
+        private const string Label = "Custom battle";
+        public static void Prefix(List<ListableOption> optList)
+        {
+            if (Current.ProgramState != ProgramState.Entry || optList == null || optList.Any(o => o.label == Label)) return;
+            string newColony = "NewColony".Translate();
+            int i = optList.FindIndex(o => o.label == newColony);
+            if (i < 0) return;
+            optList.Insert(i + 1, new ListableOption(Label, () => Find.WindowStack.Add(new Page_CustomBattle())));
+        }
+    }
+}

@@ -776,7 +776,7 @@ namespace AgeOfMigrations
         }
 
         /// <summary>You rule this town: nothing in it is hidden from you.</summary>
-        private static void RevealAll(Map map)
+        internal static void RevealAll(Map map)
         {
             try
             {

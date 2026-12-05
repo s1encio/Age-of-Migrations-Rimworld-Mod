@@ -129,7 +129,7 @@ namespace AgeOfMigrations
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
         private static readonly Color Ink = new Color(0.08f, 0.06f, 0.05f, 0.82f);
 
-        private static readonly Dictionary<string, Color> Colors = new Dictionary<string, Color>
+        internal static readonly Dictionary<string, Color> Colors = new Dictionary<string, Color>
         {
             { "LR_WesternEmpire", new Color(0.62f, 0.16f, 0.13f) }, { "LR_EasternEmpire", new Color(0.45f, 0.12f, 0.42f) },
             { "LR_Vandals", new Color(0.16f, 0.55f, 0.55f) }, { "LR_Visigoths", new Color(0.16f, 0.35f, 0.78f) },
@@ -138,13 +138,13 @@ namespace AgeOfMigrations
             { "LR_Sassanids", new Color(0.75f, 0.6f, 0.15f) },
         };
 
-        private static Color ColorOf(CampaignEntry e) =>
+        internal static Color ColorOf(CampaignEntry e) =>
             e.faction != null && Colors.TryGetValue(e.faction, out var c) ? Color.Lerp(c, Color.white, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
 
         private static FactionDef Def(CampaignEntry e) =>
             e.faction != null ? DefDatabase<FactionDef>.GetNamedSilentFail(e.faction) : DefDatabase<FactionDef>.GetNamedSilentFail("LR_PlayerFreemen");
 
-        private static void Panel(Rect r)
+        internal static void Panel(Rect r)
         {
             Widgets.DrawBoxSolid(r, Ink);
             GUI.color = Bronze;
@@ -287,9 +287,15 @@ namespace AgeOfMigrations
             }
             if (Widgets.ButtonText(new Rect(inner.x, by + 80f, inner.width, 52f), "Begin the campaign"))
                 StartCampaign();
-            if (Widgets.ButtonText(new Rect(inner.x, by + 142f, inner.width / 2f - 4f, 36f), "Back"))
+            float tw = (inner.width - 8f) / 3f;
+            if (Widgets.ButtonText(new Rect(inner.x, by + 142f, tw, 36f), "Back"))
                 Close();
-            if (Widgets.ButtonText(new Rect(inner.x + inner.width / 2f + 4f, by + 142f, inner.width / 2f - 4f, 36f), "Custom game"))
+            if (Widgets.ButtonText(new Rect(inner.x + tw + 4f, by + 142f, tw, 36f), "Custom battle"))
+            {
+                Close();
+                Find.WindowStack.Add(new Page_CustomBattle());
+            }
+            if (Widgets.ButtonText(new Rect(inner.x + 2f * (tw + 4f), by + 142f, tw, 36f), "Custom game"))
             {
                 Close();
                 allowVanilla = true;
