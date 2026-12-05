@@ -19,9 +19,27 @@ namespace AgeOfMigrations
     [StaticConstructorOnStartup]
     public static class HarmonyInit
     {
+        /// <summary>
+        /// Applies every patch class on its own, so that a method that moved or was renamed in another RimWorld version
+        /// (1.6 / 1.7) only switches off that one feature, with a warning, instead of stopping all the others.
+        /// </summary>
         static HarmonyInit()
         {
-            new Harmony("syneezvetik.ageofmigrations").PatchAll();
+            var harmony = new Harmony("syneezvetik.ageofmigrations");
+            int ok = 0;
+            var failed = new List<string>();
+            foreach (var type in AccessTools.GetTypesFromAssembly(typeof(HarmonyInit).Assembly))
+            {
+                if (!type.GetCustomAttributes(typeof(HarmonyPatch), true).Any()) continue;
+                try { harmony.CreateClassProcessor(type).Patch(); ok++; }
+                catch (System.Exception e)
+                {
+                    failed.Add(type.Name);
+                    Log.Warning($"[Age of Migrations] patch {type.Name} skipped on RimWorld {VersionControl.CurrentVersionStringWithoutBuild}: {e.InnerException?.Message ?? e.Message}");
+                }
+            }
+            if (failed.Count > 0)
+                Log.Warning($"[Age of Migrations] {ok} patches applied, {failed.Count} skipped ({string.Join(", ", failed)}). The rest of the mod works normally.");
         }
     }
 
