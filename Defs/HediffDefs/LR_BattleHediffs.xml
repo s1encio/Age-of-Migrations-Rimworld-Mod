@@ -82,6 +82,17 @@
   </HediffDef>
 
   <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Mounted</defName>
+    <label>mounted</label>
+    <description>Riding a war horse: much faster, and harder hitting from the saddle.</description>
+    <stages>
+      <li>
+        <statFactors><MoveSpeed>2.1</MoveSpeed><MeleeDamageFactor>1.15</MeleeDamageFactor></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
     <defName>LR_Fatigue</defName>
     <label>battle fatigue</label>
     <description>Tired from marching and fighting. Rest by standing still out of the fight.</description>

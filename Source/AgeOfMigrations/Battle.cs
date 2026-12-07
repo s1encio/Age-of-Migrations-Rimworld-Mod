@@ -551,6 +551,7 @@ namespace AgeOfMigrations
                     Set(p, Def(FormationHediffs[i]), (int)formation == i ? 1f : 0f);
                 }
                 Set(p, fat, fatigue >= 0.25f ? fatigue : 0f);
+                Set(p, Def("LR_Mounted"), IsCavalry ? 1f : 0f);
                 Set(p, charge, tick < chargeUntil ? 1f : 0f);
             }
         }
@@ -1162,18 +1163,19 @@ namespace AgeOfMigrations
             var map = Find.CurrentMap;
             if (BattleUI.dragging)
             {
-                if (e.rawType == EventType.MouseUp && e.button == 1)
+                // the order is given when the right button comes up; Unity does not always pass that event on, so ask the mouse itself
+                if (!Input.GetMouseButton(1) || (e.rawType == EventType.MouseUp && e.button == 1))
                 {
                     BattleUI.dragging = false;
                     var sel = BattleUI.Selected(b);
                     var end = UI.MouseCell();
                     if (map != null && sel.Count > 0 && BattleUI.dragStart.InBounds(map))
                         BattleUI.Command(b, sel, BattleUI.dragStart, end.InBounds(map) ? end : BattleUI.dragStart, map);
-                    e.Use();
+                    if (e.isMouse) e.Use();
                     return false;
                 }
-                if (!Input.GetMouseButton(1)) BattleUI.dragging = false;
-                if (e.isMouse) { if (e.type == EventType.MouseDrag) e.Use(); return false; }
+                if (e.isMouse) { e.Use(); return false; }
+                return true;
             }
             if (e.isMouse && BattleUI.MouseOverUI()) return false;
             if (e.type == EventType.MouseDown && e.button == 1 && map != null)
@@ -1234,6 +1236,46 @@ namespace AgeOfMigrations
     public static class Patch_BattleNoAlerts
     {
         public static bool Prefix() => !CustomBattle.Active;
+    }
+
+    /// <summary>Horsemen ride: a horse is drawn under every man of a cavalry unit, and the rider sits on its back.</summary>
+    [HarmonyPatch(typeof(PawnRenderer), nameof(PawnRenderer.DynamicDrawPhaseAt))]
+    public static class Patch_DrawMounted
+    {
+        private static readonly AccessTools.FieldRef<PawnRenderer, Pawn> PawnOf = AccessTools.FieldRefAccess<PawnRenderer, Pawn>("pawn");
+        private static Graphic horse;
+        private static bool looked;
+
+        public static bool Mounted(Pawn p)
+        {
+            if (p == null || !CustomBattle.Active || p.Dead || p.Downed || !p.Spawned) return false;
+            var u = CustomBattle.Get.UnitOf(p);
+            return u != null && u.IsCavalry;
+        }
+
+        public static void Prefix(PawnRenderer __instance, DrawPhase __0, ref Vector3 __1)
+        {
+            var p = PawnOf(__instance);
+            if (!Mounted(p)) return;
+            var rot = p.Rotation;
+            if (__0 == DrawPhase.Draw)
+            {
+                if (!looked)
+                {
+                    looked = true;
+                    var kind = DefDatabase<PawnKindDef>.GetNamedSilentFail("Horse") ?? DefDatabase<PawnKindDef>.GetNamedSilentFail("Muffalo");
+                    horse = kind?.lifeStages?.LastOrDefault()?.bodyGraphicData?.Graphic;
+                }
+                if (horse != null)
+                {
+                    var pos = __1; pos.y -= 0.03f;
+                    Graphics.DrawMesh(horse.MeshAt(rot), pos, Quaternion.identity, horse.MatAt(rot), 0);
+                }
+            }
+            // the rider sits up on the horse's back
+            __1.z += rot.IsHorizontal ? 0.42f : 0.3f;
+            __1.y += 0.04f;
+        }
     }
 
     /// <summary>Draws the formation lines, target lines and missile ranges on the battle map.</summary>
