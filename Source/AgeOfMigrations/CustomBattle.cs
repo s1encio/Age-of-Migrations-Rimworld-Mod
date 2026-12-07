@@ -462,6 +462,7 @@ namespace AgeOfMigrations
                 attackers.RemoveAll(f => f == null); defenders.RemoveAll(f => f == null);
                 if (units == null) units = new List<BattleUnit>();
                 lookup = null;
+                Patch_DrawMounted.Refresh(this);
             }
         }
 
@@ -590,6 +591,7 @@ namespace AgeOfMigrations
                 if (p.drafter != null) p.drafter.Drafted = true;
             startTick = Find.TickManager.TicksGame;
             lookup = null;
+            Patch_DrawMounted.Refresh(this);
             float[] baseMorale = { 55f, 60f, 70f, 70f, 85f };
             foreach (var u in units)
             {
@@ -622,7 +624,7 @@ namespace AgeOfMigrations
             int t = Tick;
             try
             {
-                if (t % 60 == 0) foreach (var u in units) if (!u.Gone) u.Think(this, map);
+                if (t % 60 == 0) { foreach (var u in units) if (!u.Gone) u.Think(this, map); Patch_DrawMounted.Refresh(this); }
                 if (t % 90 == 45) foreach (var u in units) if (!u.player && !u.Gone) u.Command(this, map);
                 if (t % 20 == 0) foreach (var u in units) if (!u.Gone) u.Drive(this, map);
             }

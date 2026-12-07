@@ -1246,12 +1246,16 @@ namespace AgeOfMigrations
         private static Graphic horse;
         private static bool looked;
 
-        public static bool Mounted(Pawn p)
+        /// <summary>Rebuilt on the main thread and swapped in whole, since pawns are partly drawn on worker threads.</summary>
+        public static volatile HashSet<Pawn> Riders = new HashSet<Pawn>();
+        public static void Refresh(CustomBattle b)
         {
-            if (p == null || !CustomBattle.Active || p.Dead || p.Downed || !p.Spawned) return false;
-            var u = CustomBattle.Get.UnitOf(p);
-            return u != null && u.IsCavalry;
+            var set = new HashSet<Pawn>();
+            if (b != null) foreach (var u in b.units) if (u.IsCavalry) foreach (var m in u.men) if (m != null) set.Add(m);
+            Riders = set;
         }
+
+        public static bool Mounted(Pawn p) => p != null && Riders.Contains(p) && !p.Dead && !p.Downed && p.Spawned;
 
         public static void Prefix(PawnRenderer __instance, DrawPhase __0, ref Vector3 __1)
         {
