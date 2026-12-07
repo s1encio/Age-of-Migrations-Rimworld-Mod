@@ -653,13 +653,18 @@ namespace AgeOfMigrations
     public static class Patch_MainMenuCustomBattle
     {
         private const string Label = "Custom battle";
-        public static void Prefix(List<ListableOption> optList)
+        public static bool Prefix(List<ListableOption> optList)
         {
-            if (Current.ProgramState != ProgramState.Entry || optList == null || optList.Any(o => o.label == Label)) return;
-            string newColony = "NewColony".Translate();
-            int i = optList.FindIndex(o => o.label == newColony);
-            if (i < 0) return;
-            optList.Insert(i + 1, new ListableOption(Label, () => Find.WindowStack.Add(new Page_CustomBattle())));
+            if (Current.ProgramState != ProgramState.Entry || optList == null) return true;
+            if (!optList.Any(o => o.label == Label))
+            {
+                string newColony = "NewColony".Translate();
+                int i = optList.FindIndex(o => o.label == newColony);
+                if (i >= 0) optList.Insert(i + 1, new ListableOption(Label, () => Find.WindowStack.Add(new Page_CustomBattle())));
+            }
+            // the restyled main menu takes the list and draws it itself
+            if (MainMenuStyle.capturing) { MainMenuStyle.Capture(optList); return false; }
+            return true;
         }
     }
 }
