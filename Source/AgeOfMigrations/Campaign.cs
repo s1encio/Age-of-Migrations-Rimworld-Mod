@@ -650,6 +650,7 @@ namespace AgeOfMigrations
         public static Map visiting;
         private static readonly Texture2D EndTurnTex = ContentFinder<Texture2D>.Get("UI/LR_EndTurn", false);
         private static readonly Texture2D SlotTex = ContentFinder<Texture2D>.Get("UI/LR_ProvSlot", false);
+        private static World repaintedFor;
         private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
         private static readonly Texture2D GrowthTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
@@ -668,7 +669,8 @@ namespace AgeOfMigrations
             if (!WorldRendererUtility.WorldRendered) return;
             if (Event.current.type == EventType.Repaint)
             {
-                if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
+                if (repaintedFor != Find.World) { repaintedFor = Find.World; Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
+                else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
             }
             // End Turn, above the minimap
