@@ -112,22 +112,21 @@ namespace AgeOfMigrations
         public int UpgradeCost => 300 * (level + 1) * level / 2 + 200;
         public int UpgradeTurns => level + 1;
 
-        /// <summary>The province bonus: all its cities in your hands.</summary>
-        public bool WholeProvince => Provinces.HeldWhole(settlement, settlement?.Faction);
+        public Edict Edict => WorldComponent_Campaign.Get?.EdictOver(settlement);
 
         // per-turn yields of this settlement
-        public int Gold => Mathf.RoundToInt((8 * level + population / 250 + Built.Sum(b => b.gold - b.upkeep)) * (WholeProvince ? 1.2f : 1f));
-        public int Research => Built.Sum(b => b.research) + population / 8000;
+        public int Gold => Mathf.RoundToInt((8 * level + population / 250 + Built.Sum(b => b.gold - b.upkeep)) * (1f + (Edict?.goldPct ?? 0f)));
+        public int Research => Built.Sum(b => b.research) + population / 8000 + (Edict?.research ?? 0);
         public int Food => 3 - population / 2500 + Built.Sum(b => b.food);
-        public int Manpower => 1 + population / 1500 + Built.Sum(b => b.manpower);
-        public int Order => 3 - population / 5000 + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0) + (WholeProvince ? 2 : 0);
+        public int Manpower => Mathf.RoundToInt((1 + population / 1500 + Built.Sum(b => b.manpower)) * (1f + (Edict?.manpowerPct ?? 0f)));
+        public int Order => 3 - population / 5000 + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0) + (Edict?.order ?? 0);
         public int Defense => level + Built.Sum(b => b.defense);
         public int Growth => 1 + Built.Sum(b => b.growth);
 
         /// <summary>Growth of the population per season, in percent.</summary>
         public float GrowthRate(WorldComponent_Campaign c)
         {
-            float r = 0.6f + 0.5f * Growth + 0.4f * (c?.TechGrowth ?? 0);
+            float r = 0.6f + 0.5f * Growth + 0.4f * (c?.TechGrowth ?? 0) + (Edict?.growth ?? 0f);
             r -= population / 20000f;                      // squalor in the great cities
             if (Order < 0) r += Order * 0.5f;
             if ((c?.lastFood ?? 0) < 0) r = Mathf.Min(r, -1f);
@@ -157,6 +156,17 @@ namespace AgeOfMigrations
         public int manpower = 40;
         public List<Holding> holdings = new List<Holding>();
         public int lastIncome, lastFood;
+        /// <summary>The edict proclaimed in each province (by name), as an index into Provinces.Edicts.</summary>
+        public Dictionary<string, int> edicts = new Dictionary<string, int>();
+
+        /// <summary>The edict in force over a settlement: only while its owner holds the whole province.</summary>
+        public Edict EdictOver(Settlement s)
+        {
+            if (s == null || ruled == null || s.Faction != ruled) return null;
+            var p = Provinces.Of(s);
+            if (p == null || !edicts.TryGetValue(p, out int i) || i < 0 || i >= Provinces.Edicts.Length) return null;
+            return Provinces.HeldWhole(s, ruled) ? Provinces.Edicts[i] : null;
+        }
 
         public WorldComponent_Campaign(World world) : base(world) { }
 
@@ -189,8 +199,10 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref known, "known", LookMode.Def);
             Scribe_Defs.Look(ref researching, "researching");
             Scribe_Values.Look(ref researchProgress, "researchProgress");
+            Scribe_Collections.Look(ref edicts, "edicts", LookMode.Value, LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                if (edicts == null) edicts = new Dictionary<string, int>();
                 if (known == null) known = new List<CampaignTechDef>();
                 if (holdings == null) holdings = new List<Holding>();
                 holdings.RemoveAll(h => h?.settlement == null);
@@ -672,6 +684,7 @@ namespace AgeOfMigrations
                 if (repaintedFor != Find.World) { repaintedFor = Find.World; Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
                 else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
+                ProvinceUI.MapLabels(c);
             }
             // End Turn, above the minimap
             var et = new Rect(UI.screenWidth - 260f - 12f, UI.screenHeight - 196f - 12f - 52f, 260f, 48f);
@@ -696,7 +709,7 @@ namespace AgeOfMigrations
             {
                 var h = c.HoldingOf(s);
                 if (h == null) { c.SyncHoldings(); h = c.HoldingOf(s); }
-                if (h != null) ProvincePanel(c, h);
+                if (h != null) ProvinceUI.Draw(c, h);
             }
         }
 

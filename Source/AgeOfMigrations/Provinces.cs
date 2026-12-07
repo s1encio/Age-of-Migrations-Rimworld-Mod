@@ -60,29 +60,89 @@ namespace AgeOfMigrations
             new Box("the Steppe", 52f, 90f, 40f, 56f, false),
         };
 
-        private static readonly Dictionary<int, int> cache = new Dictionary<int, int>();   // settlement ID → box index (-1: none)
+        // ------------------------------------------------------------------ provinces: groups of about three neighbouring settlements
+        private static readonly string[] Ordinals = { "Prima", "Secunda", "Tertia", "Quarta", "Quinta", "Sexta", "Septima", "Octava", "Nona", "Decima" };
+        private static Dictionary<int, string> provOf = new Dictionary<int, string>();
+        private static Dictionary<string, List<Settlement>> members = new Dictionary<string, List<Settlement>>();
+        private static readonly HashSet<string> civ = new HashSet<string>();
+        private static int signature = -1;
+        private static World built;
 
-        private static int Index(Settlement s)
+        private static bool Counts(Settlement s) =>
+            s?.Faction != null && !s.Faction.IsPlayer && !s.Faction.Hidden && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface;
+
+        private static int BoxOf(Settlement s)
         {
-            if (s == null || !s.Tile.Valid) return -1;
-            if (cache.TryGetValue(s.ID, out int i)) return i;
-            i = -1;
             try
             {
                 var ll = Find.WorldGrid.LongLatOf(s.Tile);
-                for (int k = 0; k < Boxes.Length; k++) if (Boxes[k].Has(ll.x, ll.y)) { i = k; break; }
+                for (int k = 0; k < Boxes.Length; k++) if (Boxes[k].Has(ll.x, ll.y)) return k;
             }
             catch { }
-            cache[s.ID] = i;
-            return i;
+            return -1;
         }
 
-        public static string Of(Settlement s) { int i = Index(s); return i >= 0 ? Boxes[i].name : null; }
-        public static bool Civilised(Settlement s) { int i = Index(s); return i >= 0 && Boxes[i].civ; }
+        private static void Ensure()
+        {
+            if (Find.World == null) return;
+            var all = Find.WorldObjects.Settlements.Where(Counts).OrderBy(s => s.ID).ToList();
+            int sig = all.Count * 7919 + all.Sum(s => s.ID % 100000);
+            if (built == Find.World && sig == signature) return;
+            built = Find.World; signature = sig;
+            provOf = new Dictionary<int, string>(); members = new Dictionary<string, List<Settlement>>(); civ.Clear();
+            foreach (var g in all.GroupBy(BoxOf))
+            {
+                string baseName = g.Key >= 0 ? Boxes[g.Key].name : "Barbaricum";
+                bool civilised = g.Key >= 0 && Boxes[g.Key].civ;
+                var list = g.ToList();
+                var pos = list.Select(s => Find.WorldGrid.GetTileCenter(s.Tile)).ToList();
+                int k = Mathf.Max(1, Mathf.RoundToInt(list.Count / 3f));
+                // farthest-point seeds, then a few rounds of k-means
+                var centres = new List<Vector3> { pos[0] };
+                while (centres.Count < k)
+                    centres.Add(pos.OrderByDescending(p => centres.Min(c => (c - p).sqrMagnitude)).First());
+                var assign = new int[list.Count];
+                for (int it = 0; it < 10; it++)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        int best = 0; float bd = float.MaxValue;
+                        for (int c = 0; c < k; c++) { float d = (centres[c] - pos[i]).sqrMagnitude; if (d < bd) { bd = d; best = c; } }
+                        assign[i] = best;
+                    }
+                    for (int c = 0; c < k; c++)
+                    {
+                        var m = Enumerable.Range(0, list.Count).Where(i => assign[i] == c).ToList();
+                        if (m.Count > 0) { var v = Vector3.zero; foreach (int i in m) v += pos[i]; centres[c] = v / m.Count; }
+                    }
+                }
+                // name them west to east
+                var order = Enumerable.Range(0, k).OrderBy(c => Find.WorldGrid.LongLatOf(list[Enumerable.Range(0, list.Count).FirstOrDefault(i => assign[i] == c)].Tile).x).ToList();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int rank = order.IndexOf(assign[i]);
+                    string name = k == 1 ? baseName : baseName + " " + (rank < Ordinals.Length ? Ordinals[rank] : (rank + 1).ToString());
+                    provOf[list[i].ID] = name;
+                    if (!members.TryGetValue(name, out var l)) members[name] = l = new List<Settlement>();
+                    l.Add(list[i]);
+                    if (civilised) civ.Add(name);
+                }
+            }
+        }
 
-        public static List<Settlement> Members(string province) =>
-            province == null ? new List<Settlement>() :
-            Find.WorldObjects.Settlements.Where(s => s.Faction != null && !s.Faction.Hidden && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface && Of(s) == province).ToList();
+        public static string Of(Settlement s)
+        {
+            if (s == null) return null;
+            Ensure();
+            return provOf.TryGetValue(s.ID, out var p) ? p : null;
+        }
+        public static bool Civilised(Settlement s) { var p = Of(s); return p != null && civ.Contains(p); }
+
+        public static List<Settlement> Members(string province)
+        {
+            Ensure();
+            return province != null && members.TryGetValue(province, out var l) ? l.Where(s => !s.Destroyed).ToList() : new List<Settlement>();
+        }
 
         public static int Held(string province, Faction f) => Members(province).Count(s => s.Faction == f);
 
@@ -91,8 +151,18 @@ namespace AgeOfMigrations
             var p = Of(s);
             if (p == null || f == null) return false;
             var m = Members(p);
-            return m.Count > 1 && m.All(x => x.Faction == f);
+            return m.Count > 0 && m.All(x => x.Faction == f);
         }
+
+        // ------------------------------------------------------------------ edicts
+        public static readonly Edict[] Edicts =
+        {
+            new Edict { name = "Tax collection", desc = "The collectors go from door to door.", goldPct = 0.25f, order = -1 },
+            new Edict { name = "Grain dole", desc = "Free bread for the people of the province.", order = 3, growth = 0.6f, goldPct = -0.1f },
+            new Edict { name = "Levy", desc = "Every household gives a son to the army.", manpowerPct = 0.5f, order = -1 },
+            new Edict { name = "Patronage of learning", desc = "Schools, libraries and teachers paid from the treasury.", research = 3, goldPct = -0.05f },
+            new Edict { name = "Martial law", desc = "Soldiers in the streets and a curfew at night.", order = 5, growth = -0.4f },
+        };
 
         /// <summary>Province names on the map, in large spaced capitals, as Total War writes them.</summary>
         public static void DrawLabels()
@@ -112,7 +182,7 @@ namespace AgeOfMigrations
             float dist = camPos.magnitude;
             float alpha = Mathf.Clamp01((dist - 160f) / 120f) * 0.8f;   // only when the camera is drawn back
             if (alpha <= 0.02f) return;
-            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
+            Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleCenter;
             foreach (var kv in groups)
             {
                 var c = Vector3.zero;
@@ -129,6 +199,23 @@ namespace AgeOfMigrations
                 Widgets.Label(r, label);
             }
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+        }
+    }
+
+    public class Edict
+    {
+        public string name, desc;
+        public float goldPct, manpowerPct, growth;
+        public int order, research;
+        public string Effects()
+        {
+            var p = new List<string>();
+            if (goldPct != 0) p.Add($"{goldPct * 100:+0;-0}% gold");
+            if (manpowerPct != 0) p.Add($"{manpowerPct * 100:+0;-0}% recruits");
+            if (research != 0) p.Add($"{research:+0;-0} research");
+            if (order != 0) p.Add($"{order:+0;-0} order");
+            if (growth != 0) p.Add($"{growth:+0.0;-0.0}% growth");
+            return string.Join(", ", p);
         }
     }
 
