@@ -412,6 +412,31 @@ namespace AgeOfMigrations
             return lookup.TryGetValue(p, out var r) ? r : null;
         }
         public BattleUnit UnitById(int id) => units.FirstOrDefault(u => u.id == id);
+        public int Tick => Find.TickManager.TicksGame;
+        public bool won;
+        public int endTick;
+        public IEnumerable<BattleUnit> FoesOf(BattleUnit u) => units.Where(x => x.side != u.side);
+        public BattleUnit GeneralOf(BattleUnit u) => units.FirstOrDefault(x => x.general && x.side == u.side && x.origin == u.origin);
+        public float SideStrength(int side) => units.Where(u => u.side == side && !u.Broken).Sum(u => u.AliveCount * (0.5f + u.morale / 200f));
+
+        public string ResultTitle
+        {
+            get
+            {
+                float Loss(int s) { var l = units.Where(u => u.side == s).ToList(); int st = l.Sum(u => u.size); return st == 0 ? 0f : 1f - l.Sum(u => u.routing ? 0 : u.AliveCount) / (float)st; }
+                float ours = Loss(PlayerSide), theirs = Loss(1 - PlayerSide);
+                if (won) return ours < 0.15f ? "Heroic Victory" : ours < 0.35f ? "Decisive Victory" : ours < 0.6f ? "Close Victory" : "Pyrrhic Victory";
+                return theirs > 0.6f ? "Valiant Defeat" : theirs > 0.3f ? "Close Defeat" : "Crushing Defeat";
+            }
+        }
+
+        public void Finish(bool victory)
+        {
+            if (over) return;
+            over = true; won = victory; endTick = Tick;
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            Find.WindowStack.Add(new Dialog_BattleResults(this));
+        }
         public IEnumerable<BattleUnit> Mine => units.Where(u => u.player);
         public IEnumerable<BattleUnit> Enemies => units.Where(u => u.side != PlayerSide);
 
@@ -429,6 +454,7 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref units, "units", LookMode.Deep);
             Scribe_Values.Look(ref nextId, "nextId");
             Scribe_Values.Look(ref startTick, "startTick");
+            Scribe_Values.Look(ref won, "won"); Scribe_Values.Look(ref endTick, "endTick");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (attackers == null) attackers = new List<Faction>();
@@ -554,19 +580,27 @@ namespace AgeOfMigrations
                         unit.size = unit.men.Count;
                         if (unit.size == 0) units.Remove(unit);
                     }
-                    if (pawns.Count > 0)
-                    {
-                        LordJob job = side == 0
-                            ? new LordJob_AssaultColony(f, canKidnap: false, canTimeoutOrFlee: false, canSteal: false)
-                            : (LordJob)new LordJob_DefendPoint(new IntVec3(xBase - 8, 0, zMid));
-                        LordMaker.MakeNewLord(f, job, map, pawns);
-                    }
+                    // the general: the slot's best unit, its guard
+                    var mineNow = units.Where(x => x.origin == f && x.side == side && !x.general).ToList();
+                    var gen = mineNow.Where(x => ArmyPanel.Role(x.def) == 4).FirstOrDefault() ?? mineNow.Where(x => ArmyPanel.Role(x.def) == 3).FirstOrDefault() ?? mineNow.FirstOrDefault();
+                    if (gen != null && !units.Any(x => x.general && x.origin == f && x.side == side)) gen.general = true;
                 }
             }
             foreach (var p in playerPawns)
                 if (p.drafter != null) p.drafter.Drafted = true;
             startTick = Find.TickManager.TicksGame;
             lookup = null;
+            float[] baseMorale = { 55f, 60f, 70f, 70f, 85f };
+            foreach (var u in units)
+            {
+                u.baseMorale = baseMorale[Mathf.Clamp(ArmyPanel.Role(u.def), 0, 4)] + (u.general ? 10f : 0f);
+                u.morale = u.baseMorale;
+                u.lastAlive = u.size;
+                int shooters = u.men.Count(p => p.equipment?.Primary?.def.IsRangedWeapon == true);
+                u.ammoMax = u.ammo = shooters * 25;
+                if (u.ammoMax > 0 && !u.player) u.skirmish = true;
+                foreach (var p in u.men) try { u.killsAtStart += p.records?.GetAsInt(RecordDefOf.KillsHumanlikes) ?? 0; } catch { }
+            }
 
             CampaignUI.RevealAll(map);
             Find.GameEnder.gameEnding = false;
@@ -583,24 +617,20 @@ namespace AgeOfMigrations
         public override void GameComponentTick()
         {
             if (!active) return;
-            if (Find.TickManager.TicksGame % 20 == 0)
-            {
-                try { foreach (var u in units) if (u.player) u.Drive(this); }
-                catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle orders: " + e, 77311); }
-            }
-            if (over || Find.TickManager.TicksGame % 250 != 0) return;
             var map = Find.CurrentMap ?? Find.Maps.FirstOrDefault();
             if (map == null) return;
-            var me = Faction.OfPlayer;
-            var mine = (playerAttacks ? attackers : defenders).Append(me).ToList();
-            var theirs = playerAttacks ? defenders : attackers;
-            bool weStand = mine.Any(f => Standing(f, map));
-            bool theyStand = theirs.Any(f => Standing(f, map));
-            if (weStand && theyStand) return;
-            over = true;
-            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
-            string text = weStand ? "Victory! The enemy is broken and the field is yours." : "Defeat. Your army is destroyed and the enemy holds the field.";
-            Find.WindowStack.Add(new Dialog_MessageBox(text, "Main menu", () => GenScene.GoToMainMenu(), "Stay on the field", null, weStand ? "Victory" : "Defeat"));
+            int t = Tick;
+            try
+            {
+                if (t % 60 == 0) foreach (var u in units) if (!u.Gone) u.Think(this, map);
+                if (t % 90 == 45) foreach (var u in units) if (!u.player && !u.Gone) u.Command(this, map);
+                if (t % 20 == 0) foreach (var u in units) if (!u.Gone) u.Drive(this, map);
+            }
+            catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle: " + e, 77311); }
+            if (over || t % 60 != 30 || t - startTick < 120) return;
+            bool weBroken = units.Where(u => u.side == PlayerSide).All(u => u.Broken);
+            bool theyBroken = units.Where(u => u.side != PlayerSide).All(u => u.Broken);
+            if (weBroken || theyBroken) Finish(!weBroken);
         }
     }
 

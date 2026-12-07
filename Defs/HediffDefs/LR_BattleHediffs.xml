@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battle effects: formations, the charge and fatigue. Given and taken away by the battle code (Battle.cs). -->
+<Defs>
+
+  <HediffDef Name="LR_BattleEffectBase" Abstract="True">
+    <hediffClass>HediffWithComps</hediffClass>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <scenarioCanAdd>false</scenarioCanAdd>
+    <initialSeverity>1</initialSeverity>
+    <maxSeverity>1</maxSeverity>
+    <defaultLabelColor>(0.85, 0.7, 0.4)</defaultLabelColor>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_ShieldWall</defName>
+    <label>shield wall</label>
+    <description>Standing in a shield wall: shields locked with the men to either side.</description>
+    <stages>
+      <li>
+        <statOffsets><ArmorRating_Sharp>0.25</ArmorRating_Sharp><ArmorRating_Blunt>0.12</ArmorRating_Blunt></statOffsets>
+        <statFactors><MoveSpeed>0.7</MoveSpeed></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Testudo</defName>
+    <label>testudo</label>
+    <description>In the tortoise: shields over the head and on every side.</description>
+    <stages>
+      <li>
+        <statOffsets><ArmorRating_Sharp>0.5</ArmorRating_Sharp><ArmorRating_Blunt>0.2</ArmorRating_Blunt></statOffsets>
+        <statFactors><MoveSpeed>0.45</MoveSpeed><MeleeDamageFactor>0.8</MeleeDamageFactor></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Square</defName>
+    <label>square</label>
+    <description>Standing in a square, facing outwards.</description>
+    <stages>
+      <li>
+        <statOffsets><ArmorRating_Sharp>0.1</ArmorRating_Sharp></statOffsets>
+        <statFactors><MoveSpeed>0.5</MoveSpeed></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Wedge</defName>
+    <label>wedge</label>
+    <description>Riding in a wedge, ready to break the enemy line.</description>
+    <stages>
+      <li>
+        <statFactors><MeleeDamageFactor>1.2</MeleeDamageFactor><MoveSpeed>1.05</MoveSpeed></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Charge</defName>
+    <label>charging</label>
+    <description>The first shock of the charge.</description>
+    <stages>
+      <li>
+        <statFactors><MeleeDamageFactor>1.4</MeleeDamageFactor></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_ChargeHorse</defName>
+    <label>cavalry charge</label>
+    <description>The weight of horse and rider crashing into the enemy.</description>
+    <stages>
+      <li>
+        <statFactors><MeleeDamageFactor>1.9</MeleeDamageFactor></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <HediffDef ParentName="LR_BattleEffectBase">
+    <defName>LR_Fatigue</defName>
+    <label>battle fatigue</label>
+    <description>Tired from marching and fighting. Rest by standing still out of the fight.</description>
+    <initialSeverity>0.25</initialSeverity>
+    <stages>
+      <li>
+        <minSeverity>0</minSeverity>
+        <label>winded</label>
+        <statFactors><MoveSpeed>0.93</MoveSpeed></statFactors>
+      </li>
+      <li>
+        <minSeverity>0.5</minSeverity>
+        <label>tired</label>
+        <statFactors><MoveSpeed>0.85</MoveSpeed><MeleeDamageFactor>0.9</MeleeDamageFactor><ShootingAccuracyPawn>0.92</ShootingAccuracyPawn></statFactors>
+      </li>
+      <li>
+        <minSeverity>0.75</minSeverity>
+        <label>exhausted</label>
+        <statFactors><MoveSpeed>0.72</MoveSpeed><MeleeDamageFactor>0.78</MeleeDamageFactor><ShootingAccuracyPawn>0.85</ShootingAccuracyPawn></statFactors>
+      </li>
+    </stages>
+  </HediffDef>
+
+</Defs>

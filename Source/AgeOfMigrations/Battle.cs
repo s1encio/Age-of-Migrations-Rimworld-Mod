@@ -3,19 +3,24 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 using Verse.AI;
 using Verse.Sound;
-using RimWorld.Planet;
 
 namespace AgeOfMigrations
 {
     // =====================================================================================================================
-    // Battles fought by units, as in Total War: the men of a battalion are selected together, march to their places in a
-    // formation, and attack the men of another unit. The battle screen has its own interface: the balance of power along
-    // the top, the unit cards and orders along the bottom, a banner over every unit, and the time controls.
+    // Battles fought by units, as in Total War: Attila.
+    //  - the men of a battalion are selected and ordered together; right-click-drag draws the line they form up on
+    //  - formations: line, loose, shield wall, testudo (Romans), square, wedge (horse)
+    //  - morale (eager, steady, wavering, routing, shattered), fatigue, the charge, generals with an aura and a rally
+    //  - ammunition for missile troops, skirmish mode, run or walk
+    //  - every unit on the field, yours or the AI's, is driven by the same code; the AI picks targets as a commander would
     // =====================================================================================================================
+
+    public enum Formation { Line, Loose, ShieldWall, Testudo, Square, Wedge }
 
     public class BattleUnit : IExposable
     {
@@ -23,12 +28,20 @@ namespace AgeOfMigrations
         public Faction faction, origin;
         public CampaignUnitDef def;
         public List<Pawn> men = new List<Pawn>();
-        public bool player, loose;
+        public bool player, general, run = true, skirmish;
+        public Formation formation;
         public int order;            // 0 holding, 1 marching, 2 attacking
         public IntVec3 dest;
         public float dirX = 1f, dirZ;
         public int target = -1;
+        public float morale = 70f, baseMorale = 70f, fatigue;
+        public bool routing, shattered;
+        public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
+        public bool charged;
+
         private Dictionary<Pawn, IntVec3> slots;
+        private Vector3 slotsFor = new Vector3(-999f, 0f, -999f);
+        public IEnumerable<IntVec3> Slots => slots?.Values ?? Enumerable.Empty<IntVec3>();
 
         public void ExposeData()
         {
@@ -36,20 +49,46 @@ namespace AgeOfMigrations
             Scribe_References.Look(ref faction, "faction"); Scribe_References.Look(ref origin, "origin");
             Scribe_Defs.Look(ref def, "def");
             Scribe_Collections.Look(ref men, "men", LookMode.Reference);
-            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref loose, "loose");
+            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general");
+            Scribe_Values.Look(ref run, "run", true); Scribe_Values.Look(ref skirmish, "skirmish");
+            Scribe_Values.Look(ref formation, "formation");
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
             Scribe_Values.Look(ref dirX, "dirX", 1f); Scribe_Values.Look(ref dirZ, "dirZ");
             Scribe_Values.Look(ref target, "target", -1);
+            Scribe_Values.Look(ref morale, "morale", 70f); Scribe_Values.Look(ref baseMorale, "baseMorale", 70f);
+            Scribe_Values.Look(ref fatigue, "fatigue");
+            Scribe_Values.Look(ref routing, "routing"); Scribe_Values.Look(ref shattered, "shattered");
+            Scribe_Values.Look(ref rallies, "rallies"); Scribe_Values.Look(ref routedAt, "routedAt");
+            Scribe_Values.Look(ref lastAlive, "lastAlive"); Scribe_Values.Look(ref ammo, "ammo"); Scribe_Values.Look(ref ammoMax, "ammoMax");
+            Scribe_Values.Look(ref killsAtStart, "killsAtStart"); Scribe_Values.Look(ref rallyReady, "rallyReady");
             if (Scribe.mode == LoadSaveMode.PostLoadInit) { if (men == null) men = new List<Pawn>(); men.RemoveAll(p => p == null); }
         }
 
+        // ------------------------------------------------------------------------------------------------ state
         public static bool Standing(Pawn p) => p != null && !p.Dead && !p.Downed && p.Spawned;
         public List<Pawn> Alive => men.Where(Standing).ToList();
         public int AliveCount => men.Count(Standing);
         public bool Gone => AliveCount == 0;
-        public string Label => def?.LabelCap ?? "Unit";
+        public bool Broken => Gone || routing;
+        public string Label => (general ? "General's guard: " : "") + (def?.LabelCap.ToString() ?? "Unit");
+        public string ShortLabel => def?.LabelCap.ToString() ?? "Unit";
         public string Symbol => def != null ? ArmyPanel.Symbol(def) : "Sword";
-        public bool Ranged(Pawn p) => p.equipment?.Primary?.def.IsRangedWeapon == true;
+        public bool HasAmmo => ammoMax > 0 && ammo > 0;
+        public bool Ranged(Pawn p) => HasAmmo && p.equipment?.Primary?.def.IsRangedWeapon == true;
+        public bool IsMissile => HasAmmo;
+        public bool IsCavalry => def?.kind == "Cavalry";
+        public bool IsInfantry => !IsCavalry && def?.kind != "Missile";
+        public Vector2 Dir => new Vector2(dirX, dirZ);
+
+        public float Range
+        {
+            get
+            {
+                var p = Alive.FirstOrDefault(x => x.equipment?.Primary?.def.IsRangedWeapon == true);
+                var v = p?.equipment?.Primary?.def.Verbs?.FirstOrDefault();
+                return v?.range ?? 0f;
+            }
+        }
 
         public Vector3 Center
         {
@@ -62,44 +101,168 @@ namespace AgeOfMigrations
                 return v / a.Count;
             }
         }
+        public IntVec3 CenterCell => Center.ToIntVec3();
+
+        public int Kills
+        {
+            get
+            {
+                int k = 0;
+                foreach (var p in men) try { k += p?.records?.GetAsInt(RecordDefOf.KillsHumanlikes) ?? 0; } catch { }
+                return Mathf.Max(0, k - killsAtStart);
+            }
+        }
+
+        public string MoraleText => shattered ? "Shattered" : routing ? "Routing" : morale >= 70f ? "Eager" : morale >= 40f ? "Steady" : "Wavering";
+        public Color MoraleColor => routing || shattered ? new Color(0.9f, 0.25f, 0.2f) : morale >= 70f ? new Color(0.45f, 0.85f, 0.4f)
+            : morale >= 40f ? new Color(0.9f, 0.85f, 0.5f) : new Color(1f, 0.6f, 0.25f);
+        public string FatigueText => fatigue < 0.25f ? "Fresh" : fatigue < 0.5f ? "Winded" : fatigue < 0.75f ? "Tired" : "Exhausted";
 
         public string OrderText(CustomBattle b)
         {
             if (Gone) return "Destroyed";
+            if (shattered) return "Shattered, fleeing the field";
+            if (routing) return "Routing";
             switch (order)
             {
-                case 1: return "Marching";
-                case 2: var t = b.UnitById(target); return t != null ? "Attacking " + t.Label : "Attacking";
-                default: return "Holding";
+                case 1: return run ? "Running" : "Marching";
+                case 2: var t = b.UnitById(target); return t != null ? "Attacking " + t.ShortLabel : "Attacking";
+                default: return Engaged(b) ? "Fighting" : "Holding";
             }
         }
 
-        /// <summary>Ranks and files around a centre, facing a direction: infantry three deep, archers and horse two.</summary>
-        public float Width(int n) => Mathf.CeilToInt(n / (float)Ranks(n)) * Spacing;
-        private int Ranks(int n) => n <= 4 ? 1 : def?.kind == "Infantry" ? 3 : 2;
-        private float Spacing => (loose ? 2f : 1f) + (def?.kind == "Cavalry" ? 1f : 0f);
-
-        public void OrderMove(IntVec3 centre, Vector2 dir, Map map)
+        public static IEnumerable<Formation> FormationsFor(BattleUnit u)
         {
-            var alive = Alive;
-            if (alive.Count == 0) return;
-            if (dir.sqrMagnitude < 0.01f) dir = new Vector2(dirX, dirZ);
-            dir.Normalize();
-            dirX = dir.x; dirZ = dir.y;
+            yield return Formation.Line;
+            yield return Formation.Loose;
+            if (u.IsInfantry)
+            {
+                yield return Formation.ShieldWall;
+                if (u.def?.culture == "Roman") yield return Formation.Testudo;
+                yield return Formation.Square;
+            }
+            if (u.IsCavalry) yield return Formation.Wedge;
+        }
+
+        public static string FormationLabel(Formation f)
+        {
+            switch (f)
+            {
+                case Formation.Loose: return "Loose order";
+                case Formation.ShieldWall: return "Shield wall";
+                case Formation.Testudo: return "Testudo";
+                case Formation.Square: return "Square";
+                case Formation.Wedge: return "Wedge";
+                default: return "Line";
+            }
+        }
+
+        public static string FormationTip(Formation f)
+        {
+            switch (f)
+            {
+                case Formation.Loose: return "ranks spread out: fewer men hit by arrows";
+                case Formation.ShieldWall: return "two ranks, shields locked: better armour, slower";
+                case Formation.Testudo: return "the tortoise: nearly proof against arrows, very slow";
+                case Formation.Square: return "a ring facing out: cannot be flanked, slow";
+                case Formation.Wedge: return "a triangle of horse: a much harder charge";
+                default: return "the ordinary battle line";
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------ formation geometry
+        private float Spacing => (formation == Formation.Loose ? 2f : 1f) + (IsCavalry ? 1f : 0f);
+        private int Ranks(int n)
+        {
+            if (n <= 4) return 1;
+            if (formation == Formation.ShieldWall) return 2;
+            return IsInfantry ? 3 : 2;
+        }
+        public float Width(int n)
+        {
+            if (formation == Formation.Testudo || formation == Formation.Square) return Mathf.Ceil(Mathf.Sqrt(n)) * 1.4f;
+            if (formation == Formation.Wedge) return Mathf.Ceil(Mathf.Sqrt(n)) * 2f * Spacing;
+            return Mathf.CeilToInt(n / (float)Ranks(n)) * Spacing;
+        }
+
+        /// <summary>Places for n men around a centre, facing dir. files: men in the front rank, or -1 for the formation's own.</summary>
+        public List<Vector2> Shape(int n, Vector2 centre, Vector2 dir, int files = -1)
+        {
+            var res = new List<Vector2>();
             var right = new Vector2(dir.y, -dir.x);
-            int n = alive.Count, ranks = Ranks(n), files = Mathf.CeilToInt(n / (float)ranks);
             float sp = Spacing;
+            switch (formation)
+            {
+                case Formation.Testudo:
+                {
+                    int f = Mathf.CeilToInt(Mathf.Sqrt(n));
+                    for (int i = 0; i < n; i++) res.Add(centre + right * ((i % f) - (f - 1) / 2f) - dir * (i / f));
+                    break;
+                }
+                case Formation.Square:
+                {
+                    float circ = n * 1.6f, r = Mathf.Max(1.5f, circ / (2f * Mathf.PI));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a = i * 2f * Mathf.PI / n;
+                        res.Add(centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r);
+                    }
+                    break;
+                }
+                case Formation.Wedge:
+                {
+                    int row = 0, placed = 0;
+                    while (placed < n)
+                    {
+                        int inRow = row + 1;
+                        for (int k = 0; k < inRow && placed < n; k++, placed++)
+                            res.Add(centre + right * ((k - row / 2f) * sp) - dir * (row * sp));
+                        row++;
+                    }
+                    break;
+                }
+                default:
+                {
+                    int ranks = Ranks(n);
+                    int fl = files > 0 ? Mathf.Clamp(files, 1, n) : Mathf.CeilToInt(n / (float)ranks);
+                    for (int i = 0; i < n; i++)
+                        res.Add(centre + right * ((i % fl - (fl - 1) / 2f) * sp) - dir * ((i / fl) * sp));
+                    break;
+                }
+            }
+            return res;
+        }
+
+        public List<IntVec3> Cells(IntVec3 centre, Vector2 dir, Map map, int n, int files = -1)
+        {
             var used = new HashSet<IntVec3>();
             var cells = new List<IntVec3>();
-            for (int i = 0; i < n; i++)
+            foreach (var v in Shape(n, new Vector2(centre.x, centre.z), dir.normalized, files))
             {
-                float f = (i % files - (files - 1) / 2f) * sp, r = (i / files) * sp;
-                var v = new Vector2(centre.x, centre.z) + right * f - dir * r;
                 var c = new IntVec3(Mathf.RoundToInt(v.x), 0, Mathf.RoundToInt(v.y)).ClampInsideMap(map);
                 if (!c.Standable(map) || used.Contains(c))
                     if (!CellFinder.TryFindRandomCellNear(c, map, 3, x => x.Standable(map) && !used.Contains(x), out c)) c = centre;
                 used.Add(c); cells.Add(c);
             }
+            return cells;
+        }
+
+        // ------------------------------------------------------------------------------------------------ orders
+        public void OrderMove(IntVec3 centre, Vector2 dir, Map map, int files = -1)
+        {
+            if (Broken) return;
+            if (dir.sqrMagnitude < 0.01f) dir = Dir;
+            dir.Normalize();
+            dirX = dir.x; dirZ = dir.y;
+            dest = centre; order = 1; target = -1; charged = false;
+            Place(centre, dir, map, files);
+        }
+
+        private void Place(IntVec3 centre, Vector2 dir, Map map, int files = -1)
+        {
+            var alive = Alive;
+            if (alive.Count == 0) return;
+            var cells = Cells(centre, dir, map, alive.Count, files);
             // each place goes to the nearest man still without one, so files do not cross
             slots = new Dictionary<Pawn, IntVec3>();
             var free = new List<Pawn>(alive);
@@ -109,70 +272,354 @@ namespace AgeOfMigrations
                 free.Remove(p);
                 slots[p] = c;
             }
-            dest = centre; order = 1; target = -1;
-            foreach (var kv in slots) Go(kv.Key, kv.Value);
+            slotsFor = centre.ToVector3Shifted();
+            foreach (var kv in slots) Go(kv.Key, kv.Value, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
         }
 
         public void OrderAttack(BattleUnit foe)
         {
-            if (foe == null || foe.Gone) return;
-            target = foe.id; order = 2; slots = null;
-            foreach (var p in Alive) Strike(p, foe.Alive);
+            if (foe == null || foe.Gone || Broken) return;
+            if (target != foe.id) charged = false;
+            target = foe.id; order = 2; slots = null; slotsFor = new Vector3(-999f, 0f, -999f);
         }
 
         public void Halt()
         {
+            if (Broken) return;
             order = 0; slots = null; target = -1;
-            foreach (var p in Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced);
+            foreach (var p in Alive) if (p.jobs?.curJob != null) p.jobs.EndCurrentJob(JobCondition.InterruptForced);
         }
 
-        private static void Go(Pawn p, IntVec3 c)
+        public void SetFormation(Formation f, Map map)
+        {
+            if (formation == f) return;
+            formation = f;
+            ApplyHediffs();
+            if (order == 1 && slots != null) Place(dest, Dir, map);
+            else if (order == 0 && !Broken) { dest = CenterCell; order = 1; Place(dest, Dir, map); }
+        }
+
+        // ------------------------------------------------------------------------------------------------ jobs
+        private void Take(Pawn p, Job job)
+        {
+            job.playerForced = player;
+            if (player && p.drafter != null) p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder);
+            else p.jobs.StartJob(job, JobCondition.InterruptForced);
+        }
+
+        private void Go(Pawn p, IntVec3 c, LocomotionUrgency speed)
         {
             if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c) return;
             var job = JobMaker.MakeJob(JobDefOf.Goto, c);
-            job.locomotionUrgency = LocomotionUrgency.Jog;
-            job.playerForced = true;
-            p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder);
+            job.locomotionUrgency = speed;
+            Take(p, job);
         }
 
-        private void Strike(Pawn p, List<Pawn> foes)
+        private void Wait(Pawn p)
+        {
+            if (player) return;   // drafted men stand and fight by themselves
+            if (p.CurJobDef == JobDefOf.Wait_Combat || p.CurJobDef == JobDefOf.AttackMelee || p.CurJobDef == JobDefOf.AttackStatic) return;
+            var job = JobMaker.MakeJob(JobDefOf.Wait_Combat);
+            job.expiryInterval = 240;
+            Take(p, job);
+        }
+
+        /// <summary>Spreads the men over the enemy: each takes one of the nearest few foes with the fewest attackers.</summary>
+        private void Strike(Pawn p, List<Pawn> foes, Dictionary<Pawn, int> load)
         {
             if (foes.Count == 0) return;
             var cur = p.CurJob?.targetA.Thing as Pawn;
-            if ((p.CurJobDef == JobDefOf.AttackMelee || p.CurJobDef == JobDefOf.AttackStatic) && cur != null && foes.Contains(cur)) return;
-            var t = foes.OrderBy(x => x.Position.DistanceToSquared(p.Position)).First();
-            var job = JobMaker.MakeJob(Ranged(p) ? JobDefOf.AttackStatic : JobDefOf.AttackMelee, t);
-            job.playerForced = true;
-            p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder);
+            bool ranged = Ranged(p);
+            var want = ranged ? JobDefOf.AttackStatic : JobDefOf.AttackMelee;
+            if (p.CurJobDef == want && cur != null && foes.Contains(cur)) { load[cur] = (load.TryGetValue(cur, out var n) ? n : 0) + 1; return; }
+            var t = foes.OrderBy(x => x.Position.DistanceToSquared(p.Position)).Take(4)
+                        .OrderBy(x => load.TryGetValue(x, out var n) ? n : 0).ThenBy(x => x.Position.DistanceToSquared(p.Position)).First();
+            load[t] = (load.TryGetValue(t, out var m) ? m : 0) + 1;
+            var job = JobMaker.MakeJob(want, t);
+            if (!ranged && run) job.locomotionUrgency = LocomotionUrgency.Sprint;
+            Take(p, job);
         }
 
-        /// <summary>Keeps the men at their orders. Runs a few times a second for your units.</summary>
-        public void Drive(CustomBattle b)
+        public bool Engaged(CustomBattle b) => b.Tick - lastEngaged < 120;
+
+        /// <summary>Keeps the men at their orders. Runs a few times a second for every unit on the field.</summary>
+        public void Drive(CustomBattle b, Map map)
         {
             var alive = Alive;
             if (alive.Count == 0) return;
-            foreach (var p in alive)
-                if (p.drafter != null && !p.drafter.Drafted && !p.InMentalState) p.drafter.Drafted = true;
+            if (routing) { Flee(map, alive); return; }
+            if (player)
+                foreach (var p in alive)
+                    if (p.drafter != null && !p.drafter.Drafted && !p.InMentalState) p.drafter.Drafted = true;
+
             if (order == 1)
             {
-                if (slots == null) { OrderMove(dest, new Vector2(dirX, dirZ), alive[0].Map); return; }
+                if (slots == null) { Place(dest, Dir, map); return; }
                 bool there = true;
                 foreach (var p in alive)
                 {
-                    if (!slots.TryGetValue(p, out var c)) continue;
-                    if (p.Position.DistanceTo(c) > 1.5f) { there = false; Go(p, c); }
+                    if (!slots.TryGetValue(p, out var c)) { there = false; continue; }
+                    if (p.Position.DistanceTo(c) > 1.5f) { there = false; Go(p, c, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk); }
+                    else Wait(p);
                 }
-                if (there) { order = 0; slots = null; }
+                if (alive.Count != slots.Count) Place(dest, Dir, map);
+                else if (there) { order = 0; slots = null; }
             }
             else if (order == 2)
             {
                 var foe = b.UnitById(target);
                 var foes = foe?.Alive;
-                if (foes == null || foes.Count == 0) { order = 0; target = -1; return; }
-                foreach (var p in alive) Strike(p, foes);
+                if (foes == null || foes.Count == 0 || foe.shattered) { order = 0; target = -1; slots = null; AutoEngage(b, map); return; }
+                var c = Center; var fc = foe.Center;
+                var to = new Vector2(fc.x - c.x, fc.z - c.z);
+                float dist = to.magnitude;
+                if (dist > 0.5f) { dirX = to.x / dist; dirZ = to.y / dist; }
+                float reach = IsMissile ? Range * 0.85f : 9f;
+                if (dist > reach)
+                {
+                    // close in as a body: the formation marches to a point short of the enemy, recomputed as he moves
+                    var aim = new Vector2(fc.x, fc.z) - Dir * (IsMissile ? reach * 0.9f : 3f);
+                    var aimCell = new IntVec3(Mathf.RoundToInt(aim.x), 0, Mathf.RoundToInt(aim.y)).ClampInsideMap(map);
+                    if (slots == null || (aimCell.ToVector3Shifted() - slotsFor).magnitude > 3f) Place(aimCell, Dir, map);
+                    else foreach (var p in alive) if (slots.TryGetValue(p, out var sc) && p.Position.DistanceTo(sc) > 1.5f) Go(p, sc, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
+                }
+                else
+                {
+                    slots = null;
+                    if (!IsMissile && !charged && dist < 7f)
+                    {
+                        charged = true;
+                        chargeUntil = b.Tick + (IsCavalry ? 300 : 200);
+                        ApplyHediffs(b);
+                        foe.morale -= IsCavalry ? 12f : 5f;
+                    }
+                    var load = new Dictionary<Pawn, int>();
+                    foreach (var p in alive) Strike(p, foes, load);
+                }
+            }
+            else
+            {
+                foreach (var p in alive) Wait(p);
+                AutoEngage(b, map);
             }
         }
+
+        /// <summary>A holding unit fights back against an enemy unit that comes to grips with it, and skirmishers fall back.</summary>
+        private void AutoEngage(CustomBattle b, Map map)
+        {
+            var c = Center;
+            if (skirmish && IsMissile)
+            {
+                var threat = b.FoesOf(this).Where(u => !u.IsMissile && !u.Broken).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+                if (threat != null && (threat.Center - c).magnitude < 10f)
+                {
+                    var away = new Vector2(c.x - threat.Center.x, c.z - threat.Center.z).normalized;
+                    var to = new Vector2(c.x, c.z) + away * 12f;
+                    OrderMove(new IntVec3(Mathf.RoundToInt(to.x), 0, Mathf.RoundToInt(to.y)).ClampInsideMap(map), -away, map);
+                    return;
+                }
+            }
+            if (IsMissile) return;
+            var near = b.FoesOf(this).Where(u => !u.Broken).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+            if (near != null && (near.Center - c).magnitude < 5f) { target = near.id; order = 2; charged = true; }
+        }
+
+        private void Flee(Map map, List<Pawn> alive)
+        {
+            var edge = side == 0 ? new IntVec3(0, 0, CenterCell.z) : new IntVec3(map.Size.x - 1, 0, CenterCell.z);
+            edge = edge.ClampInsideMap(map);
+            foreach (var p in alive)
+            {
+                if (p.CurJobDef == JobDefOf.Goto && p.CurJob.exitMapOnArrival) continue;
+                if (!CellFinder.TryFindRandomCellNear(edge, map, 12, x => x.Standable(map) && x.OnEdge(map), out var spot)) spot = edge;
+                var job = JobMaker.MakeJob(JobDefOf.Goto, spot);
+                job.exitMapOnArrival = true;
+                job.locomotionUrgency = LocomotionUrgency.Sprint;
+                Take(p, job);
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------ morale, fatigue
+        /// <summary>Once a second: losses, flanks, the general, fatigue; a unit that breaks runs for its own edge of the field.</summary>
+        public void Think(CustomBattle b, Map map)
+        {
+            int alive = AliveCount;
+            if (alive == 0) return;
+            int lost = Mathf.Max(0, lastAlive - alive);
+            lastAlive = alive;
+            var c = Center;
+            float r = Mathf.Max(3f, Width(alive) * 0.6f) + 2f;
+
+            // who is at grips with us, and from where
+            bool front = false, flank = false, rear = false;
+            foreach (var e in b.FoesOf(this))
+            {
+                if (e.Gone) continue;
+                foreach (var p in e.Alive)
+                {
+                    var d = new Vector2(p.DrawPos.x - c.x, p.DrawPos.z - c.z);
+                    if (d.magnitude > r) continue;
+                    if (formation == Formation.Square) { front = true; continue; }
+                    float dot = Vector2.Dot(d.normalized, Dir);
+                    if (dot > 0.35f) front = true; else if (dot < -0.45f) rear = true; else flank = true;
+                }
+            }
+            bool engaged = front || flank || rear;
+            if (engaged) lastEngaged = b.Tick;
+
+            // fatigue
+            bool moving = order == 1 || (order == 2 && !engaged);
+            float df = moving ? (run ? 0.012f : 0.004f) : engaged ? 0.008f : -0.012f;
+            if (moving && (formation == Formation.Testudo || formation == Formation.ShieldWall)) df += 0.004f;
+            fatigue = Mathf.Clamp01(fatigue + df);
+
+            // morale
+            float lossFrac = 1f - alive / (float)Mathf.Max(1, size);
+            float target = baseMorale - 45f * lossFrac - 18f * fatigue;
+            if (flank) target -= 12f;
+            if (rear) target -= 22f;
+            var gen = b.GeneralOf(this);
+            if (gen != null && !gen.Broken && gen != this && (gen.Center - c).magnitude < 25f) target += 10f;
+            if (gen == null || gen.Gone || gen.routing) target -= 12f;
+            float ours = b.SideStrength(side), theirs = b.SideStrength(1 - side);
+            if (ours > theirs * 1.5f) target += 8f; else if (theirs > ours * 1.5f) target -= 8f;
+            int routingNear = b.units.Count(u => u.side == side && u != this && u.routing && !u.Gone && (u.Center - c).magnitude < 20f);
+            target -= 6f * routingNear;
+
+            float shock = 60f * lost / Mathf.Max(1, size);
+            if (routing)
+            {
+                bool safe = !b.FoesOf(this).Any(u => !u.Broken && (u.Center - c).magnitude < 16f);
+                morale = Mathf.Min(100f, morale + (safe ? 2.5f : 0.3f));
+                if (!shattered && safe && morale >= 45f && b.Tick - routedAt > 600)
+                {
+                    routing = false; order = 0; slots = null;
+                    foreach (var p in Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced);
+                    if (player) Messages.Message($"{ShortLabel} rally and return to the fight.", MessageTypeDefOf.PositiveEvent, false);
+                }
+                return;
+            }
+            morale = Mathf.Clamp(morale + (target - morale) * 0.12f - shock, 0f, 100f);
+            if (morale < 20f) Rout(b);
+            ApplyHediffs(b);
+        }
+
+        public void Rout(CustomBattle b)
+        {
+            if (routing) return;
+            routing = true; rallies++; routedAt = b.Tick; order = 0; slots = null; target = -1;
+            if (rallies >= 3) shattered = true;
+            morale = Mathf.Min(morale, 15f);
+            var c = Center;
+            foreach (var u in b.units)
+                if (u != this && u.side == side && !u.Broken && (u.Center - c).magnitude < 20f) u.morale -= 8f;
+            if (general)
+                foreach (var u in b.units) if (u != this && u.side == side && u.origin == origin && !u.Broken) u.morale -= 15f;
+            if (player) Messages.Message($"{ShortLabel} {(shattered ? "are shattered and flee the field!" : "are routing!")}", MessageTypeDefOf.NegativeEvent, false);
+            else if (side != b.PlayerSide) Messages.Message($"The enemy's {ShortLabel} {(shattered ? "are shattered!" : "are routing!")}", MessageTypeDefOf.PositiveEvent, false);
+        }
+
+        /// <summary>The general's rally: wavering and routing units nearby take heart.</summary>
+        public void Rally(CustomBattle b)
+        {
+            if (!general || Broken || b.Tick < rallyReady) return;
+            rallyReady = b.Tick + 3600;
+            var c = Center;
+            foreach (var u in b.units)
+            {
+                if (u.side != side || u.Gone || u.shattered || (u.Center - c).magnitude > 30f) continue;
+                u.morale = Mathf.Min(100f, u.morale + 25f);
+                if (u.routing) { u.routing = false; u.order = 0; foreach (var p in u.Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced); }
+            }
+            if (player) Messages.Message("The general rallies the men!", MessageTypeDefOf.PositiveEvent, false);
+        }
+
+        // ------------------------------------------------------------------------------------------------ hediffs
+        private static HediffDef Def(string n) => DefDatabase<HediffDef>.GetNamedSilentFail(n);
+        private static readonly string[] FormationHediffs = { null, null, "LR_ShieldWall", "LR_Testudo", "LR_Square", "LR_Wedge" };
+
+        public void ApplyHediffs(CustomBattle b = null)
+        {
+            int tick = b?.Tick ?? Find.TickManager.TicksGame;
+            var fat = Def("LR_Fatigue");
+            var charge = Def(IsCavalry ? "LR_ChargeHorse" : "LR_Charge");
+            foreach (var p in Alive)
+            {
+                for (int i = 0; i < FormationHediffs.Length; i++)
+                {
+                    if (FormationHediffs[i] == null) continue;
+                    Set(p, Def(FormationHediffs[i]), (int)formation == i ? 1f : 0f);
+                }
+                Set(p, fat, fatigue >= 0.25f ? fatigue : 0f);
+                Set(p, charge, tick < chargeUntil ? 1f : 0f);
+            }
+        }
+
+        private static void Set(Pawn p, HediffDef def, float sev)
+        {
+            if (def == null || p?.health == null) return;
+            var h = p.health.hediffSet.GetFirstHediffOfDef(def);
+            if (sev <= 0f) { if (h != null) p.health.RemoveHediff(h); return; }
+            if (h == null) { h = HediffMaker.MakeHediff(def, p); h.Severity = sev; p.health.AddHediff(h); }
+            else if (Mathf.Abs(h.Severity - sev) > 0.01f) h.Severity = sev;
+        }
+
+        // ------------------------------------------------------------------------------------------------ the AI commander
+        /// <summary>For units the player does not command: hold or advance, pick a target as a commander would.</summary>
+        public void Command(CustomBattle b, Map map)
+        {
+            if (Broken) return;
+            var c = Center;
+            var foes = b.FoesOf(this).Where(u => !u.Broken).ToList();
+            if (foes.Count == 0) { if (order != 0) Halt(); return; }
+            var nearest = foes.OrderBy(u => (u.Center - c).sqrMagnitude).First();
+            float d = (nearest.Center - c).magnitude;
+            bool defending = side == 1;
+            if (general && b.units.Any(u => u.side == side && !u.Gone && (u.morale < 35f || u.routing) && (u.Center - c).magnitude < 30f)) Rally(b);
+
+            if (defending && d > 30f && order != 2) { if (order != 1) Face(nearest); return; }
+            if (IsMissile)
+            {
+                skirmish = true;
+                if (target != nearest.id || order != 2) OrderAttack(nearest);
+                return;
+            }
+            if (IsCavalry)
+            {
+                // horse goes for archers first, then for whatever is already fighting
+                var prey = foes.Where(u => u.IsMissile).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault()
+                        ?? foes.Where(u => u.Engaged(b)).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault() ?? nearest;
+                if (fatigue > 0.8f && !Engaged(b)) { if (order != 0) Halt(); return; }
+                if (target != prey.id || order != 2) OrderAttack(prey);
+                return;
+            }
+            if (general && d > 12f)
+            {
+                // the general stays behind the line
+                var friends = b.units.Where(u => u.side == side && u != this && !u.Broken).ToList();
+                if (friends.Count > 0)
+                {
+                    var mid = Vector3.zero; foreach (var f in friends) mid += f.Center; mid /= friends.Count;
+                    var toFoe = new Vector2(nearest.Center.x - mid.x, nearest.Center.z - mid.z);
+                    var back = new Vector2(mid.x, mid.z) - toFoe.normalized * 10f;
+                    var cell = new IntVec3(Mathf.RoundToInt(back.x), 0, Mathf.RoundToInt(back.y)).ClampInsideMap(map);
+                    if (order != 1 || (cell - dest).LengthHorizontal > 6f) OrderMove(cell, toFoe, map);
+                    return;
+                }
+            }
+            if (target != nearest.id || order != 2) OrderAttack(nearest);
+        }
+
+        private void Face(BattleUnit foe)
+        {
+            var to = new Vector2(foe.Center.x - Center.x, foe.Center.z - Center.z);
+            if (to.sqrMagnitude > 0.1f) { to.Normalize(); dirX = to.x; dirZ = to.y; }
+        }
     }
+
+    // =====================================================================================================================
+    // The battle interface
+    // =====================================================================================================================
 
     [StaticConstructorOnStartup]
     public static class BattleUI
@@ -180,7 +627,7 @@ namespace AgeOfMigrations
         private static readonly Texture2D CardTex = ContentFinder<Texture2D>.Get("UI/LR_UnitCard", false);
         private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
         private static readonly Texture2D TopTex = ContentFinder<Texture2D>.Get("UI/LR_TopBar", false);
-        private static readonly Dictionary<string, Texture2D> Sym = new Dictionary<string, Texture2D>
+        internal static readonly Dictionary<string, Texture2D> Sym = new Dictionary<string, Texture2D>
         {
             { "Spear", ContentFinder<Texture2D>.Get("UI/LR_Sym_Spear", false) }, { "Sword", ContentFinder<Texture2D>.Get("UI/LR_Sym_Sword", false) },
             { "Bow", ContentFinder<Texture2D>.Get("UI/LR_Sym_Bow", false) }, { "Horse", ContentFinder<Texture2D>.Get("UI/LR_Sym_Horse", false) },
@@ -188,11 +635,14 @@ namespace AgeOfMigrations
         private static readonly Texture2D Green = SolidColorMaterials.NewSolidColorTexture(new Color(0.42f, 0.72f, 0.32f));
         private static readonly Texture2D Red = SolidColorMaterials.NewSolidColorTexture(new Color(0.78f, 0.25f, 0.2f));
         private static readonly Texture2D Ally = SolidColorMaterials.NewSolidColorTexture(new Color(0.35f, 0.55f, 0.85f));
+        private static readonly Texture2D Gold = SolidColorMaterials.NewSolidColorTexture(new Color(0.9f, 0.72f, 0.3f));
+        private static readonly Texture2D Grey = SolidColorMaterials.NewSolidColorTexture(new Color(0.6f, 0.6f, 0.6f));
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
 
         /// <summary>The screen areas the battle interface covered last frame: map clicks there are not passed to the map.</summary>
         private static readonly List<Rect> covered = new List<Rect>(), covering = new List<Rect>();
         private static float lastCardClick; private static int lastCardId = -1;
+        public static bool dragging; public static IntVec3 dragStart, dragEnd;
 
         public static bool MouseOverUI()
         {
@@ -202,7 +652,7 @@ namespace AgeOfMigrations
         private static void Cover(Rect r) => covering.Add(r);
 
         public static List<BattleUnit> Selected(CustomBattle b) =>
-            b.Mine.Where(u => u.men.Any(p => p != null && Find.Selector.IsSelected(p))).ToList();
+            b.Mine.Where(u => !u.Gone && u.men.Any(p => p != null && Find.Selector.IsSelected(p))).ToList();
 
         public static void SelectUnit(BattleUnit u, bool add)
         {
@@ -212,10 +662,10 @@ namespace AgeOfMigrations
             finally { Patch_SelectWholeUnit.busy = false; }
         }
 
-        public static BattleUnit EnemyAt(CustomBattle b, IntVec3 c)
+        public static BattleUnit UnitAt(CustomBattle b, IntVec3 c, Func<BattleUnit, bool> which)
         {
             BattleUnit best = null; float bd = 2.3f * 2.3f;
-            foreach (var u in b.Enemies)
+            foreach (var u in b.units.Where(which))
                 foreach (var p in u.Alive)
                 {
                     float d = (p.Position - c).LengthHorizontalSquared;
@@ -224,33 +674,111 @@ namespace AgeOfMigrations
             return best;
         }
 
-        /// <summary>Right-click with units selected: attack the enemy unit under the cursor, or march there in line abreast.</summary>
-        public static void Command(CustomBattle b, List<BattleUnit> sel, IntVec3 cell, Map map)
+        public static void FormationMenu(CustomBattle b, List<BattleUnit> sel)
         {
-            var foe = EnemyAt(b, cell);
-            if (foe != null)
+            sel = sel.Where(u => !u.Broken).ToList();
+            if (sel.Count == 0) return;
+            var opts = new List<FloatMenuOption>();
+            var common = BattleUnit.FormationsFor(sel[0]).Where(f => sel.All(u => BattleUnit.FormationsFor(u).Contains(f))).ToList();
+            foreach (var f in common)
             {
-                foreach (var u in sel) u.OrderAttack(foe);
-                SoundDefOf.Tick_High.PlayOneShotOnCamera();
-                return;
+                var ff = f;
+                bool on = sel.All(u => u.formation == ff);
+                opts.Add(new FloatMenuOption((on ? "✓ " : "") + BattleUnit.FormationLabel(ff) + "  —  " + BattleUnit.FormationTip(ff),
+                    () => { foreach (var u in sel) u.SetFormation(ff, Find.CurrentMap); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }));
             }
+            Find.WindowStack.Add(new FloatMenu(opts, "Formation"));
+        }
+
+        // ------------------------------------------------------------------------------------------------ orders from the map
+        /// <summary>Lays the selected units out along a line from a to e (a right-click drag), facing away from where they stand.
+        /// A plain click places them side by side, facing the way they march.</summary>
+        public static List<(BattleUnit unit, IntVec3 centre, Vector2 dir, int files)> Plan(CustomBattle b, List<BattleUnit> sel, IntVec3 a, IntVec3 e, Map map)
+        {
+            var res = new List<(BattleUnit, IntVec3, Vector2, int)>();
+            if (sel.Count == 0) return res;
             var avg = Vector3.zero;
             foreach (var u in sel) avg += u.Center;
             avg /= sel.Count;
-            var dir = new Vector2(cell.x - avg.x, cell.z - avg.z);
-            if (dir.magnitude < 3f) dir = new Vector2(sel[0].dirX, sel[0].dirZ);
-            dir.Normalize();
-            var right = new Vector2(dir.y, -dir.x);
+            var line = new Vector2(e.x - a.x, e.z - a.z);
+            Vector2 dir, right; float len;
+            var mid = new Vector2((a.x + e.x) / 2f, (a.z + e.z) / 2f);
+            if (line.magnitude >= 3f)
+            {
+                len = line.magnitude;
+                right = line.normalized;
+                dir = new Vector2(right.y, -right.x);
+                if (Vector2.Dot(new Vector2(avg.x, avg.z) - mid, dir) > 0f) { dir = -dir; right = -right; }
+            }
+            else
+            {
+                dir = new Vector2(e.x - avg.x, e.z - avg.z);
+                if (dir.magnitude < 3f) dir = sel[0].Dir;
+                dir.Normalize();
+                right = new Vector2(dir.y, -dir.x);
+                len = -1f;
+            }
             var order = sel.OrderBy(u => Vector2.Dot(new Vector2(u.Center.x - avg.x, u.Center.z - avg.z), right)).ToList();
-            float total = order.Sum(u => u.Width(u.AliveCount) + 2f), x = -total / 2f;
+            int totalMen = order.Sum(u => u.AliveCount);
+            float total = len > 0f ? len : order.Sum(u => u.Width(u.AliveCount) + 2f);
+            float x = -total / 2f;
             foreach (var u in order)
             {
-                float w = u.Width(u.AliveCount) + 2f;
-                var c = new Vector2(cell.x, cell.z) + right * (x + w / 2f);
-                u.OrderMove(new IntVec3(Mathf.RoundToInt(c.x), 0, Mathf.RoundToInt(c.y)).ClampInsideMap(map), dir, map);
+                int n = u.AliveCount;
+                float w = len > 0f ? total * n / Mathf.Max(1, totalMen) : u.Width(n) + 2f;
+                float sp = (u.formation == Formation.Loose ? 2f : 1f) + (u.IsCavalry ? 1f : 0f);
+                int files = len > 0f ? Mathf.Max(1, Mathf.RoundToInt(w / sp)) : -1;
+                var c = mid + right * (x + w / 2f);
+                res.Add((u, new IntVec3(Mathf.RoundToInt(c.x), 0, Mathf.RoundToInt(c.y)).ClampInsideMap(map), dir, files));
                 x += w;
             }
+            return res;
+        }
+
+        public static void Command(CustomBattle b, List<BattleUnit> sel, IntVec3 a, IntVec3 e, Map map)
+        {
+            sel = sel.Where(u => !u.Broken).ToList();
+            if (sel.Count == 0) return;
+            if ((e - a).LengthHorizontal < 3f)
+            {
+                var foe = UnitAt(b, e, u => u.side != b.PlayerSide && !u.Gone);
+                if (foe != null) { foreach (var u in sel) u.OrderAttack(foe); SoundDefOf.Tick_High.PlayOneShotOnCamera(); return; }
+                var own = UnitAt(b, e, u => u.player && !u.Gone);
+                if (own != null && sel.Contains(own)) { FormationMenu(b, sel); return; }
+            }
+            foreach (var (u, c, d, f) in Plan(b, sel, a, e, map)) u.OrderMove(c, d, map, f);
             SoundDefOf.Tick_Low.PlayOneShotOnCamera();
+        }
+
+        /// <summary>Drawn on the map itself: where the selected units will stand, whom they attack, how far the archers shoot.</summary>
+        public static void DrawWorld(CustomBattle b, Map map)
+        {
+            var sel = Selected(b);
+            foreach (var u in sel)
+            {
+                var c = u.CenterCell;
+                if (u.IsMissile)
+                {
+                    float r = Mathf.Min(u.Range, GenRadial.MaxRadialPatternRadius - 1f);
+                    if (r > 1f) GenDraw.DrawRadiusRing(c, r, new Color(1f, 0.82f, 0.3f));
+                }
+                if (u.order == 1)
+                {
+                    var cells = u.Slots.ToList();
+                    if (cells.Count > 0) GenDraw.DrawFieldEdges(cells, new Color(0.45f, 0.85f, 0.4f));
+                }
+                if (u.order == 2)
+                {
+                    var t = b.UnitById(u.target);
+                    if (t != null && !t.Gone) GenDraw.DrawLineBetween(u.Center, t.Center, SimpleColor.Red);
+                }
+            }
+            if (dragging && sel.Count > 0 && (dragEnd - dragStart).LengthHorizontal >= 3f)
+            {
+                var ghost = new List<IntVec3>();
+                foreach (var (u, c, d, f) in Plan(b, sel, dragStart, dragEnd, map)) ghost.AddRange(u.Cells(c, d, map, u.AliveCount, f));
+                GenDraw.DrawFieldEdges(ghost, Color.white);
+            }
         }
 
         public static void OnGUI(CustomBattle b)
@@ -261,10 +789,12 @@ namespace AgeOfMigrations
             {
                 if (Find.MainTabsRoot.OpenTab == MainButtonDefOf.Inspect) Find.MainTabsRoot.EscapeCurrentTab(false);
                 var map = Find.CurrentMap;
+                if (dragging) dragEnd = UI.MouseCell();
                 if (map != null && !WorldRendererUtility.WorldRendered) Banners(b, map);
                 TopBar(b);
                 var sel = Selected(b);
-                Cards(b, sel);
+                Cards(b, sel, map);
+                Details(b, sel);
                 TimeControls(b);
                 Keys(b, sel, map);
             }
@@ -285,25 +815,45 @@ namespace AgeOfMigrations
                 if (r.xMax < 0 || r.x > UI.screenWidth || r.yMax < 0 || r.y > UI.screenHeight) continue;
                 bool mine = u.player, friend = u.side == b.PlayerSide;
                 var col = (u.origin ?? u.faction)?.Color ?? Color.gray;
-                Widgets.DrawBoxSolid(r, new Color(0.08f, 0.07f, 0.06f, 0.85f));
+                Widgets.DrawBoxSolid(r, u.routing ? new Color(0.4f, 0.08f, 0.06f, 0.9f) : new Color(0.08f, 0.07f, 0.06f, 0.85f));
                 Widgets.DrawBoxSolid(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, 6f), col);
                 if (Sym.TryGetValue(u.Symbol, out var st) && st != null) GUI.DrawTexture(new Rect(r.x + 3f, r.y + 8f, 20f, 20f), st);
                 GUI.color = mine ? (sel.Contains(u) ? new Color(1f, 0.85f, 0.35f) : Bronze) : friend ? new Color(0.45f, 0.65f, 1f) : new Color(0.9f, 0.3f, 0.25f);
                 Widgets.DrawBox(r, sel.Contains(u) ? 2 : 1);
+                if (u.general) { Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter; Widgets.Label(new Rect(r.x, r.y - 14f, r.width, 14f), "★"); Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small; }
                 GUI.color = Color.white;
-                var bar = new Rect(r.x, r.yMax + 1f, r.width, 4f);
-                Widgets.FillableBar(bar, (float)u.AliveCount / Mathf.Max(1, u.size), mine ? Green : friend ? Ally : Red, BaseContent.BlackTex, false);
-                var hit = new Rect(r.x, r.y, r.width, r.height + 6f);
+                Widgets.FillableBar(new Rect(r.x, r.yMax + 1f, r.width, 4f), (float)u.AliveCount / Mathf.Max(1, u.size), mine ? Green : friend ? Ally : Red, BaseContent.BlackTex, false);
+                GUI.color = u.MoraleColor;
+                Widgets.FillableBar(new Rect(r.x, r.yMax + 6f, r.width, 3f), u.morale / 100f, BaseContent.WhiteTex, BaseContent.BlackTex, false);
+                GUI.color = Color.white;
+                if (u.routing)
+                {
+                    Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter; GUI.color = new Color(1f, 0.45f, 0.35f);
+                    Widgets.Label(new Rect(r.x - 30f, r.yMax + 9f, r.width + 60f, 16f), u.shattered ? "SHATTERED" : "ROUTING");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+                }
+                var hit = new Rect(r.x, r.y, r.width, r.height + 9f);
                 Cover(hit);
-                TooltipHandler.TipRegion(hit, $"{u.Label} ({(u.origin ?? u.faction)?.Name})\n{u.AliveCount}/{u.size} men  ·  {u.OrderText(b)}"
-                    + (mine ? "\n\nClick to select." : friend ? "\n\nAn allied unit." : "\n\nRight-click with your units selected to attack it."));
+                var uu = u;
+                TooltipHandler.TipRegion(hit, () => Tip(b, uu), u.id * 31 + 7);
                 var e = Event.current;
                 if (e.type == EventType.MouseDown && Mouse.IsOver(hit))
                 {
                     if (e.button == 0 && mine) { SelectUnit(u, e.shift); e.Use(); }
+                    else if (e.button == 1 && mine && sel.Contains(u)) { FormationMenu(b, sel); e.Use(); }
                     else if (e.button == 1 && !friend && sel.Count > 0) { foreach (var m in sel) m.OrderAttack(u); SoundDefOf.Tick_High.PlayOneShotOnCamera(); e.Use(); }
                 }
             }
+        }
+
+        private static string Tip(CustomBattle b, BattleUnit u)
+        {
+            var s = $"{u.Label}\n{(u.origin ?? u.faction)?.Name}\n\n{u.AliveCount}/{u.size} men  ·  {u.OrderText(b)}\nMorale: {u.MoraleText}  ·  {u.FatigueText}\nFormation: {BattleUnit.FormationLabel(u.formation)}";
+            if (u.ammoMax > 0) s += $"\nAmmunition: {u.ammo}/{u.ammoMax}";
+            s += $"\nKills: {u.Kills}";
+            if (u.player) s += "\n\nClick to select. With it selected, right-click it for formations.";
+            else if (u.side != b.PlayerSide) s += "\n\nRight-click with your units selected to attack it.";
+            return s;
         }
 
         // ------------------------------------------------------------------------------------------------ balance of power
@@ -313,8 +863,9 @@ namespace AgeOfMigrations
             var r = new Rect((UI.screenWidth - W) / 2f, 4f, W, H);
             Cover(r);
             if (TopTex != null) GUI.DrawTexture(r, TopTex); else Page_ChooseFaction.Panel(r);
-            int ours = b.units.Where(u => u.side == b.PlayerSide).Sum(u => u.AliveCount);
-            int theirs = b.Enemies.Sum(u => u.AliveCount);
+            float ours = b.SideStrength(b.PlayerSide), theirs = b.SideStrength(1 - b.PlayerSide);
+            int menOurs = b.units.Where(u => u.side == b.PlayerSide && !u.routing).Sum(u => u.AliveCount);
+            int menTheirs = b.units.Where(u => u.side != b.PlayerSide && !u.routing).Sum(u => u.AliveCount);
             var me = b.Mine.FirstOrDefault()?.origin;
             var foe = b.Enemies.FirstOrDefault()?.origin;
             if (me != null) { GUI.color = me.Color; GUI.DrawTexture(new Rect(r.x + 26f, r.y + 10f, 36f, 36f), me.def.FactionIcon, ScaleMode.ScaleToFit); }
@@ -322,27 +873,27 @@ namespace AgeOfMigrations
             GUI.color = Color.white;
             var bar = new Rect(r.x + 76f, r.y + 22f, W - 152f, 14f);
             Widgets.DrawBoxSolid(bar, Color.black);
-            float frac = ours + theirs > 0 ? (float)ours / (ours + theirs) : 0.5f;
+            float frac = ours + theirs > 0 ? ours / (ours + theirs) : 0.5f;
             GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * frac, bar.height), Green);
             GUI.DrawTexture(new Rect(bar.x + bar.width * frac, bar.y, bar.width * (1f - frac), bar.height), Red);
             GUI.color = Bronze; Widgets.DrawBox(bar, 1); GUI.color = Color.white;
             Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.MiddleLeft; Widgets.Label(new Rect(bar.x, bar.yMax, 200f, 22f), $"{ours} men");
-            Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(new Rect(bar.xMax - 200f, bar.yMax, 200f, 22f), $"{theirs} men");
-            int secs = Mathf.Max(0, (Find.TickManager.TicksGame - b.startTick) / 60);
+            Text.Anchor = TextAnchor.MiddleLeft; Widgets.Label(new Rect(bar.x, bar.yMax, 200f, 22f), $"{menOurs} men");
+            Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(new Rect(bar.xMax - 200f, bar.yMax, 200f, 22f), $"{menTheirs} men");
+            int secs = Mathf.Max(0, (b.Tick - b.startTick) / 60);
             Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
             Widgets.Label(new Rect(bar.x, bar.yMax, bar.width, 22f), $"{secs / 60}:{secs % 60:00}");
             Widgets.Label(new Rect(bar.x, r.y + 1f, bar.width, 22f), b.playerAttacks ? "You are attacking" : "You are defending");
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
-            TooltipHandler.TipRegion(bar, "The balance of power: men still standing on your side and on the enemy's.");
+            TooltipHandler.TipRegion(bar, "The balance of power: the strength and spirit of the units still fighting on each side.");
         }
 
         // ------------------------------------------------------------------------------------------------ unit cards and orders
-        private static void Cards(CustomBattle b, List<BattleUnit> sel)
+        private static void Cards(CustomBattle b, List<BattleUnit> sel, Map map)
         {
             var mine = b.Mine.ToList();
             if (mine.Count == 0) return;
-            const float cw = 76f, ch = 108f, gap = 6f;
+            const float cw = 76f, ch = 112f, gap = 6f;
             float pw = mine.Count * (cw + gap) - gap + 32f;
             var panel = new Rect((UI.screenWidth - pw) / 2f, UI.screenHeight - ch - 30f, pw, ch + 26f);
             Cover(panel);
@@ -356,14 +907,32 @@ namespace AgeOfMigrations
                 if (face != null)
                     GUI.DrawTexture(new Rect(r.x + 4f, r.y + 6f, cw - 8f, cw - 2f), PortraitsCache.Get(face, new Vector2(cw - 8f, cw - 2f), Rot4.South, default(Vector3), 1.05f));
                 if (Sym.TryGetValue(u.Symbol, out var st) && st != null) GUI.DrawTexture(new Rect(r.xMax - 24f, r.y + 3f, 21f, 21f), st);
+                if (u.general) { Text.Font = GameFont.Small; GUI.color = new Color(1f, 0.85f, 0.35f); Widgets.Label(new Rect(r.x + 5f, r.y + 2f, 20f, 22f), "★"); GUI.color = Color.white; }
                 Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
-                Widgets.Label(new Rect(r.x + 1f, r.y + cw + 2f, r.width - 2f, 16f), u.Label.Truncate(cw - 4f));
-                Widgets.FillableBar(new Rect(r.x + 5f, r.yMax - 13f, r.width - 10f, 8f), (float)u.AliveCount / Mathf.Max(1, u.size), Green, BaseContent.BlackTex, false);
+                Widgets.Label(new Rect(r.x + 1f, r.y + cw - 1f, r.width - 2f, 16f), $"{u.AliveCount}  {u.ShortLabel}".Truncate(cw - 4f));
                 Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
-                if (u.Gone) { Widgets.DrawBoxSolid(r, new Color(0f, 0f, 0f, 0.6f)); }
+                Widgets.FillableBar(new Rect(r.x + 5f, r.yMax - 20f, r.width - 10f, 6f), (float)u.AliveCount / Mathf.Max(1, u.size), Green, BaseContent.BlackTex, false);
+                GUI.color = u.MoraleColor;
+                Widgets.FillableBar(new Rect(r.x + 5f, r.yMax - 13f, r.width - 10f, 4f), u.morale / 100f, BaseContent.WhiteTex, BaseContent.BlackTex, false);
+                GUI.color = Color.white;
+                if (u.ammoMax > 0) Widgets.FillableBar(new Rect(r.x + 5f, r.yMax - 8f, r.width - 10f, 3f), (float)u.ammo / u.ammoMax, Gold, BaseContent.BlackTex, false);
+                if (u.Gone || u.routing)
+                {
+                    Widgets.DrawBoxSolid(r, new Color(u.routing && !u.Gone ? 0.35f : 0f, 0f, 0f, 0.55f));
+                    Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 0.5f, 0.4f);
+                    Widgets.Label(r, u.Gone ? "DESTROYED" : u.shattered ? "SHATTERED" : "ROUTING");
+                    GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+                }
                 if (sel.Contains(u)) { GUI.color = new Color(1f, 0.85f, 0.35f); Widgets.DrawBox(r.ExpandedBy(2f), 2); GUI.color = Color.white; }
                 else if (Mouse.IsOver(r)) Widgets.DrawHighlight(r);
-                TooltipHandler.TipRegion(r, $"{u.Label}\n{u.AliveCount}/{u.size} men  ·  {u.OrderText(b)}\n\nClick to select, shift-click to add, double-click to look at it.");
+                var uu = u;
+                TooltipHandler.TipRegion(r, () => Tip(b, uu) + "\nDouble-click to look at it. Right-click for formations.", u.id * 31 + 9);
+                if (!u.Gone && Event.current.type == EventType.MouseDown && Event.current.button == 1 && Mouse.IsOver(r))
+                {
+                    if (!sel.Contains(u)) SelectUnit(u, false);
+                    FormationMenu(b, Selected(b));
+                    Event.current.Use();
+                }
                 if (!u.Gone && Widgets.ButtonInvisible(r))
                 {
                     SelectUnit(u, Event.current.shift);
@@ -374,31 +943,75 @@ namespace AgeOfMigrations
             }
 
             // the orders, above the cards
-            var row = new Rect(panel.x, panel.y - 36f, Mathf.Max(panel.width, 560f), 32f);
+            bool any = sel.Count > 0;
+            var gen = sel.FirstOrDefault(u => u.general);
+            bool missiles = any && sel.Any(u => u.ammoMax > 0);
+            bool allRun = any && sel.All(u => u.run), allSk = any && sel.All(u => u.skirmish);
+            bool fireOn = any && sel.All(u => u.Alive.All(p => p.drafter?.FireAtWill != false));
+            var buttons = new List<(string label, string tip, Action act, bool on)>
+            {
+                ("Halt (H)", "Stop where they stand.", () => { foreach (var u in sel) u.Halt(); }, any),
+                ("Charge (C)", "Attack the nearest enemy unit.", () => Charge(b, sel), any),
+                ("Formation (F)", "Line, loose order, shield wall, testudo, square or wedge. Also: right-click a selected unit.", () => FormationMenu(b, sel), any),
+                (allRun ? "Walk (R)" : "Run (R)", "Running is quicker but tires the men.", () => { foreach (var u in sel) u.run = !allRun; }, any),
+                (allSk ? "Stand (S)" : "Skirmish (S)", "Missile troops fall back from enemies that come too close.", () => { foreach (var u in sel) u.skirmish = !allSk; }, missiles),
+                (fireOn ? "Hold fire" : "Fire at will", "Whether missile troops shoot at enemies in range on their own.",
+                    () => { foreach (var u in sel) foreach (var p in u.Alive) if (p.drafter != null) p.drafter.FireAtWill = !fireOn; }, missiles),
+                ("Rally (G)", gen == null ? "Select your general (★) to rally the men." : b.Tick < gen.rallyReady ? $"The general can rally again in {(gen.rallyReady - b.Tick) / 60} s." : "The general rallies wavering and routing units within 30 cells.",
+                    () => gen?.Rally(b), gen != null && b.Tick >= gen.rallyReady),
+                ("Select all", "Select your whole army (Ctrl+A).", () => { Find.Selector.ClearSelection(); foreach (var u in b.Mine) if (!u.Gone) SelectUnit(u, true); }, true),
+            };
+            var row = new Rect(0f, panel.y - 34f, Mathf.Max(panel.width, 840f), 30f);
             row.x = (UI.screenWidth - row.width) / 2f;
             Cover(row);
-            float bw = (row.width - 4f * 6f) / 5f, x = row.x;
-            bool any = sel.Count > 0;
-            bool Btn(string label, string tip)
+            float bw = (row.width - (buttons.Count - 1) * 4f) / buttons.Count;
+            for (int i = 0; i < buttons.Count; i++)
             {
-                var br = new Rect(x, row.y, bw, row.height);
-                x += bw + 6f;
-                TooltipHandler.TipRegion(br, tip);
-                return Widgets.ButtonText(br, label, true, true, any || label == "Select all");
+                var br = new Rect(row.x + i * (bw + 4f), row.y, bw, row.height);
+                TooltipHandler.TipRegion(br, buttons[i].tip);
+                if (Widgets.ButtonText(br, buttons[i].label, true, true, buttons[i].on) && buttons[i].on) { buttons[i].act(); SoundDefOf.Click.PlayOneShotOnCamera(); }
             }
-            if (Btn("Halt (H)", "Stop where they stand.") && any) foreach (var u in sel) u.Halt();
-            if (Btn("Charge (C)", "Attack the nearest enemy unit.") && any) Charge(b, sel);
-            bool loose = any && sel.All(u => u.loose);
-            if (Btn(loose ? "Close order (F)" : "Loose order (F)", "Spread the ranks out against arrows, or close them up for the melee.") && any)
-                foreach (var u in sel) u.loose = !loose;
-            bool fire = any && sel.All(u => u.Alive.All(p => p.drafter?.FireAtWill != false));
-            if (Btn(fire ? "Hold fire" : "Fire at will", "Whether missile troops shoot at enemies in range on their own.") && any)
-                foreach (var u in sel) foreach (var p in u.Alive) if (p.drafter != null) p.drafter.FireAtWill = !fire;
-            if (Btn("Select all", "Select your whole army (Ctrl+A)."))
+        }
+
+        /// <summary>The panel of the selected unit, bottom left, as in Attila.</summary>
+        private static void Details(CustomBattle b, List<BattleUnit> sel)
+        {
+            if (sel.Count == 0) return;
+            var r = new Rect(12f, UI.screenHeight - 206f, 300f, 194f);
+            Cover(r);
+            Page_ChooseFaction.Panel(r);
+            var inner = r.ContractedBy(12f);
+            if (sel.Count > 1)
             {
-                Find.Selector.ClearSelection();
-                foreach (var u in b.Mine) SelectUnit(u, true);
+                Text.Font = GameFont.Medium; Widgets.Label(new Rect(inner.x, inner.y, inner.width, 30f), $"{sel.Count} units selected");
+                Text.Font = GameFont.Small; GUI.color = Bronze;
+                Widgets.Label(new Rect(inner.x, inner.y + 34f, inner.width, 130f),
+                    $"{sel.Sum(u => u.AliveCount)} men\nMorale: {sel.Average(u => u.morale):F0}\nKills: {sel.Sum(u => u.Kills)}\n\nRight-click-drag on the ground to draw the line they form up on.");
+                GUI.color = Color.white;
+                return;
             }
+            var x = sel[0];
+            if (Sym.TryGetValue(x.Symbol, out var st) && st != null) GUI.DrawTexture(new Rect(inner.x, inner.y, 30f, 30f), st);
+            Text.Font = GameFont.Small;
+            Widgets.Label(new Rect(inner.x + 36f, inner.y, inner.width - 36f, 22f), x.Label.Truncate(inner.width - 36f));
+            GUI.color = Bronze; Text.Font = GameFont.Tiny;
+            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}");
+            Text.Font = GameFont.Small; GUI.color = Color.white;
+            float y = inner.y + 40f;
+            void Bar(string label, float f, Texture2D tex, string value)
+            {
+                Widgets.Label(new Rect(inner.x, y, 80f, 22f), label);
+                Widgets.FillableBar(new Rect(inner.x + 82f, y + 5f, inner.width - 160f, 12f), Mathf.Clamp01(f), tex, BaseContent.BlackTex, false);
+                Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(new Rect(inner.xMax - 76f, y, 76f, 22f), value); Text.Anchor = TextAnchor.UpperLeft;
+                y += 24f;
+            }
+            Bar("Men", (float)x.AliveCount / Mathf.Max(1, x.size), Green, $"{x.AliveCount}/{x.size}");
+            GUI.color = x.MoraleColor; Bar("Morale", x.morale / 100f, BaseContent.WhiteTex, x.MoraleText); GUI.color = Color.white;
+            Bar("Fatigue", x.fatigue, Grey, x.FatigueText);
+            if (x.ammoMax > 0) Bar("Ammo", (float)x.ammo / x.ammoMax, Gold, $"{x.ammo}");
+            GUI.color = Bronze;
+            Widgets.Label(new Rect(inner.x, y, inner.width, 22f), $"Kills: {x.Kills}   ·   {x.OrderText(b)}");
+            GUI.color = Color.white;
         }
 
         private static void Charge(CustomBattle b, List<BattleUnit> sel)
@@ -406,7 +1019,7 @@ namespace AgeOfMigrations
             foreach (var u in sel)
             {
                 var c = u.Center;
-                var foe = b.Enemies.Where(e => !e.Gone).OrderBy(e => (e.Center - c).sqrMagnitude).FirstOrDefault();
+                var foe = b.FoesOf(u).Where(e => !e.Broken).OrderBy(e => (e.Center - c).sqrMagnitude).FirstOrDefault();
                 if (foe != null) u.OrderAttack(foe);
             }
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
@@ -426,10 +1039,10 @@ namespace AgeOfMigrations
                 var tex = TexButton.SpeedButtonTextures[(int)Speeds[i]];
                 if (Widgets.ButtonImage(br.ContractedBy(3f), tex)) { Find.TickManager.CurTimeSpeed = Speeds[i]; SoundDefOf.Click.PlayOneShotOnCamera(); }
             }
-            if (Widgets.ButtonText(new Rect(r.x + 10f, r.y + 40f, r.width - 20f, 24f), b.over ? "Leave the field" : "Concede the battle"))
+            if (Widgets.ButtonText(new Rect(r.x + 10f, r.y + 40f, r.width - 20f, 24f), b.over ? "Battle results" : "Concede the battle"))
             {
-                if (b.over) GenScene.GoToMainMenu();
-                else Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("Concede the battle and return to the main menu?", () => GenScene.GoToMainMenu(), true));
+                if (b.over) Find.WindowStack.Add(new Dialog_BattleResults(b));
+                else Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("Concede the battle?", () => b.Finish(false), true));
             }
         }
 
@@ -441,11 +1054,81 @@ namespace AgeOfMigrations
             if (KeyBindingDefOf.TimeSpeed_Fast.KeyDownEvent) { Find.TickManager.CurTimeSpeed = TimeSpeed.Fast; e.Use(); return; }
             if (KeyBindingDefOf.TimeSpeed_Superfast.KeyDownEvent) { Find.TickManager.CurTimeSpeed = TimeSpeed.Superfast; e.Use(); return; }
             if (e.type != EventType.KeyDown || Find.WindowStack.WindowsForcePause) return;
-            if (e.keyCode == KeyCode.A && e.control) { Find.Selector.ClearSelection(); foreach (var u in b.Mine) SelectUnit(u, true); e.Use(); }
-            else if (sel.Count == 0) return;
-            else if (e.keyCode == KeyCode.H) { foreach (var u in sel) u.Halt(); e.Use(); }
-            else if (e.keyCode == KeyCode.C) { Charge(b, sel); e.Use(); }
-            else if (e.keyCode == KeyCode.F) { bool loose = sel.All(u => u.loose); foreach (var u in sel) u.loose = !loose; e.Use(); }
+            if (e.keyCode == KeyCode.A && e.control) { Find.Selector.ClearSelection(); foreach (var u in b.Mine) if (!u.Gone) SelectUnit(u, true); e.Use(); return; }
+            if (sel.Count == 0) return;
+            switch (e.keyCode)
+            {
+                case KeyCode.H: foreach (var u in sel) u.Halt(); break;
+                case KeyCode.C: Charge(b, sel); break;
+                case KeyCode.F: FormationMenu(b, sel); break;
+                case KeyCode.R: { bool r = sel.All(u => u.run); foreach (var u in sel) u.run = !r; break; }
+                case KeyCode.S: { bool s = sel.All(u => u.skirmish); foreach (var u in sel) u.skirmish = !s; break; }
+                case KeyCode.G: sel.FirstOrDefault(u => u.general)?.Rally(b); break;
+                default: return;
+            }
+            e.Use();
+        }
+    }
+
+    /// <summary>The end of the battle: how decisive it was, and what each side lost.</summary>
+    public class Dialog_BattleResults : Window
+    {
+        private readonly CustomBattle b;
+        private Vector2 scroll;
+        public Dialog_BattleResults(CustomBattle b) { this.b = b; forcePause = true; doCloseX = true; absorbInputAroundWindow = true; }
+        public override Vector2 InitialSize => new Vector2(780f, 640f);
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
+            GUI.color = b.won ? new Color(1f, 0.85f, 0.45f) : new Color(1f, 0.5f, 0.4f);
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 40f), b.ResultTitle);
+            GUI.color = Color.white; Text.Font = GameFont.Small;
+            int secs = Mathf.Max(0, (b.endTick - b.startTick) / 60);
+            Widgets.Label(new Rect(0f, 40f, inRect.width, 24f), $"The battle lasted {secs / 60}:{secs % 60:00}.");
+            Text.Anchor = TextAnchor.UpperLeft;
+
+            float y = 76f;
+            for (int side = 0; side < 2; side++)
+            {
+                bool ours = side == b.PlayerSide;
+                var list = b.units.Where(u => u.side == side).ToList();
+                int start = list.Sum(u => u.size);
+                int standing = list.Sum(u => u.routing ? 0 : u.AliveCount);
+                int fled = list.Sum(u => u.men.Count(p => p != null && !p.Dead && !p.Spawned) + (u.routing ? u.AliveCount : 0));
+                int fallen = Mathf.Max(0, start - standing - fled);
+                GUI.color = ours ? new Color(0.55f, 0.85f, 0.45f) : new Color(0.95f, 0.45f, 0.38f);
+                Widgets.Label(new Rect(0f, y, inRect.width, 24f), (ours ? "Your side" : "The enemy") + (side == 0 ? " (attackers)" : " (defenders)"));
+                GUI.color = Color.white;
+                Widgets.Label(new Rect(20f, y + 22f, inRect.width, 24f), $"{start} men at the start   ·   {fallen} fallen   ·   {fled} fled   ·   {standing} still standing   ·   {list.Sum(u => u.Kills)} kills");
+                y += 56f;
+            }
+
+            Widgets.DrawLineHorizontal(0f, y, inRect.width);
+            y += 8f;
+            Widgets.Label(new Rect(0f, y, 300f, 24f), "Your units");
+            y += 26f;
+            var mine = b.Mine.ToList();
+            var outer = new Rect(0f, y, inRect.width, inRect.height - y - 50f);
+            var view = new Rect(0f, 0f, outer.width - 16f, mine.Count * 30f);
+            Widgets.BeginScrollView(outer, ref scroll, view);
+            for (int i = 0; i < mine.Count; i++)
+            {
+                var u = mine[i];
+                var r = new Rect(0f, i * 30f, view.width, 28f);
+                if (i % 2 == 0) Widgets.DrawLightHighlight(r);
+                if (BattleUI.Sym.TryGetValue(u.Symbol, out var st) && st != null) GUI.DrawTexture(new Rect(r.x + 4f, r.y + 2f, 24f, 24f), st);
+                Text.Anchor = TextAnchor.MiddleLeft;
+                Widgets.Label(new Rect(r.x + 36f, r.y, 290f, r.height), u.Label);
+                Widgets.Label(new Rect(r.x + 330f, r.y, 120f, r.height), $"{u.AliveCount}/{u.size} men");
+                Widgets.Label(new Rect(r.x + 450f, r.y, 90f, r.height), $"{u.Kills} kills");
+                Widgets.Label(new Rect(r.x + 540f, r.y, 180f, r.height), u.Gone ? "destroyed" : u.shattered ? "shattered" : u.routing ? "routed" : u.MoraleText.ToLower());
+                Text.Anchor = TextAnchor.UpperLeft;
+            }
+            Widgets.EndScrollView();
+
+            if (Widgets.ButtonText(new Rect(0f, inRect.height - 40f, 220f, 40f), "Stay on the field")) Close();
+            if (Widgets.ButtonText(new Rect(inRect.width - 220f, inRect.height - 40f, 220f, 40f), "Main menu")) GenScene.GoToMainMenu();
         }
     }
 
@@ -467,7 +1150,7 @@ namespace AgeOfMigrations
         }
     }
 
-    /// <summary>Right-click orders units instead of single men; clicks on the battle interface do not reach the map.</summary>
+    /// <summary>Right-click (or right-click-drag) orders units instead of single men; clicks on the battle interface do not reach the map.</summary>
     [HarmonyPatch(typeof(Selector), nameof(Selector.SelectorOnGUI))]
     public static class Patch_BattleClicks
     {
@@ -475,21 +1158,62 @@ namespace AgeOfMigrations
         {
             if (!CustomBattle.Active) return true;
             var e = Event.current;
-            if (e.isMouse && BattleUI.MouseOverUI()) return false;
-            if (e.type == EventType.MouseDown && e.button == 1)
+            var b = CustomBattle.Get;
+            var map = Find.CurrentMap;
+            if (BattleUI.dragging)
             {
-                var b = CustomBattle.Get;
-                var sel = BattleUI.Selected(b);
-                var map = Find.CurrentMap;
-                if (sel.Count > 0 && map != null)
+                if (e.rawType == EventType.MouseUp && e.button == 1)
+                {
+                    BattleUI.dragging = false;
+                    var sel = BattleUI.Selected(b);
+                    var end = UI.MouseCell();
+                    if (map != null && sel.Count > 0 && BattleUI.dragStart.InBounds(map))
+                        BattleUI.Command(b, sel, BattleUI.dragStart, end.InBounds(map) ? end : BattleUI.dragStart, map);
+                    e.Use();
+                    return false;
+                }
+                if (!Input.GetMouseButton(1)) BattleUI.dragging = false;
+                if (e.isMouse) { if (e.type == EventType.MouseDrag) e.Use(); return false; }
+            }
+            if (e.isMouse && BattleUI.MouseOverUI()) return false;
+            if (e.type == EventType.MouseDown && e.button == 1 && map != null)
+            {
+                if (BattleUI.Selected(b).Count > 0)
                 {
                     var cell = UI.MouseCell();
-                    if (cell.InBounds(map)) BattleUI.Command(b, sel, cell, map);
+                    if (cell.InBounds(map)) { BattleUI.dragging = true; BattleUI.dragStart = cell; BattleUI.dragEnd = cell; }
                     e.Use();
                     return false;
                 }
             }
             return true;
+        }
+    }
+
+    /// <summary>Missile troops carry a limited store of arrows and javelins, counted per unit.</summary>
+    [HarmonyPatch(typeof(Verb_LaunchProjectile), "TryCastShot")]
+    public static class Patch_BattleAmmo
+    {
+        public static bool Prefix(Verb_LaunchProjectile __instance, ref bool __result)
+        {
+            if (!CustomBattle.Active) return true;
+            var u = CustomBattle.Get.UnitOf(__instance.CasterPawn);
+            if (u == null || u.ammoMax <= 0 || u.ammo > 0) return true;
+            __result = false;
+            return false;
+        }
+
+        public static void Postfix(Verb_LaunchProjectile __instance, bool __result)
+        {
+            if (!__result || !CustomBattle.Active) return;
+            var u = CustomBattle.Get.UnitOf(__instance.CasterPawn);
+            if (u == null || u.ammoMax <= 0) return;
+            u.ammo = Mathf.Max(0, u.ammo - 1);
+            if (u.ammo == 0)
+            {
+                foreach (var p in u.Alive) if (p.drafter != null) p.drafter.FireAtWill = false;
+                if (u.player) Messages.Message($"{u.ShortLabel} are out of ammunition and will fight hand to hand.", MessageTypeDefOf.CautionInput, false);
+            }
         }
     }
 
@@ -510,5 +1234,17 @@ namespace AgeOfMigrations
     public static class Patch_BattleNoAlerts
     {
         public static bool Prefix() => !CustomBattle.Active;
+    }
+
+    /// <summary>Draws the formation lines, target lines and missile ranges on the battle map.</summary>
+    public class MapComponent_BattleDraw : MapComponent
+    {
+        public MapComponent_BattleDraw(Map map) : base(map) { }
+        public override void MapComponentUpdate()
+        {
+            if (!CustomBattle.Active || map != Find.CurrentMap || WorldRendererUtility.WorldRendered) return;
+            try { BattleUI.DrawWorld(CustomBattle.Get, map); }
+            catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle overlay: " + e, 77313); }
+        }
     }
 }
