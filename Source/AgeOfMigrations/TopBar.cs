@@ -98,18 +98,18 @@ namespace AgeOfMigrations
                 {
                     // the realm's accounts, per turn
                     int inc = camp.Income, food = camp.FoodSurplus;
-                    Slot(new Rect(x0, 2f, slot, rowH), ThingDefOf.Silver.uiIcon, camp.treasury.ToString("N0"), Color.white,
+                    Slot(new Rect(x0, 2f, slot, rowH), Icons.Gold, camp.treasury.ToString("N0"), Color.white,
                         $"Treasury of the {camp.ruled.def.label}: {camp.treasury:N0} gold.");
-                    Slot(new Rect(x0 + slot, 2f, slot, rowH), TopBarTex.Income, inc.ToString("+#,0;-#,0;0"),
+                    Slot(new Rect(x0 + slot, 2f, slot, rowH), Icons.Income, inc.ToString("+#,0;-#,0;0"),
                         inc >= 0 ? new Color(0.55f, 0.85f, 0.45f) : new Color(0.95f, 0.4f, 0.32f),
                         $"Income per turn: {inc:+#,0;-#,0;0} gold (taxes and buildings, less upkeep).");
                     var hayc = DefDatabase<ThingDef>.GetNamedSilentFail("Hay");
-                    Slot(new Rect(x0 + 2 * slot, 2f, slot, rowH), hayc?.uiIcon, food.ToString("+#,0;-#,0;0"),
+                    Slot(new Rect(x0 + 2 * slot, 2f, slot, rowH), Icons.Food, food.ToString("+#,0;-#,0;0"),
                         food >= 0 ? Color.white : new Color(0.95f, 0.45f, 0.35f),
                         $"Food surplus per turn: {food:+#,0;-#,0;0}. With a shortage, your settlements stop growing.");
-                    Slot(new Rect(x0 + 3 * slot, 2f, slot, rowH), TopBarTex.Manpower, camp.manpower.ToString("N0"), Color.white,
+                    Slot(new Rect(x0 + 3 * slot, 2f, slot, rowH), Icons.Manpower, camp.manpower.ToString("N0"), Color.white,
                         $"Manpower: {camp.manpower:N0} men available to raise armies, +{camp.ManpowerPerTurn} a turn.");
-                    Slot(new Rect(x0 + 4 * slot, 2f, slot, rowH), TopBarTex.Year, camp.Year + " AD", Color.white,
+                    Slot(new Rect(x0 + 4 * slot, 2f, slot, rowH), Icons.Year, camp.Year + " AD", Color.white,
                         $"{camp.Season} of the year {camp.Year}. Turn {camp.turn + 1}.");
                     BlockClicks(r);
                     if (AoMMod.Settings?.showBottomBar ?? true) BottomBar();

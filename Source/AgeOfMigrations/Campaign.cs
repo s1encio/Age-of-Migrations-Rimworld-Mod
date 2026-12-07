@@ -54,24 +54,35 @@ namespace AgeOfMigrations
     }
 
     /// <summary>One settlement of the ruled faction, as a province.</summary>
+    /// <summary>A settlement you rule, in the manner of Rome: Total War. Its population grows each season; when it reaches
+    /// the mark for the next size, the settlement itself (the first slot) can be upgraded, which opens another building slot.</summary>
     public class Holding : IExposable
     {
+        public const int MaxLevel = 6;
+        /// <summary>Population needed before a settlement can be raised to each level (index = level).</summary>
+        public static readonly int[] PopulationFor = { 0, 0, 400, 2000, 6000, 12000, 24000 };
+
         public Settlement settlement;
         public int level = 1;
-        public float growth;
+        public float growth;                       // (old saves)
+        public int population;
+        public int upgradeTurns;                   // > 0 while the settlement itself is being raised to the next size
         public List<ProvinceBuildingDef> slots = new List<ProvinceBuildingDef>();
         public int buildSlot = -1, turnsLeft;
         public ProvinceBuildingDef building;
         public List<ArmyUnit> garrison = new List<ArmyUnit>();
         public List<RecruitOrder> recruiting = new List<RecruitOrder>();
 
-        public int SlotCount => Mathf.Clamp(level + 1, 2, 6);
+        /// <summary>Building slots besides the settlement itself: one for every size it has reached.</summary>
+        public int SlotCount => Mathf.Clamp(level, 1, MaxLevel);
 
         public void ExposeData()
         {
             Scribe_References.Look(ref settlement, "settlement");
             Scribe_Values.Look(ref level, "level", 1);
             Scribe_Values.Look(ref growth, "growth");
+            Scribe_Values.Look(ref population, "population");
+            Scribe_Values.Look(ref upgradeTurns, "upgradeTurns");
             Scribe_Collections.Look(ref slots, "slots", LookMode.Def);
             Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
             Scribe_Values.Look(ref turnsLeft, "turnsLeft");
@@ -83,6 +94,8 @@ namespace AgeOfMigrations
                 if (slots == null) slots = new List<ProvinceBuildingDef>();
                 if (garrison == null) garrison = new List<ArmyUnit>();
                 if (recruiting == null) recruiting = new List<RecruitOrder>();
+                level = Mathf.Clamp(level, 1, MaxLevel);
+                if (population <= 0) population = Mathf.Max(300, PopulationFor[level] + 400 * level);
             }
         }
 
@@ -91,17 +104,35 @@ namespace AgeOfMigrations
             while (slots.Count < SlotCount) slots.Add(null);
         }
 
-        public IEnumerable<ProvinceBuildingDef> Built => slots.Where(b => b != null);
+        public IEnumerable<ProvinceBuildingDef> Built => slots.Take(SlotCount).Where(b => b != null);
 
-        // per-turn yields of this province
-        public int Gold => 20 * level + Built.Sum(b => b.gold - b.upkeep);
-        public int Research => Built.Sum(b => b.research);
-        public int Food => 2 - 2 * level + Built.Sum(b => b.food);
-        public int Manpower => 2 + Built.Sum(b => b.manpower);
-        public int Order => 2 - level + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0);
+        public bool Upgrading => upgradeTurns > 0;
+        public int NextPopulation => level >= MaxLevel ? 0 : PopulationFor[level + 1];
+        public bool CanGrowNow => level < MaxLevel && population >= NextPopulation;
+        public int UpgradeCost => 300 * (level + 1) * level / 2 + 200;
+        public int UpgradeTurns => level + 1;
+
+        /// <summary>The province bonus: all its cities in your hands.</summary>
+        public bool WholeProvince => Provinces.HeldWhole(settlement, settlement?.Faction);
+
+        // per-turn yields of this settlement
+        public int Gold => Mathf.RoundToInt((8 * level + population / 250 + Built.Sum(b => b.gold - b.upkeep)) * (WholeProvince ? 1.2f : 1f));
+        public int Research => Built.Sum(b => b.research) + population / 8000;
+        public int Food => 3 - population / 2500 + Built.Sum(b => b.food);
+        public int Manpower => 1 + population / 1500 + Built.Sum(b => b.manpower);
+        public int Order => 3 - population / 5000 + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0) + (WholeProvince ? 2 : 0);
         public int Defense => level + Built.Sum(b => b.defense);
         public int Growth => 1 + Built.Sum(b => b.growth);
-        public float GrowthNeeded => 3f + level * 2f;
+
+        /// <summary>Growth of the population per season, in percent.</summary>
+        public float GrowthRate(WorldComponent_Campaign c)
+        {
+            float r = 0.6f + 0.5f * Growth + 0.4f * (c?.TechGrowth ?? 0);
+            r -= population / 20000f;                      // squalor in the great cities
+            if (Order < 0) r += Order * 0.5f;
+            if ((c?.lastFood ?? 0) < 0) r = Mathf.Min(r, -1f);
+            return r;
+        }
     }
 
     public class RecruitOrder : IExposable
@@ -200,10 +231,14 @@ namespace AgeOfMigrations
             foreach (var s in Find.WorldObjects.Settlements)
             {
                 if (s.Faction != ruled || holdings.Any(h => h.settlement == s)) continue;
-                int level = GameComponent_RomanCapitals.IsCapital(s, out _) ? 4
-                    : SettlementKinds.TryGet(s, out bool camp, out _) && camp ? 1 : 3;
-                var h = new Holding { settlement = s, level = level };
+                bool capital = GameComponent_RomanCapitals.IsCapital(s, out _);
+                bool camp = !capital && SettlementKinds.TryGet(s, out bool cp, out _) && cp;
+                uint hash = unchecked((uint)s.ID * 2654435761u);
+                int level = capital ? 5 : camp ? 1 : ((hash >> 7) % 4 == 0 ? 4 : 3);
+                int lo = Holding.PopulationFor[level], hi = level >= Holding.MaxLevel ? lo * 2 : Holding.PopulationFor[level + 1];
+                var h = new Holding { settlement = s, level = level, population = camp ? 250 + (int)(hash % 200) : lo + (int)((hash >> 3) % (uint)Mathf.Max(1, (hi - lo) * 8 / 10)) + 200 };
                 h.EnsureSlots();
+                if (!camp && Provinces.Civilised(s)) StarterBuildings(h, capital, hash);
                 if (initial && level >= 3)
                 {
                     var units = UnitsFor(ruled).Where(u => u.barracksTier == 1 && u.requiresTech.NullOrEmpty()).ToList();
@@ -214,6 +249,43 @@ namespace AgeOfMigrations
                 }
                 holdings.Add(h);
             }
+        }
+
+        /// <summary>The towns of Rome and Persia stand already built up; not every one, and the greater ones more so.</summary>
+        private static void StarterBuildings(Holding h, bool capital, uint hash)
+        {
+            ProvinceBuildingDef B(string n) => DefDatabase<ProvinceBuildingDef>.GetNamedSilentFail(n);
+            bool Roll(int bit, int pct) => ((hash >> bit) % 100) < pct;
+            var list = new List<ProvinceBuildingDef>();
+            int lv = h.level;
+            if (capital)
+                list.AddRange(new[] { B("LR_Prov_Farms_b"), B("LR_Prov_Market_b"), B("LR_Prov_Temple_b"), B("LR_Prov_Walls_b"), B("LR_Prov_Barracks"), B("LR_Prov_Library") });
+            else
+            {
+                if (Roll(2, 85)) list.Add(B(lv >= 4 && Roll(9, 50) ? "LR_Prov_Farms_b" : "LR_Prov_Farms"));
+                if (Roll(5, 60)) list.Add(B("LR_Prov_Market"));
+                if (Roll(11, 45)) list.Add(B("LR_Prov_Temple"));
+                if (lv >= 4 && Roll(14, 70)) list.Add(B("LR_Prov_Walls"));
+                if (lv >= 4 && Roll(17, 40)) list.Add(B("LR_Prov_Barracks"));
+            }
+            int i = 0;
+            foreach (var b in list.Where(x => x != null))
+                if (i < h.SlotCount) h.slots[i++] = b;
+        }
+
+        public void StartUpgrade(Holding h)
+        {
+            if (h.Upgrading || !h.CanGrowNow || treasury < h.UpgradeCost) return;
+            treasury -= h.UpgradeCost;
+            h.upgradeTurns = h.UpgradeTurns;
+            SoundDefOf.Tick_High.PlayOneShotOnCamera();
+        }
+
+        public void CancelUpgrade(Holding h)
+        {
+            if (!h.Upgrading) return;
+            treasury += h.UpgradeCost;
+            h.upgradeTurns = 0;
         }
 
         public Holding HoldingOf(Settlement s) => holdings.FirstOrDefault(h => h.settlement == s);
@@ -293,6 +365,7 @@ namespace AgeOfMigrations
             var a = (WorldObject_Army)WorldObjectMaker.MakeWorldObject(def);
             a.SetFaction(ruled);
             a.Tile = tile;
+            a.at = tile.tileId;
             a.name = name;
             Find.WorldObjects.Add(a);
             return a;
@@ -327,14 +400,14 @@ namespace AgeOfMigrations
 
         public void SettleHorde(WorldObject_Army a)
         {
-            if (!TileFinder.IsValidTileForNewSettlement(a.Tile))
+            if (!TileFinder.IsValidTileForNewSettlement(a.AtTile))
             {
                 Messages.Message("You cannot settle here: too close to another settlement, or bad ground.", MessageTypeDefOf.RejectInput, false);
                 return;
             }
             var s = (Settlement)WorldObjectMaker.MakeWorldObject(WorldObjectDefOf.Settlement);
             s.SetFaction(ruled);
-            s.Tile = a.Tile;
+            s.Tile = a.AtTile;
             s.Name = SettlementNameGenerator.GenerateSettlementName(s, ruled.def.settlementNameMaker);
             Find.WorldObjects.Add(s);
             var h = a.horde;
@@ -377,7 +450,7 @@ namespace AgeOfMigrations
                 s.SetFaction(ruled);
                 Territory.Invalidate();
                 a.path.Clear(); a.destination = -1;
-                a.Tile = s.Tile;
+                a.Tile = s.Tile; a.at = s.Tile.tileId;
                 SyncHoldings();
                 Find.LetterStack.ReceiveLetter("Victory at " + s.Name, $"{a.Label} has stormed {s.Name} and taken it from the {old}. Losses: {Mathf.RoundToInt(loss * 100)}% of the men.", LetterDefOf.PositiveEvent, s);
             }
@@ -402,7 +475,7 @@ namespace AgeOfMigrations
             {
                 a.movesLeft = a.Speed;
                 // battalions refill in their own lands
-                if (Territory.OwnerOf(a.Tile) == ruled) Replenish(a.units);
+                if (Territory.OwnerOf(a.AtTile) == ruled) Replenish(a.units);
             }
             foreach (var h in holdings) Replenish(h.garrison);
         }
@@ -416,7 +489,7 @@ namespace AgeOfMigrations
         public WorldObject_Army SplitArmy(WorldObject_Army a, List<ArmyUnit> take)
         {
             if (take.Count == 0 || take.Count >= a.units.Count) return null;
-            var na = NewArmy(a.Tile, a.Label + " (detachment)", false);
+            var na = NewArmy(a.AtTile, a.Label + " (detachment)", false);
             na.units.AddRange(take);
             a.units.RemoveAll(take.Contains);
             na.movesLeft = a.MovesLeft;
@@ -486,14 +559,18 @@ namespace AgeOfMigrations
                     report.Add($"{h.settlement.Name}: {h.building.LabelFor(Culture)} completed.");
                     h.building = null; h.buildSlot = -1;
                 }
-                // growth needs food; a starving realm does not grow
-                if (lastFood >= 0) h.growth += h.Growth + TechGrowth;
-                if (h.growth >= h.GrowthNeeded && h.level < 5)
+                // the people grow (or dwindle) every season
+                float rate = h.GrowthRate(this);
+                int before = h.population;
+                h.population = Mathf.Max(100, Mathf.RoundToInt(h.population * (1f + rate / 100f)) + (rate > 0 ? 5 : 0));
+                if (before < h.NextPopulation && h.population >= h.NextPopulation && h.level < Holding.MaxLevel && !h.Upgrading)
+                    report.Add($"{h.settlement.Name} has {h.population:N0} people: it can now be raised to a {CampaignUI.LevelName(h.level + 1, Culture)}.");
+                if (h.Upgrading && --h.upgradeTurns <= 0)
                 {
-                    h.growth -= h.GrowthNeeded;
-                    h.level++;
+                    h.upgradeTurns = 0;
+                    h.level = Mathf.Min(Holding.MaxLevel, h.level + 1);
                     h.EnsureSlots();
-                    report.Add($"{h.settlement.Name} has grown to level {h.level}: a new building slot.");
+                    report.Add($"{h.settlement.Name} is now a {CampaignUI.LevelName(h.level, Culture)}: a new building slot.");
                 }
             }
             turn++;
@@ -589,6 +666,11 @@ namespace AgeOfMigrations
                 return;
             }
             if (!WorldRendererUtility.WorldRendered) return;
+            if (Event.current.type == EventType.Repaint)
+            {
+                if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
+                Provinces.DrawLabels();
+            }
             // End Turn, above the minimap
             var et = new Rect(UI.screenWidth - 260f - 12f, UI.screenHeight - 196f - 12f - 52f, 260f, 48f);
             if (EndTurnTex != null) GUI.DrawTexture(et, EndTurnTex);
@@ -619,45 +701,99 @@ namespace AgeOfMigrations
         private static void ProvincePanel(WorldComponent_Campaign c, Holding h)
         {
             h.EnsureSlots();
-            const float W = 760f, H = 236f;
+            const float W = 900f, H = 262f;
             var r = new Rect((UI.screenWidth - W) / 2f, UI.screenHeight - 96f - H, W, H);
             if (PanelTex != null) GUI.DrawTexture(r, PanelTex);
             else { Widgets.DrawBoxSolid(r, new Color(0.1f, 0.09f, 0.08f, 0.92f)); GUI.color = Bronze; Widgets.DrawBox(r, 2); GUI.color = Color.white; }
             var inner = r.ContractedBy(16f);
             string culture = c.Culture;
 
-            // header: name, level, growth
+            // header: name, size, population, province
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(inner.x, inner.y, 360f, 32f), h.settlement.Name);
+            Widgets.Label(new Rect(inner.x, inner.y - 2f, 330f, 32f), h.settlement.Name);
             Text.Font = GameFont.Small;
             GUI.color = Bronze;
-            Widgets.Label(new Rect(inner.x, inner.y + 30f, 360f, 22f), $"{LevelName(h, culture)}  ·  level {h.level}");
+            var prov = Provinces.Of(h.settlement);
+            int held = prov != null ? Provinces.Held(prov, c.ruled) : 0, all = prov != null ? Provinces.Members(prov).Count : 0;
+            Widgets.Label(new Rect(inner.x, inner.y + 26f, 330f, 22f), $"{LevelName(h, culture)}" + (prov != null ? $"  ·  {prov}" : ""));
             GUI.color = Color.white;
-            var gr = new Rect(inner.x + 220f, inner.y + 34f, 140f, 12f);
-            Widgets.FillableBar(gr, Mathf.Clamp01(h.growth / h.GrowthNeeded), GrowthTex);
-            TooltipHandler.TipRegion(gr, h.level >= 5 ? "This settlement is as large as it can grow." : $"Growth {h.growth:0}/{h.GrowthNeeded:0}: +{h.Growth} a turn while the realm has food.");
-
-            // yields
-            string[] labels = { "Gold", "Food", "Manpower", "Order", "Defence" };
-            int[] vals = { h.Gold, h.Food, h.Manpower, h.Order, h.Defense };
-            float sx = inner.x + 380f;
-            for (int i = 0; i < labels.Length; i++)
+            if (prov != null)
             {
-                var vr = new Rect(sx + i * 68f, inner.y, 66f, 52f);
-                Widgets.DrawBoxSolid(vr, new Color(0f, 0f, 0f, 0.3f));
-                Text.Anchor = TextAnchor.UpperCenter;
-                GUI.color = Bronze; Widgets.Label(new Rect(vr.x, vr.y + 4f, vr.width, 20f), labels[i]);
-                int v = vals[i];
-                GUI.color = i >= 4 ? Color.white : v > 0 ? new Color(0.6f, 0.9f, 0.5f) : v < 0 ? new Color(0.95f, 0.45f, 0.35f) : Color.white;
-                Widgets.Label(new Rect(vr.x, vr.y + 26f, vr.width, 22f), i >= 4 ? v.ToString() : v.ToString("+#;-#;0"));
-                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                var pr = new Rect(inner.x, inner.y + 26f, 330f, 22f);
+                TooltipHandler.TipRegion(pr, $"The province of {prov}: you hold {held} of its {all} settlements." +
+                    (held == all ? "\nThe whole province is yours: +20% gold and +2 order in each of its settlements." : "\nTake them all for +20% gold and +2 order in each."));
             }
+            // population and its progress to the next size
+            float rate = h.GrowthRate(c);
+            var popIcon = new Rect(inner.x, inner.y + 52f, 22f, 22f);
+            GUI.DrawTexture(popIcon, Icons.Population);
+            Widgets.Label(new Rect(inner.x + 26f, inner.y + 52f, 200f, 22f), $"{h.population:N0}  ({rate:+0.0;-0.0}%)");
+            var gr = new Rect(inner.x + 170f, inner.y + 57f, 160f, 12f);
+            int next = h.NextPopulation, prev = Holding.PopulationFor[h.level];
+            Widgets.FillableBar(gr, h.level >= Holding.MaxLevel ? 1f : Mathf.Clamp01((h.population - prev) / (float)Mathf.Max(1, next - prev)), GrowthTex);
+            TooltipHandler.TipRegion(new Rect(inner.x, inner.y + 52f, 330f, 22f), h.level >= Holding.MaxLevel
+                ? $"Population {h.population:N0}. The settlement is as large as it can become."
+                : $"Population {h.population:N0}, growing {rate:+0.0;-0.0}% a season (farms, granaries and order help; squalor, disorder and hunger hurt).\n" +
+                  $"At {next:N0} people it can be raised to a {LevelName(h.level + 1, culture)}.");
 
-            // building slots
-            float sy = inner.y + 64f, size = 104f;
+            // yields, with their icons
+            var icons = new[] { Icons.Gold, Icons.Food, Icons.Manpower, Icons.Research, Icons.Order, Icons.Defence };
+            string[] tips = { "Gold a season", "Food a season (the people eat; farms feed them)", "Recruits a season", "Research a season", "Public order", "Defence" };
+            int[] vals = { h.Gold, h.Food, h.Manpower, h.Research, h.Order, h.Defense };
+            float sx = inner.x + 350f, cw = (inner.xMax - sx) / 6f;
             for (int i = 0; i < 6; i++)
             {
-                var sr = new Rect(inner.x + i * (size + 10f), sy, size, size + 24f);
+                var vr = new Rect(sx + i * cw, inner.y, cw - 6f, 72f);
+                Widgets.DrawBoxSolid(vr, new Color(0f, 0f, 0f, 0.3f));
+                GUI.DrawTexture(new Rect(vr.center.x - 16f, vr.y + 4f, 32f, 32f), icons[i]);
+                Text.Anchor = TextAnchor.UpperCenter;
+                int v = vals[i];
+                GUI.color = i == 5 ? Color.white : v > 0 ? new Color(0.6f, 0.9f, 0.5f) : v < 0 ? new Color(0.95f, 0.45f, 0.35f) : Color.white;
+                Widgets.Label(new Rect(vr.x, vr.y + 42f, vr.width, 24f), i == 5 ? v.ToString() : v.ToString("+#;-#;0"));
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                TooltipHandler.TipRegion(vr, tips[i]);
+            }
+
+            // the settlement itself, then the building slots
+            float sy = inner.y + 84f, size = 98f, gap = 10f;
+            var core = new Rect(inner.x, sy, size, size);
+            if (SlotTex != null) GUI.DrawTexture(core, SlotTex); else Widgets.DrawBoxSolid(core, new Color(0f, 0f, 0f, 0.4f));
+            Widgets.DrawBoxSolid(new Rect(core.x + 4f, core.y + 4f, core.width - 8f, core.height - 8f), new Color(0.35f, 0.24f, 0.1f, 0.25f));
+            GUI.DrawTexture(core.ContractedBy(16f), Icons.Settlement(h.level), ScaleMode.ScaleToFit);
+            Text.Anchor = TextAnchor.UpperCenter; Text.Font = GameFont.Tiny;
+            Widgets.Label(new Rect(core.x - 4f, core.yMax + 2f, size + 8f, 22f), LevelName(h, culture));
+            Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
+            if (h.Upgrading)
+            {
+                Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 0.9f, 0.6f);
+                Widgets.DrawBoxSolid(new Rect(core.x + 8f, core.center.y - 11f, core.width - 16f, 22f), new Color(0f, 0f, 0f, 0.6f));
+                Widgets.Label(core, $"{h.upgradeTurns} turn{(h.upgradeTurns == 1 ? "" : "s")}");
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            }
+            else if (h.CanGrowNow)
+            {
+                Widgets.DrawBoxSolid(new Rect(core.xMax - 26f, core.y + 6f, 20f, 20f), new Color(0.3f, 0.6f, 0.25f));
+                Text.Anchor = TextAnchor.MiddleCenter; Widgets.Label(new Rect(core.xMax - 26f, core.y + 6f, 20f, 20f), "▲"); Text.Anchor = TextAnchor.UpperLeft;
+            }
+            string coreTip = $"{LevelName(h, culture)}: {h.SlotCount} building slot{(h.SlotCount == 1 ? "" : "s")}.";
+            if (h.Upgrading) coreTip += $"\n\nBeing raised to a {LevelName(h.level + 1, culture)}: {h.upgradeTurns} more turn(s). Click to cancel and get the gold back.";
+            else if (h.level >= Holding.MaxLevel) coreTip += "\n\nAs large as a settlement can be.";
+            else coreTip += $"\n\nNext: {LevelName(h.level + 1, culture)}, needs {h.NextPopulation:N0} people (now {h.population:N0}), {h.UpgradeCost} gold and {h.UpgradeTurns} turns."
+                          + (h.CanGrowNow ? (c.treasury >= h.UpgradeCost ? "\nClick to raise the settlement." : "\nNot enough gold yet.") : "\nThe population must grow first.");
+            TooltipHandler.TipRegion(core, coreTip);
+            if (Mouse.IsOver(core)) Widgets.DrawHighlight(core);
+            if (Widgets.ButtonInvisible(core))
+            {
+                if (h.Upgrading) c.CancelUpgrade(h);
+                else if (h.CanGrowNow && c.treasury >= h.UpgradeCost) c.StartUpgrade(h);
+                else Messages.Message(h.level >= Holding.MaxLevel ? "This settlement cannot grow larger." : !h.CanGrowNow ? $"{h.settlement.Name} needs {h.NextPopulation:N0} people first." : $"You need {h.UpgradeCost} gold.", MessageTypeDefOf.RejectInput, false);
+            }
+            // divider between the settlement and its buildings
+            Widgets.DrawBoxSolid(new Rect(core.xMax + gap / 2f - 1f, sy + 8f, 2f, size - 16f), new Color(Bronze.r, Bronze.g, Bronze.b, 0.5f));
+
+            for (int i = 0; i < Holding.MaxLevel; i++)
+            {
+                var sr = new Rect(core.xMax + gap * 1.5f + i * (size + gap), sy, size, size + 24f);
                 bool open = i < h.SlotCount;
                 var b = open ? h.slots[i] : null;
                 if (SlotTex != null) GUI.DrawTexture(new Rect(sr.x, sr.y, size, size), SlotTex);
@@ -666,10 +802,10 @@ namespace AgeOfMigrations
                 if (!open)
                 {
                     GUI.color = new Color(1f, 1f, 1f, 0.35f);
-                    Text.Anchor = TextAnchor.MiddleCenter;
-                    Widgets.Label(ir, "Locked");
-                    Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
-                    TooltipHandler.TipRegion(sr, "The settlement must grow to open this slot.");
+                    Text.Anchor = TextAnchor.MiddleCenter; Text.Font = GameFont.Tiny;
+                    Widgets.Label(ir, $"{LevelName(i + 1, culture)}");
+                    Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
+                    TooltipHandler.TipRegion(sr, $"Opens when the settlement becomes a {LevelName(i + 1, culture)} ({Holding.PopulationFor[i + 1]:N0} people).");
                     continue;
                 }
                 bool underWork = h.building != null && h.buildSlot == i;
@@ -725,14 +861,15 @@ namespace AgeOfMigrations
             GameComponent_TopBar.BlockClicks(r);
         }
 
-        private static string LevelName(Holding h, string culture)
+        public static string LevelName(int level, string culture)
         {
-            string[] roman = { "Village", "Town", "City", "Great city", "Capital" };
-            string[] barb = { "Hamlet", "Village", "Stronghold", "Great hall", "Royal seat" };
-            string[] pers = { "Village", "Town", "City", "Great city", "Royal city" };
+            string[] roman = { "Village", "Town", "Large town", "City", "Large city", "Huge city" };
+            string[] barb = { "Hamlet", "Village", "Large village", "Stronghold", "Great hall", "Royal seat" };
+            string[] pers = { "Village", "Town", "Large town", "City", "Great city", "Royal city" };
             var arr = culture == "Roman" ? roman : culture == "Persian" ? pers : barb;
-            return arr[Mathf.Clamp(h.level - 1, 0, 4)];
+            return arr[Mathf.Clamp(level - 1, 0, 5)];
         }
+        private static string LevelName(Holding h, string culture) => LevelName(h.level, culture);
 
         private static List<FloatMenuOption> BuildOptions(WorldComponent_Campaign c, Holding h, int slot, ProvinceBuildingDef current)
         {

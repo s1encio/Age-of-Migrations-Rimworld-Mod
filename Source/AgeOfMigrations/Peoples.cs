@@ -34,8 +34,34 @@ namespace AgeOfMigrations
             }
         }
 
-        private static bool Counts(Settlement s) =>
-            s?.Faction != null && !s.Faction.IsPlayer && !s.Faction.Hidden && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface;
+        private static bool Counts(Settlement s)
+        {
+            if (s?.Faction == null || s.Faction.IsPlayer || s.Faction.Hidden || !s.Tile.Valid || s.Tile.Layer == null || !s.Tile.Layer.IsRootSurface) return false;
+            // in the campaign, the camps of migrating peoples claim no land: only towns they have taken do
+            if (WorldComponent_Campaign.Active && WorldComponent_Campaign.Nomads.Contains(s.Faction.def.defName)
+                && !GameComponent_RomanCapitals.IsCapital(s, out _) && SettlementKinds.TryGet(s, out bool camp, out _) && camp) return false;
+            return true;
+        }
+
+        private static int[] seatOf = new int[0];
+        private static List<Settlement> seatList = new List<Settlement>();
+
+        /// <summary>The settlement whose region a tile belongs to.</summary>
+        public static Settlement SeatOf(int tileId)
+        {
+            Owners();
+            return tileId >= 0 && tileId < seatOf.Length && seatOf[tileId] >= 0 && seatOf[tileId] < seatList.Count ? seatList[seatOf[tileId]] : null;
+        }
+
+        /// <summary>Checks for captured or lost settlements and repaints the map when the lands changed.
+        /// (The campaign keeps game time paused, so this cannot wait for a tick.)</summary>
+        public static void RefreshIfChanged()
+        {
+            if (Find.World == null || Find.WorldGrid == null) return;
+            if (world == Find.World && Signature() == signature) return;
+            Owners();
+            Find.WorldGrid.Surface?.SetDirty<WorldDrawLayer_Borders>();
+        }
 
         public static Faction[] Owners()
         {
@@ -54,7 +80,10 @@ namespace AgeOfMigrations
             var layer = Find.WorldGrid.Surface;
             int n = layer.TilesCount;
             owner = new Faction[n];
-            var seats = Find.WorldObjects.Settlements.Where(Counts).Select(s => (pos: layer.GetTileCenter(s.Tile), f: s.Faction)).ToList();
+            seatOf = new int[n];
+            for (int i = 0; i < n; i++) seatOf[i] = -1;
+            seatList = Find.WorldObjects.Settlements.Where(Counts).ToList();
+            var seats = seatList.Select(s => (pos: layer.GetTileCenter(s.Tile), f: s.Faction)).ToList();
             if (seats.Count == 0) return;
             float reach = ReachInTiles * layer.AverageTileSize, reach2 = reach * reach;
             for (int i = 0; i < n; i++)
@@ -62,13 +91,13 @@ namespace AgeOfMigrations
                 var tile = layer[i];
                 if (tile == null || tile.WaterCovered) continue;
                 var c = layer.GetTileCenter(i);
-                float best = reach2; Faction f = null;
+                float best = reach2; Faction f = null; int bi = -1;
                 for (int k = 0; k < seats.Count; k++)
                 {
                     float d = (seats[k].pos - c).sqrMagnitude;
-                    if (d < best) { best = d; f = seats[k].f; }
+                    if (d < best) { best = d; f = seats[k].f; bi = k; }
                 }
-                owner[i] = f;
+                owner[i] = f; seatOf[i] = bi;
             }
         }
 
@@ -134,9 +163,30 @@ namespace AgeOfMigrations
                 }
                 // border band on every edge that faces another owner (or the sea, or no one)
                 planetLayer.GetTileNeighbors(i, neighbors);
+                string myProv = WorldComponent_Campaign.Active ? Provinces.Of(Territory.SeatOf(i)) : null;
                 foreach (var nb in neighbors)
                 {
-                    if (nb.tileId >= 0 && nb.tileId < owners.Length && owners[nb.tileId] == f) continue;
+                    if (nb.tileId >= 0 && nb.tileId < owners.Length && owners[nb.tileId] == f)
+                    {
+                        // inside one people's lands: a thin dark line where one province meets the next
+                        if (myProv == null || nb.tileId < i) continue;
+                        var otherProv = Provinces.Of(Territory.SeatOf(nb.tileId));
+                        if (otherProv == null || otherProv == myProv) continue;
+                        planetLayer.GetTileVertices(nb.tileId, nverts);
+                        Vector3? pa = null, pb = null;
+                        foreach (var v in verts)
+                            if (nverts.Any(w => (w - v).sqrMagnitude < 1e-4f)) { if (pa == null) pa = v; else { pb = v; break; } }
+                        if (pa == null || pb == null) continue;
+                        var pl = GetSubMesh(Mat(new Color(0.08f, 0.06f, 0.05f, 0.55f)));
+                        var mid = (pa.Value + pb.Value) / 2f;
+                        var off = (center - mid) * 0.08f;
+                        int q = pl.verts.Count;
+                        pl.verts.Add(Lift(pa.Value + off, origin, 0.075f)); pl.verts.Add(Lift(pb.Value + off, origin, 0.075f));
+                        pl.verts.Add(Lift(pb.Value - off, origin, 0.075f)); pl.verts.Add(Lift(pa.Value - off, origin, 0.075f));
+                        pl.tris.Add(q); pl.tris.Add(q + 2); pl.tris.Add(q + 1); pl.tris.Add(q); pl.tris.Add(q + 3); pl.tris.Add(q + 2);
+                        pl.tris.Add(q); pl.tris.Add(q + 1); pl.tris.Add(q + 2); pl.tris.Add(q); pl.tris.Add(q + 2); pl.tris.Add(q + 3);
+                        continue;
+                    }
                     planetLayer.GetTileVertices(nb.tileId, nverts);
                     Vector3? a = null, b = null;
                     foreach (var v in verts)

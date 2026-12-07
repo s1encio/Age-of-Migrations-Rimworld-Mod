@@ -104,6 +104,11 @@ namespace AgeOfMigrations
         public int movesLeft = -1;                    // tiles it may still walk this turn
         private int animFrom = -1, animTo = -1;
         private float animT;
+        /// <summary>The tile the army stands on, kept by the army itself: the march never depends on the world's
+        /// own bookkeeping of positions, which on some versions did not keep the new tile and snapped armies back.</summary>
+        public int at = -1;
+        public int At => at >= 0 ? at : Tile.tileId;
+        public PlanetTile AtTile => new PlanetTile(At, Find.WorldGrid.Surface);
 
         public bool IsHorde => horde != null;
         public int Men => units.Sum(u => u.men);
@@ -117,8 +122,8 @@ namespace AgeOfMigrations
         {
             get
             {
-                if (animTo < 0) return base.DrawPos;
                 var layer = Find.WorldGrid.Surface;
+                if (animTo < 0) return at >= 0 ? layer.GetTileCenter(at) : base.DrawPos;
                 Vector3 a = layer.GetTileCenter(animFrom), b = layer.GetTileCenter(animTo);
                 return Vector3.Slerp(a, b, Mathf.SmoothStep(0f, 1f, animT));
             }
@@ -129,10 +134,13 @@ namespace AgeOfMigrations
         {
             if (Destroyed) return;
             var layer = Find.WorldGrid.Surface;
+            if (at < 0) at = Tile.tileId;
+            if (Tile.tileId != at) Tile = new PlanetTile(at, layer);
             if (animTo >= 0)
             {
                 animT += Time.deltaTime * 5f;
                 if (animT < 1f) return;
+                at = animTo;
                 Tile = new PlanetTile(animTo, layer);
                 animFrom = animTo = -1;
                 animT = 0f;
@@ -151,7 +159,7 @@ namespace AgeOfMigrations
                 movesLeft = 0;
                 return;
             }
-            animFrom = Tile.tileId; animTo = next; animT = 0f;
+            animFrom = at; animTo = next; animT = 0f;
         }
 
 
@@ -166,6 +174,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref destination, "destination", -1);
             Scribe_Deep.Look(ref horde, "horde");
             Scribe_Values.Look(ref movesLeft, "movesLeft", -1);
+            Scribe_Values.Look(ref at, "at", -1);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (units == null) units = new List<ArmyUnit>();
@@ -237,7 +246,7 @@ namespace AgeOfMigrations
         public bool OrderMarch(int target)
         {
             if (Moving) return false;
-            var p = Pathing.FindPath(Tile.tileId, target);
+            var p = Pathing.FindPath(At, target);
             if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
             path = p;
             destination = target;
@@ -413,7 +422,8 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
             Widgets.Label(new Rect(0f, 0f, inRect.width, 36f), "TECHNOLOGY");
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleLeft; GUI.color = Color.white;
-            Widgets.Label(new Rect(8f, 4f, 420f, 28f), $"+{c.ResearchPerTurn} research a turn   ·   {techs.Count(c.known.Contains)}/{techs.Count} known");
+            GUI.DrawTexture(new Rect(8f, 4f, 28f, 28f), Icons.Research);
+            Widgets.Label(new Rect(42f, 4f, 420f, 28f), $"+{c.ResearchPerTurn} research a turn   ·   {techs.Count(c.known.Contains)}/{techs.Count} known");
             var cur = new Rect(inRect.width - 470f, 8f, 420f, 22f);
             if (c.researching != null)
             {
@@ -745,9 +755,9 @@ namespace AgeOfMigrations
             }
 
             // actions
-            var here = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Tile.tileId == a.Tile.tileId && s.Faction == c.ruled);
+            var here = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Tile.tileId == a.At && s.Faction == c.ruled);
             var h = here != null ? c.HoldingOf(here) : null;
-            var others = c.Armies.Where(o => o != a && o.Tile.tileId == a.Tile.tileId && !o.IsHorde).ToList();
+            var others = c.Armies.Where(o => o != a && o.At == a.At && !o.IsHorde).ToList();
             float bx = inner.x, by = inner.yMax - 28f, bw = 128f;
             bool Btn(string label, string tip, bool enabled = true)
             {
