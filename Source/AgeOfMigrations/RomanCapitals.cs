@@ -347,3 +347,36 @@ namespace AgeOfMigrations
         }
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>The screen areas the mod's panels covered in the last frame drawn.</summary>
+    public static class UICover
+    {
+        private static readonly List<Rect> current = new List<Rect>(), last = new List<Rect>();
+        private static int frame = -1;
+        public static void Add(Rect r)
+        {
+            if (Time.frameCount != frame) { last.Clear(); last.AddRange(current); current.Clear(); frame = Time.frameCount; }
+            current.Add(r);
+        }
+        public static bool Covers(Rect r)
+        {
+            foreach (var c in last) if (c.Overlaps(r)) return true;
+            foreach (var c in current) if (c.Overlaps(r)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Settlement and army icons on the world map are not drawn over the mod's panels.</summary>
+    [HarmonyPatch]
+    public static class Patch_IconsUnderPanels
+    {
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
+        private static bool Prepare() => TargetMethod() != null;
+        public static void Postfix(ref Rect __result)
+        {
+            if (WorldComponent_Campaign.Active && UICover.Covers(__result)) __result = new Rect(-9999f, -9999f, 0f, 0f);
+        }
+    }
+}

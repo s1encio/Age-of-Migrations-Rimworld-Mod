@@ -444,6 +444,7 @@ namespace AgeOfMigrations
                 if (Vector3.Dot(pos.normalized, camPos.normalized) < 0.6f) continue;
                 Vector2 ui = GenWorldUI.WorldToUIPosition(pos);
                 var r = new Rect(ui.x - 78f, ui.y + 12f, 156f, 18f);
+                if (UICover.Covers(r)) continue;
                 Widgets.DrawBoxSolid(r, new Color(0.08f, 0.07f, 0.06f, 0.78f));
                 GUI.color = new Color(Bronze.r, Bronze.g, Bronze.b, 0.6f); Widgets.DrawBox(r, 1); GUI.color = Color.white;
                 float x = r.x + 3f;

@@ -145,6 +145,7 @@ namespace AgeOfMigrations
         public static void BlockClicks(Rect r)
         {
             if (Event.current.type == EventType.MouseDown && Mouse.IsOver(r)) Event.current.Use();
+            if (Event.current.type == EventType.Repaint) UICover.Add(r);
         }
 
         private static readonly string[] ButtonTabs = { "Factions", "Research", "World", "History" };
