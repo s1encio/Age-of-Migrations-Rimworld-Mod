@@ -395,9 +395,13 @@ namespace AgeOfMigrations
         private static readonly MethodInfo iconRect = AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
         private static readonly MethodInfo transition = AccessTools.PropertyGetter(typeof(ExpandableWorldObjectsUtility), "TransitionPct");
 
+        private static int drawnFrame = -1;
+
         public static void DrawOnGUI()
         {
             if (Field == null || Army == null || iconRect == null || Event.current.type != EventType.Repaint) return;
+            if (drawnFrame == Time.frameCount) return;
+            drawnFrame = Time.frameCount;
             float pct = transition != null ? (float)transition.Invoke(null, null) : 1f;
             if (pct <= 0f) return;
             foreach (var a in Find.WorldObjects.AllWorldObjects.OfType<WorldObject_Army>())

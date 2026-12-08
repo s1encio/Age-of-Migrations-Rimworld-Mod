@@ -708,6 +708,7 @@ namespace AgeOfMigrations
                 else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
                 ProvinceUI.MapLabels(c);
+                try { ArmyIcons.DrawOnGUI(); } catch { }
             }
             // End Turn, above the minimap
             var et = new Rect(UI.screenWidth - 260f - 12f, UI.screenHeight - 196f - 12f - 52f, 260f, 48f);

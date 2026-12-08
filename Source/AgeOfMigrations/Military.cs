@@ -204,8 +204,8 @@ namespace AgeOfMigrations
             }
         }
 
-        // the game's own icon is drawn invisible: ArmyIcons draws the faction's colour and the art in two layers on top of it
-        public override Color ExpandingIconColor => new Color(1f, 1f, 1f, 0f);
+        // the game's own icon is the full badge; ArmyIcons repaints the field in the faction's colour on top of it
+        public override Color ExpandingIconColor => Color.white;
 
         public override string GetInspectString()
         {

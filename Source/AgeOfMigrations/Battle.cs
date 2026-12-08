@@ -38,6 +38,8 @@ namespace AgeOfMigrations
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
         public bool charged;
+        public bool ram;             // carries a battering ram (sieges)
+        private int blockedTick = -999; private bool blocked;
 
         private Dictionary<Pawn, IntVec3> slots;
         private Vector3 slotsFor = new Vector3(-999f, 0f, -999f);
@@ -49,7 +51,7 @@ namespace AgeOfMigrations
             Scribe_References.Look(ref faction, "faction"); Scribe_References.Look(ref origin, "origin");
             Scribe_Defs.Look(ref def, "def");
             Scribe_Collections.Look(ref men, "men", LookMode.Reference);
-            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general");
+            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general"); Scribe_Values.Look(ref ram, "ram");
             Scribe_Values.Look(ref run, "run", true); Scribe_Values.Look(ref skirmish, "skirmish");
             Scribe_Values.Look(ref formation, "formation");
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
@@ -375,11 +377,14 @@ namespace AgeOfMigrations
                 float dist = to.magnitude;
                 if (dist > 0.5f) { dirX = to.x / dist; dirZ = to.y / dist; }
                 float reach = IsMissile ? Range * 0.85f : 9f;
+                bool walled = b.siege && Blocked(b, map, alive[0], foes);
+                if (walled && !IsMissile) { AssaultGate(b, map, alive); return; }
                 if (dist > reach)
                 {
                     // close in as a body: the formation marches to a point short of the enemy, recomputed as he moves
                     var aim = new Vector2(fc.x, fc.z) - Dir * (IsMissile ? reach * 0.9f : 3f);
                     var aimCell = new IntVec3(Mathf.RoundToInt(aim.x), 0, Mathf.RoundToInt(aim.y)).ClampInsideMap(map);
+                    if (walled) aimCell.z = c.z < b.wallZ ? Mathf.Min(aimCell.z, b.wallZ - 4) : Mathf.Max(aimCell.z, b.wallZ + 3);
                     if (slots == null || (aimCell.ToVector3Shifted() - slotsFor).magnitude > 3f) Place(aimCell, Dir, map);
                     else foreach (var p in alive) if (slots.TryGetValue(p, out var sc) && p.Position.DistanceTo(sc) > 1.5f) Go(p, sc, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
                 }
@@ -401,6 +406,39 @@ namespace AgeOfMigrations
             {
                 foreach (var p in alive) Wait(p);
                 AutoEngage(b, map);
+            }
+        }
+
+        /// <summary>Whether the wall stands between these men and the enemy (checked every two seconds).</summary>
+        private bool Blocked(CustomBattle b, Map map, Pawn p, List<Pawn> foes)
+        {
+            if (b.Tick - blockedTick < 120) return blocked;
+            blockedTick = b.Tick;
+            blocked = p.Spawned && !foes.Any(f => f.Spawned && map.reachability.CanReach(p.Position, f, PathEndMode.Touch, TraverseParms.For(p, Danger.Deadly, TraverseMode.ByPawn)));
+            return blocked;
+        }
+
+        /// <summary>The wall is in the way: march on the gate and break it, the ram to the fore.</summary>
+        private void AssaultGate(CustomBattle b, Map map, List<Pawn> alive)
+        {
+            if (!SiegeBattle.GateStands(b)) { foreach (var p in alive) Wait(p); return; }
+            var c = Center;
+            var front = SiegeBattle.GateFront(b, c);
+            var to = new Vector2(front.x - c.x, front.z - c.z);
+            float d = to.magnitude;
+            if (d > 0.5f) { dirX = to.x / d; dirZ = to.y / d; }
+            if (d > 7f)
+            {
+                if (slots == null || (front.ToVector3Shifted() - slotsFor).magnitude > 3f) Place(front, Dir, map);
+                else foreach (var p in alive) if (slots.TryGetValue(p, out var sc) && p.Position.DistanceTo(sc) > 1.5f) Go(p, sc, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
+                return;
+            }
+            slots = null;
+            lastEngaged = b.Tick;
+            foreach (var p in alive)
+            {
+                if (p.CurJobDef == JobDefOf.AttackMelee && p.CurJob.targetA.Thing == b.gate) continue;
+                Take(p, JobMaker.MakeJob(JobDefOf.AttackMelee, b.gate));
             }
         }
 
@@ -427,6 +465,7 @@ namespace AgeOfMigrations
         private void Flee(Map map, List<Pawn> alive)
         {
             var edge = side == 0 ? new IntVec3(0, 0, CenterCell.z) : new IntVec3(map.Size.x - 1, 0, CenterCell.z);
+            if (CustomBattle.Get?.siege == true) edge = side == 0 ? new IntVec3(CenterCell.x, 0, 0) : new IntVec3(CenterCell.x, 0, map.Size.z - 1);
             edge = edge.ClampInsideMap(map);
             foreach (var p in alive)
             {
@@ -445,6 +484,7 @@ namespace AgeOfMigrations
         {
             int alive = AliveCount;
             if (alive == 0) return;
+            if (b.siege && ram) SiegeBattle.Batter(b, this, map);
             int lost = Mathf.Max(0, lastAlive - alive);
             lastAlive = alive;
             var c = Center;
@@ -577,6 +617,16 @@ namespace AgeOfMigrations
             float d = (nearest.Center - c).magnitude;
             bool defending = side == 1;
             if (general && b.units.Any(u => u.side == side && !u.Gone && (u.morale < 35f || u.routing) && (u.Center - c).magnitude < 30f)) Rally(b);
+            if (b.siege && defending)
+            {
+                // the garrison: archers keep the wall, the foot waits inside for whoever breaks in
+                if (IsMissile) { skirmish = false; if (order != 0) Halt(); return; }
+                var inside = foes.Where(u => u.Center.z > b.wallZ - 1f || (!SiegeBattle.Walled(b, map) && (u.Center - new Vector3(b.gateX, 0f, b.wallZ)).magnitude < 14f))
+                    .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+                if (inside != null) { if (target != inside.id || order != 2) OrderAttack(inside); }
+                else if (order == 2) Halt();
+                return;
+            }
 
             if (defending && d > 30f && order != 2) { if (order != 1) Face(nearest); return; }
             if (IsMissile)
@@ -996,7 +1046,7 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small;
             Widgets.Label(new Rect(inner.x + 36f, inner.y, inner.width - 36f, 22f), x.Label.Truncate(inner.width - 36f));
             GUI.color = Bronze; Text.Font = GameFont.Tiny;
-            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}");
+            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}{(x.ram && SiegeBattle.GateStands(b) ? "  ·  battering ram" : "")}");
             Text.Font = GameFont.Small; GUI.color = Color.white;
             float y = inner.y + 40f;
             void Bar(string label, float f, Texture2D tex, string value)
@@ -1238,6 +1288,18 @@ namespace AgeOfMigrations
         public static bool Prefix() => !CustomBattle.Active;
     }
 
+    /// <summary>No vanilla command buttons (draft, attack, mount) during a battle: units are commanded through the battle bar.</summary>
+    [HarmonyPatch(typeof(InspectGizmoGrid), nameof(InspectGizmoGrid.DrawInspectGizmoGridFor))]
+    public static class Patch_BattleNoGizmos
+    {
+        public static bool Prefix(ref Gizmo __1)
+        {
+            if (!CustomBattle.Active) return true;
+            __1 = null;
+            return false;
+        }
+    }
+
     /// <summary>Horsemen ride: a horse is drawn under every man of a cavalry unit, and the rider sits on its back.</summary>
     [HarmonyPatch(typeof(PawnRenderer), nameof(PawnRenderer.DynamicDrawPhaseAt))]
     public static class Patch_DrawMounted
@@ -1289,7 +1351,7 @@ namespace AgeOfMigrations
         public override void MapComponentUpdate()
         {
             if (!CustomBattle.Active || map != Find.CurrentMap || WorldRendererUtility.WorldRendered) return;
-            try { BattleUI.DrawWorld(CustomBattle.Get, map); }
+            try { SiegeBattle.Draw(CustomBattle.Get, map); BattleUI.DrawWorld(CustomBattle.Get, map); }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle overlay: " + e, 77313); }
         }
     }
