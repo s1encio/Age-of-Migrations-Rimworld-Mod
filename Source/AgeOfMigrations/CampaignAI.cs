@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+
+namespace AgeOfMigrations
+{
+    /// <summary>What the campaign remembers about one of the other peoples.</summary>
+    public class AIState : IExposable
+    {
+        public Faction faction;
+        public int gold = 800;
+        public int lastRecruit = -99;
+        public void ExposeData()
+        {
+            Scribe_References.Look(ref faction, "faction");
+            Scribe_Values.Look(ref gold, "gold", 800);
+            Scribe_Values.Look(ref lastRecruit, "lastRecruit", -99);
+        }
+    }
+
+    /// <summary>
+    /// The other peoples on the campaign map. At the end of each of your turns every one of them collects its gold,
+    /// raises armies in its cities, and sends them out: against the enemy city it can most likely take, against enemy
+    /// armies that come into its lands, or home to refill when they have bled too much. Armies that meet an enemy on the
+    /// road fight a battle; cities are stormed or hold. Peoples make war on one another and peace again.
+    /// </summary>
+    public static class CampaignAI
+    {
+        public static IEnumerable<WorldObject_Army> AllArmies =>
+            Find.WorldObjects.AllWorldObjects.OfType<WorldObject_Army>().Where(a => !a.Destroyed && a.Faction != null);
+
+        public static IEnumerable<Settlement> SettlementsOf(Faction f) => Find.WorldObjects.Settlements.Where(s => s.Faction == f && !s.Destroyed);
+
+        private static AIState State(WorldComponent_Campaign c, Faction f)
+        {
+            var st = c.ai.FirstOrDefault(x => x.faction == f);
+            if (st == null) { st = new AIState { faction = f }; c.ai.Add(st); }
+            return st;
+        }
+
+        private static float Dist(int a, int b)
+        {
+            var l = Find.WorldGrid.Surface;
+            return (l.GetTileCenter(a) - l.GetTileCenter(b)).magnitude / l.AverageTileSize;
+        }
+
+        /// <summary>The strength that holds a settlement: its walls, and for your own towns your garrison too.</summary>
+        public static float Defence(WorldComponent_Campaign c, Settlement s)
+        {
+            float d = WorldComponent_Campaign.DefenseOf(s);
+            var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
+            if (h != null) d += h.Defense * 60f + h.garrison.Sum(u => u.Strength);
+            return d;
+        }
+
+        // ---------------------------------------------------------------- at the start of a campaign
+        public static void Init(WorldComponent_Campaign c)
+        {
+            foreach (var f in Diplomacy.Others(c).ToList())
+            {
+                var st = State(c, f);
+                var towns = SettlementsOf(f).ToList();
+                int armies = towns.Count >= 30 ? 3 : towns.Count >= 10 ? 2 : towns.Count >= 3 ? 1 : 0;
+                for (int i = 0; i < armies; i++)
+                {
+                    var home = towns.OrderByDescending(s => GameComponent_RomanCapitals.IsCapital(s, out _) ? 1 : 0).Skip(i * Mathf.Max(1, towns.Count / armies)).FirstOrDefault() ?? towns[0];
+                    Raise(c, f, home, 6 + i % 3);
+                }
+                st.gold = 600 + towns.Count * 20;
+            }
+        }
+
+        private static WorldObject_Army Raise(WorldComponent_Campaign c, Faction f, Settlement home, int battalions)
+        {
+            var pool = c.UnitsFor(f).Where(u => u.requiresTech.NullOrEmpty() || u.barracksTier <= 1).ToList();
+            if (pool.Count == 0) pool = c.UnitsFor(f).ToList();
+            if (pool.Count == 0) return null;
+            var def = DefDatabase<WorldObjectDef>.GetNamed("LR_Army");
+            var a = (WorldObject_Army)WorldObjectMaker.MakeWorldObject(def);
+            a.SetFaction(f);
+            a.Tile = home.Tile; a.at = home.Tile.tileId;
+            a.name = $"Army of {home.Name}";
+            // a balanced host: mostly line infantry, some missiles, some horse
+            for (int i = 0; i < Mathf.Min(battalions, WorldObject_Army.MaxUnits); i++)
+            {
+                int role = i % 5 == 3 ? 1 : i % 5 == 4 ? 3 : i == 0 ? 4 : 2;
+                var u = pool.FirstOrDefault(x => ArmyPanel.Role(x) == role) ?? pool.RandomElement();
+                a.units.Add(new ArmyUnit { def = u, men = u.men });
+            }
+            Find.WorldObjects.Add(a);
+            return a;
+        }
+
+        // ---------------------------------------------------------------- every turn
+        public static void Turn(WorldComponent_Campaign c, List<string> report)
+        {
+            if (c.ai.Count == 0) Init(c);     // a campaign begun before the AI existed
+            var others = Diplomacy.Others(c).ToList();
+            c.ai.RemoveAll(x => x.faction == null || x.faction.defeated);
+            // gold and new armies
+            foreach (var f in others)
+            {
+                var st = State(c, f);
+                var towns = SettlementsOf(f).ToList();
+                if (towns.Count == 0) continue;
+                var mine = AllArmies.Where(a => a.Faction == f).ToList();
+                st.gold += towns.Count * 18 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0) - mine.Sum(a => a.units.Count) * 4;
+                int cap = Mathf.Clamp(1 + towns.Count / 6, 1, 6);
+                bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
+                if (mine.Count < cap && st.gold >= 700 && c.turn - st.lastRecruit >= 2 && (atWar || mine.Count == 0))
+                {
+                    // raise it where it is needed: the town nearest an enemy
+                    var enemies = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f)).ToList();
+                    var home = enemies.Count > 0 ? towns.OrderBy(t => enemies.Min(e => Dist(t.Tile.tileId, e.Tile.tileId))).First() : towns.RandomElement();
+                    int n = Mathf.Clamp(st.gold / 120, 4, WorldObject_Army.MaxUnits);
+                    if (Raise(c, f, home, n) != null) { st.gold -= n * 100; st.lastRecruit = c.turn; }
+                }
+                if (st.gold < -500) { var weakest = mine.OrderBy(a => a.Strength).FirstOrDefault(); if (weakest != null) { weakest.Destroy(); st.gold += 300; } }
+            }
+            // the armies: refill at home, then choose where to go
+            foreach (var a in AllArmies.Where(x => x.Faction != c.ruled && !x.IsHorde).ToList())
+            {
+                a.movesLeft = a.Speed;
+                if (Territory.OwnerOf(a.AtTile) == a.Faction)
+                    foreach (var u in a.units) if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * 0.15f)));
+                try { Decide(c, a); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI army: " + e, 77601); }
+            }
+            Wars(c, others, report);
+        }
+
+        private static void Decide(WorldComponent_Campaign c, WorldObject_Army a)
+        {
+            var f = a.Faction;
+            int here = a.At;
+            float full = a.units.Sum(u => u.def.men * u.def.strength * 10f);
+            bool bled = a.Strength < full * 0.45f;
+            var home = SettlementsOf(f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
+            if (bled && home != null)
+            {
+                if (home.Tile.tileId != here) Go(a, home.Tile.tileId);
+                return;
+            }
+            // enemy armies in or near its lands, that it can beat
+            var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f)
+                                .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
+            if (hunt != null) { Go(a, hunt.At); return; }
+            // the enemy city it is most likely to take, near enough
+            var targets = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f) && !s.Destroyed)
+                .Select(s => (s, d: Dist(here, s.Tile.tileId))).Where(x => x.d < 28f)
+                .Select(x => (x.s, x.d, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > 0.85f)
+                .OrderBy(x => x.d / Mathf.Min(2f, x.odds)).Take(3).ToList();
+            foreach (var t in targets)
+                if (Go(a, t.s.Tile.tileId)) return;
+            // nothing to do: stand in the nearest own town
+            if (home != null && Dist(here, home.Tile.tileId) > 1.5f) Go(a, home.Tile.tileId);
+        }
+
+        private static bool Go(WorldObject_Army a, int tile)
+        {
+            if (a.destination == tile && a.path.Count > 0) return true;
+            var p = Pathing.FindPath(a.At, tile);
+            if (p == null || p.Count == 0) return false;
+            a.path = p; a.destination = tile;
+            return true;
+        }
+
+        // ---------------------------------------------------------------- war and peace among the others
+        private static void Wars(WorldComponent_Campaign c, List<Faction> others, List<string> report)
+        {
+            foreach (var f in others)
+                foreach (var g in others)
+                {
+                    if (f.loadID >= g.loadID) continue;
+                    bool war = f.HostileTo(g);
+                    bool near = SettlementsOf(f).Any(s => SettlementsOf(g).Any(t => Dist(s.Tile.tileId, t.Tile.tileId) < 12f));
+                    if (!war && near && f.GoodwillWith(g) < -30 && Rand.Chance(0.04f))
+                    {
+                        SetBetween(f, g, FactionRelationKind.Hostile);
+                        report.Add($"The {f.Name} and the {g.Name} are at war.");
+                    }
+                    else if (war && Rand.Chance(near ? 0.03f : 0.12f))
+                    {
+                        SetBetween(f, g, FactionRelationKind.Neutral);
+                        report.Add($"The {f.Name} and the {g.Name} have made peace.");
+                    }
+                }
+        }
+
+        private static void SetBetween(Faction f, Faction g, FactionRelationKind k)
+        {
+            int target = k == FactionRelationKind.Hostile ? -80 : -20;
+            int d = target - f.GoodwillWith(g);
+            if (d != 0) f.TryAffectGoodwillWith(g, d, false, false);
+            f.SetRelationDirect(g, k, false);
+        }
+
+        // ---------------------------------------------------------------- battles in the field
+        /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
+        public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
+        {
+            float home = Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f;
+            float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * Rand.Range(0.8f, 1.2f);
+            var win = sa >= sd ? att : def; var lose = win == att ? def : att;
+            float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
+            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f));
+            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f));
+            att.path.Clear(); att.destination = -1; att.movesLeft = 0;
+            lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
+            bool gone = lose.units.Count == 0;
+            string where = def.Label;
+            if (gone && !lose.IsHorde) lose.Destroy();
+            bool mine = att.Faction == c.ruled || def.Faction == c.ruled;
+            string text = $"{win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})" + (gone ? ", which was destroyed." : ", which fell back with heavy losses.");
+            if (mine)
+                Find.LetterStack.ReceiveLetter(win.Faction == c.ruled ? "Victory in the field" : "Defeat in the field", text, win.Faction == c.ruled ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new GlobalTargetInfo(win));
+            else Messages.Message(text, MessageTypeDefOf.NeutralEvent, false);
+        }
+
+        /// <summary>An army of one of the others storms a city.</summary>
+        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, Settlement s)
+        {
+            float def = Defence(c, s), atk = a.Strength;
+            float roll = atk / Mathf.Max(1f, def) * Rand.Range(0.8f, 1.25f);
+            var old = s.Faction;
+            bool mine = old == c.ruled;
+            a.path.Clear(); a.destination = -1; a.movesLeft = 0;
+            if (roll >= 1f)
+            {
+                WorldComponent_Campaign.Bleed(a, Mathf.Clamp(0.35f / roll, 0.05f, 0.5f));
+                if (mine) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
+                s.SetFaction(a.Faction);
+                a.Tile = s.Tile; a.at = s.Tile.tileId;
+                Territory.Invalidate();
+                if (mine)
+                {
+                    c.SyncHoldings();
+                    Find.LetterStack.ReceiveLetter("Fall of " + s.Name, $"The {a.Faction.Name} have stormed {s.Name}. The town is lost.", LetterDefOf.ThreatBig, s);
+                }
+                else Messages.Message($"The {a.Faction.Name} have taken {s.Name} from the {old?.Name}.", MessageTypeDefOf.NeutralEvent, false);
+            }
+            else
+            {
+                WorldComponent_Campaign.Bleed(a, Rand.Range(0.4f, 0.7f));
+                if (mine)
+                {
+                    var h = c.HoldingOf(s);
+                    if (h != null) foreach (var u in h.garrison) u.men = Mathf.Max(1, u.men - Mathf.CeilToInt(u.men * 0.2f));
+                    Find.LetterStack.ReceiveLetter("Siege of " + s.Name + " broken", $"{a.Label} of the {a.Faction.Name} attacked {s.Name} and was thrown back from the walls.", LetterDefOf.PositiveEvent, s);
+                }
+                if (a.units.Count == 0) a.Destroy();
+            }
+        }
+    }
+}

@@ -159,6 +159,7 @@ namespace AgeOfMigrations
         /// <summary>The edict proclaimed in each province (by name), as an index into Provinces.Edicts.</summary>
         public Dictionary<string, int> edicts = new Dictionary<string, int>();
         public List<Treaty> treaties = new List<Treaty>();
+        public List<AIState> ai = new List<AIState>();
 
         /// <summary>The edict in force over a settlement: only while its owner holds the whole province.</summary>
         public Edict EdictOver(Settlement s)
@@ -202,10 +203,12 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref researchProgress, "researchProgress");
             Scribe_Collections.Look(ref edicts, "edicts", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref treaties, "treaties", LookMode.Deep);
+            Scribe_Collections.Look(ref ai, "ai", LookMode.Deep);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (edicts == null) edicts = new Dictionary<string, int>();
                 if (treaties == null) treaties = new List<Treaty>();
+                if (ai == null) ai = new List<AIState>();
                 treaties.RemoveAll(t => t?.faction == null);
                 if (known == null) known = new List<CampaignTechDef>();
                 if (holdings == null) holdings = new List<Holding>();
@@ -226,6 +229,7 @@ namespace AgeOfMigrations
             known.Clear(); researching = null; researchProgress = 0;
             GrantRoots();
             SyncHoldings(true);
+            try { CampaignAI.Init(this); } catch (Exception e) { Log.Error("[Age of Migrations] AI start: " + e); }
             var me = Faction.OfPlayer;
             if (me != null && f != me)
             {
@@ -481,7 +485,7 @@ namespace AgeOfMigrations
             }
         }
 
-        private static void Bleed(WorldObject_Army a, float frac)
+        public static void Bleed(WorldObject_Army a, float frac)
         {
             foreach (var u in a.units) u.men = Mathf.Max(0, u.men - Mathf.CeilToInt(u.men * frac * Rand.Range(0.7f, 1.3f)));
             a.units.RemoveAll(u => u.men <= 0);
@@ -547,6 +551,7 @@ namespace AgeOfMigrations
             var report = new List<string>();
             RefreshArmies();
             try { Diplomacy.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] diplomacy: " + e, 77501); }
+            try { CampaignAI.Turn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI: " + e, 77502); }
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;
@@ -607,7 +612,7 @@ namespace AgeOfMigrations
         public override void WorldComponentUpdate()
         {
             if (ruled != null && CampaignUI.visiting == null)
-                foreach (var a in Armies.ToList()) a.UpdateMarch(this);
+                foreach (var a in CampaignAI.AllArmies.ToList()) a.UpdateMarch(this);
             if (cleaned || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
             cleaned = true;
             string def = pendingFaction;

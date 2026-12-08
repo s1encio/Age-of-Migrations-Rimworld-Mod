@@ -151,11 +151,20 @@ namespace AgeOfMigrations
             }
             if (path.Count == 0 || MovesLeft <= 0) return;
             int next = path[0];
-            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != c.ruled);
+            bool mine = Faction == c.ruled;
+            // an enemy army on the road: battle
+            var army = CampaignAI.AllArmies.FirstOrDefault(o => o != this && o.At == next && o.Faction != Faction && o.Faction.HostileTo(Faction));
+            if (army != null && !IsHorde)
+            {
+                CampaignAI.Battle(c, this, army);
+                return;
+            }
+            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != Faction
+                                                                       && (mine || x.Faction.HostileTo(Faction)));
             if (foe != null)
             {
                 path.Clear(); destination = -1;
-                if (!IsHorde) c.Assault(this, foe);
+                if (!IsHorde) { if (mine) c.Assault(this, foe); else CampaignAI.Assault(c, this, foe); }
                 movesLeft = 0;
                 return;
             }
