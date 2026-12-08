@@ -75,10 +75,57 @@ namespace AgeOfMigrations
 
         public static void Invalidate() => world = null;
 
+        // The empires as they stood in 395 AD, as outlines of (longitude, latitude). Only land inside them is painted.
+        private static readonly (string def, Vector2[] poly)[] Empires =
+        {
+            ("LR_WesternEmpire", new[] {   // Britannia below the Wall
+                new Vector2(-6.2f, 49.8f), new Vector2(2.2f, 50.8f), new Vector2(2.2f, 53.0f), new Vector2(0.2f, 54.3f), new Vector2(-1.5f, 55.2f),
+                new Vector2(-3.2f, 55.3f), new Vector2(-5.6f, 54.7f), new Vector2(-5.8f, 51.5f) }),
+            ("LR_WesternEmpire", new[] {   // Gaul, Spain, Italy, the Alps and the upper Danube, Dalmatia, Africa
+                new Vector2(4.4f, 52.6f), new Vector2(6.2f, 51.8f), new Vector2(7.5f, 50.4f), new Vector2(8.3f, 49.0f), new Vector2(7.6f, 47.6f),
+                new Vector2(9.5f, 47.6f), new Vector2(12.0f, 48.6f), new Vector2(13.5f, 48.5f), new Vector2(16.9f, 48.2f), new Vector2(18.8f, 47.8f),
+                new Vector2(19.2f, 45.5f), new Vector2(20.5f, 44.8f), new Vector2(19.3f, 42.0f), new Vector2(19.0f, 39.0f), new Vector2(19.5f, 30.2f),
+                new Vector2(15.0f, 31.0f), new Vector2(12.0f, 32.0f), new Vector2(10.0f, 33.0f), new Vector2(8.0f, 34.0f), new Vector2(5.0f, 34.8f),
+                new Vector2(0.0f, 35.0f), new Vector2(-2.0f, 34.5f), new Vector2(-5.0f, 34.0f), new Vector2(-9.8f, 34.0f), new Vector2(-10.2f, 36.0f),
+                new Vector2(-10.2f, 43.9f), new Vector2(-2.0f, 43.7f), new Vector2(-1.6f, 46.0f), new Vector2(-5.2f, 48.4f), new Vector2(1.5f, 51.0f) }),
+            ("LR_EasternEmpire", new[] {   // the Balkans below the Danube, Greece, Anatolia, Syria, Egypt, Cyrenaica
+                new Vector2(20.5f, 44.8f), new Vector2(22.5f, 44.5f), new Vector2(25.0f, 43.7f), new Vector2(28.0f, 44.2f), new Vector2(29.7f, 45.3f),
+                new Vector2(30.5f, 44.5f), new Vector2(30.0f, 42.5f), new Vector2(29.2f, 41.2f), new Vector2(31.0f, 41.4f), new Vector2(35.0f, 42.2f),
+                new Vector2(38.0f, 41.2f), new Vector2(41.6f, 41.6f), new Vector2(41.8f, 40.8f), new Vector2(41.6f, 39.5f), new Vector2(40.6f, 38.8f),
+                new Vector2(41.0f, 37.6f), new Vector2(40.8f, 36.6f), new Vector2(40.5f, 35.2f), new Vector2(39.0f, 34.6f), new Vector2(37.5f, 33.5f),
+                new Vector2(37.0f, 31.8f), new Vector2(36.0f, 30.2f), new Vector2(35.1f, 29.5f), new Vector2(33.8f, 27.6f), new Vector2(34.2f, 25.5f),
+                new Vector2(33.2f, 23.8f), new Vector2(32.2f, 23.5f), new Vector2(30.8f, 24.8f), new Vector2(30.0f, 27.5f), new Vector2(29.0f, 30.0f),
+                new Vector2(27.0f, 30.7f), new Vector2(24.5f, 31.2f), new Vector2(21.0f, 30.5f), new Vector2(19.5f, 30.2f), new Vector2(19.0f, 39.0f),
+                new Vector2(19.3f, 42.0f) }),
+            ("LR_Sassanids", new[] {       // Persian Armenia, Mesopotamia, Iran up to the Oxus
+                new Vector2(41.8f, 40.8f), new Vector2(43.5f, 41.3f), new Vector2(46.0f, 41.8f), new Vector2(48.4f, 42.1f), new Vector2(49.6f, 40.6f),
+                new Vector2(49.0f, 38.5f), new Vector2(50.0f, 37.0f), new Vector2(53.0f, 36.8f), new Vector2(54.0f, 37.4f), new Vector2(56.0f, 38.0f),
+                new Vector2(60.0f, 37.6f), new Vector2(63.5f, 37.6f), new Vector2(66.0f, 36.2f), new Vector2(67.0f, 33.5f), new Vector2(66.0f, 30.0f),
+                new Vector2(63.0f, 27.0f), new Vector2(61.6f, 25.1f), new Vector2(57.0f, 25.4f), new Vector2(56.3f, 27.0f), new Vector2(54.0f, 26.5f),
+                new Vector2(51.5f, 27.8f), new Vector2(50.2f, 29.5f), new Vector2(48.5f, 30.0f), new Vector2(47.6f, 29.4f), new Vector2(46.0f, 31.0f),
+                new Vector2(44.0f, 32.5f), new Vector2(42.5f, 34.0f), new Vector2(40.5f, 35.2f), new Vector2(40.8f, 36.6f), new Vector2(41.0f, 37.6f),
+                new Vector2(40.6f, 38.8f), new Vector2(41.6f, 39.5f) }),
+        };
+
+        private static bool Inside(Vector2 p, Vector2[] poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) && p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                    inside = !inside;
+            return inside;
+        }
+
+        public static int EmpireAt(Vector2 lonLat)
+        {
+            for (int k = 0; k < Empires.Length; k++) if (Inside(lonLat, Empires[k].poly)) return k;
+            return -1;
+        }
+
         /// <summary>
-        /// Every settlement owns a region: the land closest to it, measured over land (so regions do not leap across the sea).
-        /// All land is shared out this way, so every people's country is painted whole and without gaps.
-        /// Islands without a settlement go to the nearest one across the water.
+        /// The lands of Rome and Persia as they stood in 395, painted whole. Each tile inside them goes to the nearest
+        /// settlement within the same empire's borders, so a city that changes hands takes its own land with it.
+        /// Lands outside the empires (the barbarian north and east) are left unpainted.
         /// </summary>
         private static void Recompute()
         {
@@ -86,48 +133,41 @@ namespace AgeOfMigrations
             int n = layer.TilesCount;
             owner = new Faction[n];
             seatOf = new int[n];
-            var dist = new int[n];
-            for (int i = 0; i < n; i++) { seatOf[i] = -1; dist[i] = int.MaxValue; }
+            for (int i = 0; i < n; i++) seatOf[i] = -1;
             seatList = Find.WorldObjects.Settlements.Where(Counts).ToList();
-            if (seatList.Count == 0) return;
-            var q = new Queue<int>();
-            for (int k = 0; k < seatList.Count; k++)
+            var defaults = Empires.Select(e => Find.FactionManager.FirstFactionOfDef(DefDatabase<FactionDef>.GetNamedSilentFail(e.def))).ToArray();
+            // which empire's land each settlement stands in
+            var seatPos = new List<Vector3>(); var seatEmp = new List<int>();
+            foreach (var st in seatList)
             {
-                int t = seatList[k].Tile.tileId;
-                if (t < 0 || t >= n || seatOf[t] >= 0) continue;
-                seatOf[t] = k; dist[t] = 0; q.Enqueue(t);
+                seatPos.Add(layer.GetTileCenter(st.Tile));
+                int e = -1;
+                try { e = EmpireAt(Find.WorldGrid.LongLatOf(st.Tile)); } catch { }
+                seatEmp.Add(e < 0 ? -1 : SameEmpire(e));
             }
-            var nb = new List<PlanetTile>();
-            const int MaxSteps = 45;
-            while (q.Count > 0)
-            {
-                int cur = q.Dequeue();
-                if (dist[cur] >= MaxSteps) continue;
-                layer.GetTileNeighbors(cur, nb);
-                foreach (var x in nb)
-                {
-                    int id = x.tileId;
-                    if (id < 0 || id >= n || dist[id] != int.MaxValue) continue;
-                    var tile = layer[id];
-                    if (tile == null || tile.WaterCovered) continue;
-                    dist[id] = dist[cur] + 1; seatOf[id] = seatOf[cur]; q.Enqueue(id);
-                }
-            }
-            // land the flood did not reach (islands, far shores): the nearest settlement in a straight line, within reach
-            var seats = seatList.Select(s => layer.GetTileCenter(s.Tile)).ToList();
-            float reach = ReachInTiles * layer.AverageTileSize, reach2 = reach * reach;
             for (int i = 0; i < n; i++)
             {
-                if (seatOf[i] >= 0) continue;
                 var tile = layer[i];
                 if (tile == null || tile.WaterCovered) continue;
+                int emp;
+                try { emp = EmpireAt(Find.WorldGrid.LongLatOf(new PlanetTile(i, layer))); } catch { continue; }
+                if (emp < 0) continue;
+                int group = SameEmpire(emp);
                 var c = layer.GetTileCenter(i);
-                float best = reach2; int bi = -1;
-                for (int k = 0; k < seats.Count; k++) { float d = (seats[k] - c).sqrMagnitude; if (d < best) { best = d; bi = k; } }
+                float best = float.MaxValue; int bi = -1;
+                for (int k = 0; k < seatList.Count; k++)
+                {
+                    if (seatEmp[k] != group) continue;
+                    float d = (seatPos[k] - c).sqrMagnitude;
+                    if (d < best) { best = d; bi = k; }
+                }
                 seatOf[i] = bi;
+                owner[i] = bi >= 0 ? seatList[bi].Faction : defaults[emp];
             }
-            for (int i = 0; i < n; i++) owner[i] = seatOf[i] >= 0 ? seatList[seatOf[i]].Faction : null;
         }
+
+        /// <summary>The two outlines of the West (Britain and the continent) count as one empire.</summary>
+        private static int SameEmpire(int k) => Empires[k].def == Empires[0].def ? 0 : k;
 
         public static Faction OwnerOf(PlanetTile tile)
         {
