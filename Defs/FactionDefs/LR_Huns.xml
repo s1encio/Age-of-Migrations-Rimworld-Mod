@@ -18,7 +18,7 @@
     <leaderTitle>khan</leaderTitle>
     <factionIconPath>World/LR_HunIcon</factionIconPath>
     <settlementTexturePath>World/LR_HunSettlement</settlementTexturePath>
-    <colorSpectrum><li>(0.62, 0.45, 0.12)</li><li>(0.72, 0.55, 0.18)</li></colorSpectrum>
+    <colorSpectrum><li>(0.55, 0.34, 0.16)</li><li>(0.55, 0.34, 0.16)</li></colorSpectrum>
     <factionNameMaker>LR_NamerFactionHun</factionNameMaker>
     <settlementNameMaker>LR_NamerSettlementHun</settlementNameMaker>
     <allowedCultures><li>LR_HunnicCulture</li></allowedCultures>

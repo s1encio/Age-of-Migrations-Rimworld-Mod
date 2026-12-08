@@ -670,6 +670,16 @@ namespace AgeOfMigrations
         private static readonly Texture2D EndTurnTex = ContentFinder<Texture2D>.Get("UI/LR_EndTurn", false);
         private static readonly Texture2D SlotTex = ContentFinder<Texture2D>.Get("UI/LR_ProvSlot", false);
         private static World repaintedFor;
+
+        /// <summary>Colours chosen for the map, applied to worlds made before they were chosen: Persia gold, the Huns brown.</summary>
+        private static void FixColours()
+        {
+            foreach (var f in Find.FactionManager.AllFactionsListForReading)
+            {
+                if (f.def.defName == "LR_Sassanids") f.color = new Color(0.95f, 0.8f, 0.18f);
+                else if (f.def.defName == "LR_Huns") f.color = new Color(0.55f, 0.34f, 0.16f);
+            }
+        }
         private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
         private static readonly Texture2D GrowthTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
@@ -688,7 +698,7 @@ namespace AgeOfMigrations
             if (!WorldRendererUtility.WorldRendered) return;
             if (Event.current.type == EventType.Repaint)
             {
-                if (repaintedFor != Find.World) { repaintedFor = Find.World; Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
+                if (repaintedFor != Find.World) { repaintedFor = Find.World; FixColours(); Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
                 else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
                 ProvinceUI.MapLabels(c);

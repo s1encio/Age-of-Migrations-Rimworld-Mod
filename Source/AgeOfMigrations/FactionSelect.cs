@@ -134,8 +134,8 @@ namespace AgeOfMigrations
             { "LR_WesternEmpire", new Color(0.62f, 0.16f, 0.13f) }, { "LR_EasternEmpire", new Color(0.45f, 0.12f, 0.42f) },
             { "LR_Vandals", new Color(0.16f, 0.55f, 0.55f) }, { "LR_Visigoths", new Color(0.16f, 0.35f, 0.78f) },
             { "LR_Ostrogoths", new Color(0.12f, 0.2f, 0.5f) }, { "LR_Franks", new Color(0.47f, 0.78f, 0.24f) },
-            { "LR_Saxons", new Color(0.16f, 0.55f, 0.16f) }, { "LR_Huns", new Color(0.62f, 0.45f, 0.12f) },
-            { "LR_Sassanids", new Color(0.75f, 0.6f, 0.15f) },
+            { "LR_Saxons", new Color(0.16f, 0.55f, 0.16f) }, { "LR_Huns", new Color(0.55f, 0.34f, 0.16f) },
+            { "LR_Sassanids", new Color(0.95f, 0.8f, 0.18f) },
         };
 
         internal static Color ColorOf(CampaignEntry e) =>

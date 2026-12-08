@@ -18,7 +18,7 @@
     <leaderTitle>shahanshah</leaderTitle>
     <factionIconPath>World/LR_PersianIcon</factionIconPath>
     <settlementTexturePath>World/LR_PersianSettlement</settlementTexturePath>
-    <colorSpectrum><li>(0.42, 0.18, 0.5)</li><li>(0.55, 0.24, 0.6)</li></colorSpectrum>
+    <colorSpectrum><li>(0.95, 0.8, 0.18)</li><li>(0.95, 0.8, 0.18)</li></colorSpectrum>
     <factionNameMaker>LR_NamerFactionPersian</factionNameMaker>
     <settlementNameMaker>LR_NamerSettlementPersian</settlementNameMaker>
     <allowedCultures><li>LR_PersianCulture</li></allowedCultures>
