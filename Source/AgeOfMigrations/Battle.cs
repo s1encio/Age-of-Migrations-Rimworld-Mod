@@ -1356,7 +1356,7 @@ namespace AgeOfMigrations
         private static bool Prepare() => TargetMethod() != null;
         public static bool Prefix(object[] __args)
         {
-            if (!CustomBattle.Active) return true;
+            if (!CustomBattle.Active && !(WorldComponent_Campaign.Active && WorldRendererUtility.WorldRendered)) return true;
             for (int i = 0; i < __args.Length; i++) if (__args[i] is Gizmo) __args[i] = null;
             return false;
         }

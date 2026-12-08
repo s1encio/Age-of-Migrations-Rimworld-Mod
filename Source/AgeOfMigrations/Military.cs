@@ -206,6 +206,8 @@ namespace AgeOfMigrations
 
         // the game's own icon is the full badge; ArmyIcons repaints the field in the faction's colour on top of it
         public override Color ExpandingIconColor => Color.white;
+        public override Texture2D ExpandingIcon => ArmyIcons.IconFor(this) ?? base.ExpandingIcon;
+        public override Material Material => ArmyIcons.MatFor(this) ?? base.Material;
 
         public override string GetInspectString()
         {

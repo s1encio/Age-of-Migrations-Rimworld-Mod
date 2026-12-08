@@ -457,11 +457,11 @@ namespace AgeOfMigrations
             if (!cell.InBounds(map)) return;
             var instigator = b.units.Where(u => u.side == s.side).SelectMany(u => u.Alive).FirstOrDefault();
             var ed = cell.GetEdifice(map);
-            if (ed != null && !ed.Destroyed) ed.TakeDamage(new DamageInfo(DamageDefOf.Blunt, 260, 1f, -1f, instigator));
-            try { GenExplosion.DoExplosion(cell, map, 1.6f, DamageDefOf.Bomb, instigator, damAmount: 20, armorPenetration: 0.3f); }
+            if (ed != null && !ed.Destroyed) ed.TakeDamage(new DamageInfo(DamageDefOf.Blunt, 480, 1f, -1f, instigator));
+            try { GenExplosion.DoExplosion(cell, map, 1.9f, DamageDefOf.Bomb, instigator, damAmount: 34, armorPenetration: 0.45f); }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] onager impact: " + e.Message, 77341); }
             foreach (var u in b.units)
-                if (u.side != s.side && !u.Gone && u.Alive.Any(p => p.Position.DistanceTo(cell) < 3.5f)) u.morale -= 4f;
+                if (u.side != s.side && !u.Gone && u.Alive.Any(p => p.Position.DistanceTo(cell) < 3.5f)) u.morale -= 7f;
             Find.CameraDriver?.shaker?.DoShake(0.6f);
         }
 

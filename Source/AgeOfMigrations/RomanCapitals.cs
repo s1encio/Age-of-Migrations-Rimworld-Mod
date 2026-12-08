@@ -375,8 +375,9 @@ namespace AgeOfMigrations
     {
         private static MethodBase TargetMethod() => AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
         private static bool Prepare() => TargetMethod() != null;
-        public static void Postfix(ref Rect __result)
+        public static void Postfix(WorldObject __0, ref Rect __result)
         {
+            if (__0 is WorldObject_Army && Find.WorldSelector.IsSelected(__0)) return;   // the army you are moving always shows
             if (WorldComponent_Campaign.Active && UICover.Covers(__result)) __result = new Rect(-9999f, -9999f, 0f, 0f);
         }
     }
@@ -392,6 +393,42 @@ namespace AgeOfMigrations
         private static readonly Texture2D Field = ContentFinder<Texture2D>.Get("World/LR_ArmyField", false);
         private static readonly Texture2D Army = ContentFinder<Texture2D>.Get("World/LR_ArmyArt", false);
         private static readonly Texture2D Horde = ContentFinder<Texture2D>.Get("World/LR_HordeArt", false);
+        private static readonly Dictionary<string, Texture2D> Arts = new Dictionary<string, Texture2D>(), Icons = new Dictionary<string, Texture2D>();
+        private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
+
+        /// <summary>Western Rome, Eastern Rome and Persia each have their own helmet; the other peoples a spangenhelm; a horde its wagon.</summary>
+        public static string Key(WorldObject_Army a)
+        {
+            if (a.IsHorde) return "Horde";
+            switch (a.Faction?.def.defName)
+            {
+                case "LR_WesternEmpire": return "West";
+                case "LR_EasternEmpire": return "East";
+                case "LR_Sassanids": return "Persia";
+                default: return "Barbarian";
+            }
+        }
+        private static string IconPath(string k) => k == "Horde" ? "World/LR_HordeIcon" : k == "West" ? "World/LR_ArmyIcon" : "World/LR_ArmyIcon_" + k;
+        private static Texture2D Art(string k)
+        {
+            if (!Arts.TryGetValue(k, out var t))
+                Arts[k] = t = ContentFinder<Texture2D>.Get(k == "Horde" ? "World/LR_HordeArt" : k == "West" ? "World/LR_ArmyArt" : "World/LR_ArmyArt_" + k, false) ?? Army;
+            return t;
+        }
+        public static Texture2D IconFor(WorldObject_Army a)
+        {
+            string k = Key(a);
+            if (!Icons.TryGetValue(k, out var t)) Icons[k] = t = ContentFinder<Texture2D>.Get(IconPath(k), false);
+            return t;
+        }
+        public static Material MatFor(WorldObject_Army a)
+        {
+            string k = Key(a);
+            if (!Mats.TryGetValue(k, out var m))
+                Mats[k] = m = ContentFinder<Texture2D>.Get(IconPath(k), false) != null
+                    ? MaterialPool.MatFrom(IconPath(k), ShaderDatabase.WorldOverlayTransparentLit, WorldMaterials.WorldObjectRenderQueue) : null;
+            return m;
+        }
         private static readonly MethodInfo iconRect = AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
         private static readonly MethodInfo transition = AccessTools.PropertyGetter(typeof(ExpandableWorldObjectsUtility), "TransitionPct");
 
@@ -413,7 +450,7 @@ namespace AgeOfMigrations
                 GUI.color = new Color(col.r, col.g, col.b, pct);
                 GUI.DrawTexture(r, Field);
                 GUI.color = new Color(1f, 1f, 1f, pct);
-                GUI.DrawTexture(r, a.IsHorde && Horde != null ? Horde : Army);
+                GUI.DrawTexture(r, Art(Key(a)));
                 if (Find.WorldSelector.IsSelected(a))
                 {
                     GUI.color = new Color(1f, 0.85f, 0.35f, pct);
@@ -422,5 +459,25 @@ namespace AgeOfMigrations
                 GUI.color = Color.white;
             }
         }
+    }
+}
+
+namespace AgeOfMigrations
+{
+    /// <summary>In the campaign the world inspector is never drawn, not even for the frame before it is closed.</summary>
+    [HarmonyPatch(typeof(Window), nameof(Window.WindowOnGUI))]
+    public static class Patch_NoWorldInspector
+    {
+        public static bool Prefix(Window __instance) =>
+            !(__instance is WorldInspectPane && WorldComponent_Campaign.Active && WorldRendererUtility.WorldRendered);
+    }
+
+    /// <summary>Nor its command buttons (view orbit, jump to location, what they will buy).</summary>
+    [HarmonyPatch]
+    public static class Patch_NoWorldGizmos
+    {
+        private static MethodBase TargetMethod() => AccessTools.DeclaredMethod(typeof(WorldInspectPane), "ExtraOnGUI");
+        private static bool Prepare() => TargetMethod() != null;
+        public static bool Prefix() => !(WorldComponent_Campaign.Active && WorldRendererUtility.WorldRendered);
     }
 }

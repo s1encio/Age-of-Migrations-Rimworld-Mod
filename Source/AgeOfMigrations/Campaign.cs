@@ -690,6 +690,15 @@ namespace AgeOfMigrations
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
         private static readonly Texture2D GrowthTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
 
+        /// <summary>The campaign has its own panels: RimWorld's world inspector (Planet / Terrain tabs, orbit and trade buttons) stays shut.</summary>
+        public static void HideVanillaInspector()
+        {
+            if (Find.MainTabsRoot.OpenTab == MainButtonDefOf.Inspect) Find.MainTabsRoot.EscapeCurrentTab(false);
+            var ws = Find.WindowStack.Windows;
+            for (int i = ws.Count - 1; i >= 0; i--)
+                if (ws[i] is WorldInspectPane) Find.WindowStack.TryRemove(ws[i], false);
+        }
+
         public static void OnGUI()
         {
             var c = WorldComponent_Campaign.Get;
@@ -702,6 +711,7 @@ namespace AgeOfMigrations
                 return;
             }
             if (!WorldRendererUtility.WorldRendered) return;
+            HideVanillaInspector();
             if (Event.current.type == EventType.Repaint)
             {
                 if (repaintedFor != Find.World) { repaintedFor = Find.World; FixColours(); Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
