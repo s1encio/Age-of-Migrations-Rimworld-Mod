@@ -93,8 +93,15 @@ namespace AgeOfMigrations
     // Armies (and migrating hordes) on the world map
     // =====================================================================================================================
 
+    /// <summary>As in Attila: the normal stance; forced march (further, but no attacking, and caught badly if attacked);
+    /// encamped (no marching, but the battalions refill wherever the army stands, and it defends well).</summary>
+    public enum ArmyStance { Normal, ForcedMarch, Encamped }
+
     public class WorldObject_Army : WorldObject
     {
+        public ArmyStance stance;
+        public static string StanceLabel(ArmyStance s) => s == ArmyStance.ForcedMarch ? "Forced march" : s == ArmyStance.Encamped ? "Encamped" : "Normal";
+        public float StanceDefence => stance == ArmyStance.ForcedMarch ? 0.75f : stance == ArmyStance.Encamped ? 1.15f : 1f;
         public const int MaxUnits = 10;
         public string name;
         public List<ArmyUnit> units = new List<ArmyUnit>();
@@ -122,8 +129,21 @@ namespace AgeOfMigrations
         private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
         public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
         public int Upkeep => units.Sum(u => u.def.upkeep) + onagers * 3;
-        public int Speed => (IsHorde ? 8 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
-        public int MovesLeft => movesLeft < 0 ? Speed : movesLeft;
+        public int BaseSpeed => (IsHorde ? 8 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
+        public int Speed => stance == ArmyStance.ForcedMarch ? Mathf.RoundToInt(BaseSpeed * 1.5f) : BaseSpeed;
+        public int MovesLeft => stance == ArmyStance.Encamped ? 0 : movesLeft < 0 ? Speed : movesLeft;
+
+        public void SetStance(ArmyStance s)
+        {
+            if (s == stance) return;
+            int left = MovesLeft;
+            var old = stance;
+            stance = s;
+            if (s == ArmyStance.Encamped) { path.Clear(); destination = -1; }
+            else if (old == ArmyStance.Encamped) movesLeft = Speed / 2;                       // breaking camp takes half a day
+            else if (s == ArmyStance.ForcedMarch) movesLeft = Mathf.RoundToInt(left * 1.5f);
+            else movesLeft = Mathf.Min(left, Speed);
+        }
         public bool Moving => animTo >= 0;
 
         public override Vector3 DrawPos
@@ -162,13 +182,20 @@ namespace AgeOfMigrations
             bool mine = Faction == c.ruled;
             // an enemy army on the road: battle
             var army = CampaignAI.AllArmies.FirstOrDefault(o => o != this && o.At == next && o.Faction != Faction && o.Faction.HostileTo(Faction));
+            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != Faction
+                                                                       && (mine || x.Faction.HostileTo(Faction)));
+            if ((army != null || foe != null) && stance == ArmyStance.ForcedMarch && !IsHorde)
+            {
+                // on forced march the men are strung out on the road: no attacking
+                path.Clear(); destination = -1;
+                if (mine) Messages.Message($"{Label} is on forced march and cannot attack. Change its stance to Normal first.", MessageTypeDefOf.RejectInput, false);
+                return;
+            }
             if (army != null && !IsHorde)
             {
                 CampaignAI.Battle(c, this, army);
                 return;
             }
-            var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != Faction
-                                                                       && (mine || x.Faction.HostileTo(Faction)));
             if (foe != null)
             {
                 path.Clear(); destination = -1;
@@ -197,6 +224,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref siegeTurns, "siegeTurns"); Scribe_Values.Look(ref rams, "rams"); Scribe_Values.Look(ref onagers, "onagers");
             Scribe_Values.Look(ref buildRams, "buildRams"); Scribe_Values.Look(ref buildOnagers, "buildOnagers"); Scribe_Values.Look(ref buildProgress, "buildProgress");
             Scribe_Values.Look(ref wallDamage, "wallDamage");
+            Scribe_Values.Look(ref stance, "stance");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (units == null) units = new List<ArmyUnit>();
@@ -272,6 +300,7 @@ namespace AgeOfMigrations
         {
             if (Moving) return false;
             if (siegeOf != null) Siege.Lift(this);
+            if (stance == ArmyStance.Encamped) SetStance(ArmyStance.Normal);
             var p = Pathing.FindPath(At, target);
             if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
             path = p;
@@ -843,6 +872,35 @@ namespace AgeOfMigrations
             if (a.IsHorde && Btn("Settle here", "Found a new settlement on this spot with everything the people carried.")) c.SettleHorde(a);
             GameComponent_TopBar.BlockClicks(r);
             if (a.siegeOf != null) SiegeUI.Draw(c, a, r);
+            else if (a.Faction == c.ruled && !a.IsHorde) Stances(a, r);
+        }
+
+        private static readonly (ArmyStance s, string tip)[] StanceList =
+        {
+            (ArmyStance.Normal, "Normal: the army marches and fights as usual."),
+            (ArmyStance.ForcedMarch, "Forced march: +50% movement, but the army cannot attack or lay sieges, and fights at −25% if it is attacked."),
+            (ArmyStance.Encamped, "Encamped: the army makes camp and does not move. Its battalions refill every turn wherever it stands (25% a turn, from your manpower), and it defends at +15%."),
+        };
+
+        private static void Stances(WorldObject_Army a, Rect panel)
+        {
+            var strip = new Rect(panel.x + 16f, panel.y - 34f, 3 * 132f + 2 * 6f + 12f, 34f);
+            Widgets.DrawBoxSolid(strip, new Color(0.1f, 0.08f, 0.06f, 0.9f));
+            GUI.color = Bronze; Widgets.DrawBox(strip, 1); GUI.color = Color.white;
+            float x = strip.x + 6f;
+            foreach (var (s, tip) in StanceList)
+            {
+                var br = new Rect(x, strip.y + 4f, 132f, 26f);
+                bool on = a.stance == s;
+                if (on) { Widgets.DrawBoxSolid(br, new Color(0.55f, 0.4f, 0.16f, 0.9f)); GUI.color = new Color(1f, 0.85f, 0.4f); Widgets.DrawBox(br, 2); GUI.color = Color.white; }
+                Text.Anchor = TextAnchor.MiddleCenter;
+                if (on) Widgets.Label(br, WorldObject_Army.StanceLabel(s));
+                else if (Widgets.ButtonText(br, WorldObject_Army.StanceLabel(s))) { a.SetStance(s); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                Text.Anchor = TextAnchor.UpperLeft;
+                TooltipHandler.TipRegion(br, tip);
+                x += 138f;
+            }
+            GameComponent_TopBar.BlockClicks(strip);
         }
     }
 

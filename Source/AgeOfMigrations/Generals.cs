@@ -24,7 +24,7 @@ namespace AgeOfMigrations
         public static readonly string[] LineDesc =
         {
             "+5% army strength in battle for every step.",
-            "+1 siege equipment built a turn for every two steps; +6% assault strength for every step.",
+            "+1 more siege engine built a turn for every two steps; +6% assault strength for every step.",
             "+2 movement a turn for every step.",
             "6% fewer losses in battles and assaults for every step.",
             "+60 gold taken for every step when the army wins a battle or takes a town.",
@@ -254,14 +254,14 @@ namespace AgeOfMigrations
                 { Lift(a); continue; }
                 a.siegeTurns++;
                 a.movesLeft = 0;
-                a.buildProgress += a.General.BuildPoints;
-                while (true)
+                // the carpenters finish one engine a turn (more under a general skilled in siegecraft), in the order asked
+                for (int k = 0; k < a.General.BuildPoints; k++)
                 {
-                    if (a.buildRams > 0 && a.buildProgress >= 1) { a.buildRams--; a.rams++; a.buildProgress -= 1; continue; }
-                    if (a.buildOnagers > 0 && a.buildProgress >= 2) { a.buildOnagers--; a.onagers++; a.buildProgress -= 2; continue; }
-                    break;
+                    if (a.buildRams > 0) { a.buildRams--; a.rams++; }
+                    else if (a.buildOnagers > 0) { a.buildOnagers--; a.onagers++; }
+                    else break;
                 }
-                if (a.buildRams == 0 && a.buildOnagers == 0) a.buildProgress = Mathf.Min(a.buildProgress, 2);
+                a.buildProgress = 0;
                 if (a.onagers > 0) a.wallDamage = Mathf.Min(0.6f, a.wallDamage + 0.07f * a.onagers);
                 int left = SuppliesLeft(c, a);
                 if (s.Faction == c.ruled)
@@ -323,7 +323,8 @@ namespace AgeOfMigrations
             Equip(RamTex, "Rams", a.rams, a.buildRams, "Rams break the gates: +20% assault strength each (up to three). Spent in the assault.", ref ex);
             Equip(OnagerTex, "Onagers", a.onagers, a.buildOnagers, "Onagers batter the walls every turn (−7% defence each) and shoot in battle (+8% strength each). They stay with the army.", ref ex);
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
-            Widgets.Label(new Rect(ex, inner.y, 120f, 64f), $"Building {a.General.BuildPoints} point(s) a turn.\nRam: 1 point\nOnager: 2 points");
+            int per = a.General.BuildPoints;
+            Widgets.Label(new Rect(ex, inner.y, 120f, 64f), $"Builds {per} engine{(per == 1 ? "" : "s")} a turn.\nQueue rams and onagers: each is ready at the end of a turn.");
             Text.Font = GameFont.Small; GUI.color = Color.white;
 
             // orders

@@ -14,8 +14,10 @@ namespace AgeOfMigrations
         public Faction faction;
         public int gold = 800;
         public int lastRecruit = -99;
+        public List<string> goals;          // the regions this people wants, in order (see AIGoals)
         public void ExposeData()
         {
+            Scribe_Collections.Look(ref goals, "goals", LookMode.Value);
             Scribe_References.Look(ref faction, "faction");
             Scribe_Values.Look(ref gold, "gold", 800);
             Scribe_Values.Look(ref lastRecruit, "lastRecruit", -99);
@@ -35,7 +37,7 @@ namespace AgeOfMigrations
 
         public static IEnumerable<Settlement> SettlementsOf(Faction f) => Find.WorldObjects.Settlements.Where(s => s.Faction == f && !s.Destroyed);
 
-        private static AIState State(WorldComponent_Campaign c, Faction f)
+        internal static AIState State(WorldComponent_Campaign c, Faction f)
         {
             var st = c.ai.FirstOrDefault(x => x.faction == f);
             if (st == null) { st = new AIState { faction = f }; c.ai.Add(st); }
@@ -114,19 +116,25 @@ namespace AgeOfMigrations
                 if (mine.Count < cap && st.gold >= 700 && c.turn - st.lastRecruit >= 2 && (atWar || mine.Count == 0))
                 {
                     // raise it where it is needed: the town nearest an enemy
-                    var enemies = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f)).ToList();
+                    var goal = AIGoals.Current(st);
+                    var enemies = goal != null ? AIGoals.In(goal).Where(s => s.Faction != f).ToList() : new List<Settlement>();
+                    if (enemies.Count == 0) enemies = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f)).ToList();
                     var home = enemies.Count > 0 ? towns.OrderBy(t => enemies.Min(e => Dist(t.Tile.tileId, e.Tile.tileId))).First() : towns.RandomElement();
                     int n = Mathf.Clamp(st.gold / 120, 4, WorldObject_Army.MaxUnits);
                     if (Raise(c, f, home, n) != null) { st.gold -= n * 100; st.lastRecruit = c.turn; }
                 }
                 if (st.gold < -500) { var weakest = mine.OrderBy(a => a.Strength).FirstOrDefault(); if (weakest != null) { weakest.Destroy(); st.gold += 300; } }
             }
-            // the armies: refill at home, then choose where to go
+            // each people pursues its aims: war on whoever holds what it wants
+            foreach (var f in others)
+                try { AIGoals.Pursue(c, State(c, f), report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI goals: " + e, 77602); }
+            // the armies: refill at home or in camp, then choose where to go
             foreach (var a in AllArmies.Where(x => x.Faction != c.ruled && !x.IsHorde).ToList())
             {
                 a.movesLeft = a.Speed;
-                if (Territory.OwnerOf(a.AtTile) == a.Faction)
-                    foreach (var u in a.units) if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * 0.15f)));
+                float refill = a.stance == ArmyStance.Encamped ? 0.25f : Territory.OwnerOf(a.AtTile) == a.Faction ? 0.15f : 0f;
+                if (refill > 0f)
+                    foreach (var u in a.units) if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * refill)));
                 try { Decide(c, a); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI army: " + e, 77601); }
             }
             Wars(c, others, report);
@@ -148,22 +156,38 @@ namespace AgeOfMigrations
             float full = a.units.Sum(u => u.def.men * u.def.strength * 10f);
             bool bled = a.Strength < full * 0.45f;
             var home = SettlementsOf(f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
-            if (bled && home != null)
+            bool foesNear = AllArmies.Any(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 8f);
+            // in camp: stay until the battalions are filled again, unless the enemy comes near
+            if (a.stance == ArmyStance.Encamped)
             {
-                if (home.Tile.tileId != here) Go(a, home.Tile.tileId);
-                return;
+                if (a.Strength < full * 0.85f && !foesNear) return;
+                a.SetStance(ArmyStance.Normal); a.movesLeft = a.Speed;
+            }
+            if (bled)
+            {
+                // far from home, make camp; near home, go back
+                if (home == null || Dist(here, home.Tile.tileId) > 8f) { if (!foesNear) { a.SetStance(ArmyStance.Encamped); return; } }
+                else { if (home.Tile.tileId != here) Go(a, home.Tile.tileId); return; }
             }
             // enemy armies in or near its lands, that it can beat
             var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f)
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
             if (hunt != null) { Go(a, hunt.At); return; }
-            // the enemy city it is most likely to take, near enough
+            // the enemy city it is most likely to take, near enough; cities in the people's goal count for much more, and are sought further afield
+            var st = State(c, f);
+            var goal = AIGoals.Current(st);
             var targets = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f) && !s.Destroyed)
-                .Select(s => (s, d: Dist(here, s.Tile.tileId))).Where(x => x.d < 28f)
-                .Select(x => (x.s, x.d, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > 0.85f)
-                .OrderBy(x => x.d / Mathf.Min(2f, x.odds)).Take(3).ToList();
+                .Select(s => (s, d: Dist(here, s.Tile.tileId), inGoal: goal != null && AIGoals.RegionOf(s) == goal)).Where(x => x.d < (x.inGoal ? 70f : 28f))
+                .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > (x.inGoal ? 0.75f : 0.85f))
+                .OrderBy(x => x.d / Mathf.Min(2f, x.odds) * (x.inGoal ? 0.3f : 1f)).Take(3).ToList();
             foreach (var t in targets)
-                if (Go(a, t.s.Tile.tileId)) return;
+                if (Go(a, t.s.Tile.tileId))
+                {
+                    // a long road with no enemy near: forced march; close to the target: normal, to be able to attack
+                    a.SetStance(t.d > 14f && !foesNear ? ArmyStance.ForcedMarch : ArmyStance.Normal);
+                    return;
+                }
+            if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);
             // nothing to do: stand in the nearest own town
             if (home != null && Dist(here, home.Tile.tileId) > 1.5f) Go(a, home.Tile.tileId);
         }
@@ -213,7 +237,7 @@ namespace AgeOfMigrations
         {
             if (CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
             float home = Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f;
-            float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * Rand.Range(0.8f, 1.2f);
+            float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * def.StanceDefence * Rand.Range(0.8f, 1.2f);
             var win = sa >= sd ? att : def; var lose = win == att ? def : att;
             float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
             WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.General.LossFactor);

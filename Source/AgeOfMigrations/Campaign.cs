@@ -496,10 +496,22 @@ namespace AgeOfMigrations
             foreach (var a in Armies.ToList())
             {
                 a.movesLeft = a.Speed;
-                // battalions refill in their own lands
-                if (Territory.OwnerOf(a.AtTile) == ruled) Replenish(a.units);
+                // battalions refill in their own lands; an encamped army refills wherever it stands, from the manpower pool
+                if (a.stance == ArmyStance.Encamped) ReplenishFromPool(a.units, 0.25f);
+                else if (Territory.OwnerOf(a.AtTile) == ruled) Replenish(a.units);
             }
             foreach (var h in holdings) Replenish(h.garrison);
+        }
+
+        private void ReplenishFromPool(List<ArmyUnit> units, float frac)
+        {
+            foreach (var u in units)
+            {
+                int want = Mathf.Min(u.def.men - u.men, Mathf.Max(1, Mathf.CeilToInt(u.def.men * frac)));
+                int got = Mathf.Min(want, manpower);
+                if (got <= 0) continue;
+                u.men += got; manpower -= got;
+            }
         }
 
         private static void Replenish(List<ArmyUnit> units)
