@@ -344,6 +344,7 @@ namespace AgeOfMigrations
         public static void Postfix()
         {
             try { CapitalCrown.DrawOnGUI(); } catch { }
+            try { ArmyIcons.DrawOnGUI(); } catch { }
         }
     }
 }
@@ -377,6 +378,45 @@ namespace AgeOfMigrations
         public static void Postfix(ref Rect __result)
         {
             if (WorldComponent_Campaign.Active && UICover.Covers(__result)) __result = new Rect(-9999f, -9999f, 0f, 0f);
+        }
+    }
+}
+
+namespace AgeOfMigrations
+{
+    /// <summary>Army and horde icons on the map, zoomed out: a medallion in the faction's colour, framed in bronze,
+    /// with a helmet (or a wagon for a migrating people) rendered as lit metal.</summary>
+    [StaticConstructorOnStartup]
+    public static class ArmyIcons
+    {
+        private static readonly Texture2D Field = ContentFinder<Texture2D>.Get("World/LR_ArmyField", false);
+        private static readonly Texture2D Army = ContentFinder<Texture2D>.Get("World/LR_ArmyArt", false);
+        private static readonly Texture2D Horde = ContentFinder<Texture2D>.Get("World/LR_HordeArt", false);
+        private static readonly MethodInfo iconRect = AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
+        private static readonly MethodInfo transition = AccessTools.PropertyGetter(typeof(ExpandableWorldObjectsUtility), "TransitionPct");
+
+        public static void DrawOnGUI()
+        {
+            if (Field == null || Army == null || iconRect == null || Event.current.type != EventType.Repaint) return;
+            float pct = transition != null ? (float)transition.Invoke(null, null) : 1f;
+            if (pct <= 0f) return;
+            foreach (var a in Find.WorldObjects.AllWorldObjects.OfType<WorldObject_Army>())
+            {
+                if (a.Destroyed) continue;
+                Rect r = (Rect)iconRect.Invoke(null, new object[] { a });
+                if (r.width <= 0f || r.x < -1000f) continue;
+                var col = a.Faction?.Color ?? Color.gray;
+                GUI.color = new Color(col.r, col.g, col.b, pct);
+                GUI.DrawTexture(r, Field);
+                GUI.color = new Color(1f, 1f, 1f, pct);
+                GUI.DrawTexture(r, a.IsHorde && Horde != null ? Horde : Army);
+                if (Find.WorldSelector.IsSelected(a))
+                {
+                    GUI.color = new Color(1f, 0.85f, 0.35f, pct);
+                    Widgets.DrawBox(r.ExpandedBy(2f), 2);
+                }
+                GUI.color = Color.white;
+            }
         }
     }
 }
