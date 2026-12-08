@@ -1051,3 +1051,16 @@ namespace AgeOfMigrations
         public static bool Prefix(MapParent __instance) => CampaignUI.visiting == null || __instance.Map != CampaignUI.visiting;
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>Visiting a town in a campaign generates its map; RimWorld would then find no defenders on it, call the town
+    /// defeated and destroy it. In a campaign only sieges and battles change who holds a town.</summary>
+    [HarmonyPatch]
+    public static class Patch_CampaignNoSettlementDefeat
+    {
+        private static System.Reflection.MethodBase TargetMethod() => AccessTools.Method(typeof(SettlementDefeatUtility), "CheckDefeated");
+        private static bool Prepare() => TargetMethod() != null;
+        public static bool Prefix() => !WorldComponent_Campaign.Active;
+    }
+}
