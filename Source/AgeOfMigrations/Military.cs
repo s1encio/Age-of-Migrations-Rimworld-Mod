@@ -110,11 +110,19 @@ namespace AgeOfMigrations
         public int At => at >= 0 ? at : Tile.tileId;
         public PlanetTile AtTile => new PlanetTile(At, Find.WorldGrid.Surface);
 
+        // the general, and the siege this army is laying
+        public General general;
+        public General General => general ?? (general = General.Make(Faction));
+        public Settlement siegeOf;
+        public int siegeTurns, rams, onagers, buildRams, buildOnagers, buildProgress;
+        public float wallDamage;
+
         public bool IsHorde => horde != null;
         public int Men => units.Sum(u => u.men);
-        public float Strength => units.Sum(u => u.Strength) * (1f + (WorldComponent_Campaign.Get?.TechStrengthPct ?? 0f));
-        public int Upkeep => units.Sum(u => u.def.upkeep);
-        public int Speed => (IsHorde ? 4 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 9 : 6) + (WorldComponent_Campaign.Get?.TechMove ?? 0);
+        private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
+        public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
+        public int Upkeep => units.Sum(u => u.def.upkeep) + onagers * 3;
+        public int Speed => (IsHorde ? 8 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
         public int MovesLeft => movesLeft < 0 ? Speed : movesLeft;
         public bool Moving => animTo >= 0;
 
@@ -164,7 +172,7 @@ namespace AgeOfMigrations
             if (foe != null)
             {
                 path.Clear(); destination = -1;
-                if (!IsHorde) { if (mine) c.Assault(this, foe); else CampaignAI.Assault(c, this, foe); }
+                if (!IsHorde) Siege.Begin(c, this, foe);
                 movesLeft = 0;
                 return;
             }
@@ -184,6 +192,11 @@ namespace AgeOfMigrations
             Scribe_Deep.Look(ref horde, "horde");
             Scribe_Values.Look(ref movesLeft, "movesLeft", -1);
             Scribe_Values.Look(ref at, "at", -1);
+            Scribe_Deep.Look(ref general, "general");
+            Scribe_References.Look(ref siegeOf, "siegeOf");
+            Scribe_Values.Look(ref siegeTurns, "siegeTurns"); Scribe_Values.Look(ref rams, "rams"); Scribe_Values.Look(ref onagers, "onagers");
+            Scribe_Values.Look(ref buildRams, "buildRams"); Scribe_Values.Look(ref buildOnagers, "buildOnagers"); Scribe_Values.Look(ref buildProgress, "buildProgress");
+            Scribe_Values.Look(ref wallDamage, "wallDamage");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (units == null) units = new List<ArmyUnit>();
@@ -255,6 +268,7 @@ namespace AgeOfMigrations
         public bool OrderMarch(int target)
         {
             if (Moving) return false;
+            if (siegeOf != null) Siege.Lift(this);
             var p = Pathing.FindPath(At, target);
             if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
             path = p;
@@ -718,6 +732,19 @@ namespace AgeOfMigrations
                 Widgets.Label(new Rect(inner.xMax - 230f, inner.y + 26f, 230f, 22f), $"Marching: {a.path.Count} tiles to go");
                 GUI.color = Color.white;
             }
+            // the general
+            var g = a.General;
+            var gr = new Rect(inner.xMax - 230f - 250f, inner.y + 2f, 240f, 44f);
+            Widgets.DrawBoxSolid(gr, Mouse.IsOver(gr) ? new Color(0.4f, 0.28f, 0.1f, 0.7f) : new Color(0.25f, 0.18f, 0.08f, 0.6f));
+            GUI.color = Bronze; Widgets.DrawBox(gr, 1); GUI.color = Color.white;
+            Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
+            Widgets.Label(new Rect(gr.x + 8f, gr.y + 2f, gr.width - 16f, 16f), $"General · {g.Rank}, level {g.level}");
+            Text.Font = GameFont.Small; GUI.color = new Color(0.95f, 0.88f, 0.7f);
+            Widgets.Label(new Rect(gr.x + 8f, gr.y + 18f, gr.width - 16f, 24f), g.name + (g.points > 0 && a.Faction == c.ruled ? $"  (+{g.points})" : ""));
+            GUI.color = Color.white;
+            if (g.points > 0 && a.Faction == c.ruled) { Widgets.DrawBoxSolid(new Rect(gr.xMax - 14f, gr.y + 4f, 10f, 10f), new Color(1f, 0.8f, 0.3f)); }
+            TooltipHandler.TipRegion(gr, "The general's skills. Click to open.");
+            if (Widgets.ButtonInvisible(gr)) Find.WindowStack.Add(new Dialog_General(a));
 
             // unit cards
             float cy = inner.y + 60f, cw = 68f, ch = 100f;
@@ -812,6 +839,7 @@ namespace AgeOfMigrations
             }
             if (a.IsHorde && Btn("Settle here", "Found a new settlement on this spot with everything the people carried.")) c.SettleHorde(a);
             GameComponent_TopBar.BlockClicks(r);
+            if (a.siegeOf != null) SiegeUI.Draw(c, a, r);
         }
     }
 

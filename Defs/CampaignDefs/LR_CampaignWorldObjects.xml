@@ -9,7 +9,8 @@
     <useDynamicDrawer>true</useDynamicDrawer>
     <expandingIcon>true</expandingIcon>
     <expandingIconTexture>World/LR_ArmyIcon</expandingIconTexture>
-    <expandingIconPriority>90</expandingIconPriority>
+    <expandingIconPriority>95</expandingIconPriority>
+    <expandingIconDrawSize>46</expandingIconDrawSize>
     <expandMore>true</expandMore>
     <canHaveFaction>true</canHaveFaction>
     <selectable>true</selectable>
@@ -24,7 +25,8 @@
     <useDynamicDrawer>true</useDynamicDrawer>
     <expandingIcon>true</expandingIcon>
     <expandingIconTexture>World/LR_HordeIcon</expandingIconTexture>
-    <expandingIconPriority>90</expandingIconPriority>
+    <expandingIconPriority>95</expandingIconPriority>
+    <expandingIconDrawSize>46</expandingIconDrawSize>
     <expandMore>true</expandMore>
     <canHaveFaction>true</canHaveFaction>
     <selectable>true</selectable>

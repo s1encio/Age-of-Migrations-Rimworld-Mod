@@ -136,6 +136,15 @@ namespace AgeOfMigrations
         {
             var f = a.Faction;
             int here = a.At;
+            // laying a siege: build what is needed, assault when the odds are good, give up when hopeless
+            if (a.siegeOf != null)
+            {
+                float odds = Siege.Power(c, a) / Siege.Defence(c, a);
+                if (!Siege.CanAssault(c, a, out _)) { if (a.buildRams + a.rams < 2) a.buildRams = 2 - a.rams; return; }
+                if (odds >= 1.15f || (Siege.SuppliesLeft(c, a) <= 0 && odds >= 0.9f)) { Siege.Assault(c, a); return; }
+                if (odds < 0.45f && a.siegeTurns > 3) { Siege.Lift(a); }
+                else { if (a.onagers < 2 && a.buildOnagers == 0 && a.siegeTurns >= 1) a.buildOnagers = 1; return; }
+            }
             float full = a.units.Sum(u => u.def.men * u.def.strength * 10f);
             bool bled = a.Strength < full * 0.45f;
             var home = SettlementsOf(f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
@@ -206,8 +215,11 @@ namespace AgeOfMigrations
             float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * Rand.Range(0.8f, 1.2f);
             var win = sa >= sd ? att : def; var lose = win == att ? def : att;
             float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
-            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f));
-            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f));
+            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.General.LossFactor);
+            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.General.LossFactor);
+            win.General.Victory(win.Faction, win.Faction == c.ruled);
+            if (win.Faction == c.ruled) c.treasury += win.General.Plunder;
+            if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
             bool gone = lose.units.Count == 0;

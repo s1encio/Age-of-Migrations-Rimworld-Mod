@@ -551,6 +551,7 @@ namespace AgeOfMigrations
             var report = new List<string>();
             RefreshArmies();
             try { Diplomacy.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] diplomacy: " + e, 77501); }
+            try { Siege.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] sieges: " + e, 77503); }
             try { CampaignAI.Turn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI: " + e, 77502); }
             lastIncome = Income;
             lastFood = FoodSurplus;
