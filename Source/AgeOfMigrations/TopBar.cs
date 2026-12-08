@@ -184,6 +184,7 @@ namespace AgeOfMigrations
         private static void OpenTab(string name)
         {
             if (name == "Research" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_CampaignResearch()); return; }
+            if (name == "Factions" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_Diplomacy()); return; }
             var def = DefDatabase<MainButtonDef>.GetNamedSilentFail(name);
             if (def != null) Find.MainTabsRoot.ToggleTab(def);
         }

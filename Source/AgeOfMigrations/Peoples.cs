@@ -75,30 +75,58 @@ namespace AgeOfMigrations
 
         public static void Invalidate() => world = null;
 
+        /// <summary>
+        /// Every settlement owns a region: the land closest to it, measured over land (so regions do not leap across the sea).
+        /// All land is shared out this way, so every people's country is painted whole and without gaps.
+        /// Islands without a settlement go to the nearest one across the water.
+        /// </summary>
         private static void Recompute()
         {
             var layer = Find.WorldGrid.Surface;
             int n = layer.TilesCount;
             owner = new Faction[n];
             seatOf = new int[n];
-            for (int i = 0; i < n; i++) seatOf[i] = -1;
+            var dist = new int[n];
+            for (int i = 0; i < n; i++) { seatOf[i] = -1; dist[i] = int.MaxValue; }
             seatList = Find.WorldObjects.Settlements.Where(Counts).ToList();
-            var seats = seatList.Select(s => (pos: layer.GetTileCenter(s.Tile), f: s.Faction)).ToList();
-            if (seats.Count == 0) return;
+            if (seatList.Count == 0) return;
+            var q = new Queue<int>();
+            for (int k = 0; k < seatList.Count; k++)
+            {
+                int t = seatList[k].Tile.tileId;
+                if (t < 0 || t >= n || seatOf[t] >= 0) continue;
+                seatOf[t] = k; dist[t] = 0; q.Enqueue(t);
+            }
+            var nb = new List<PlanetTile>();
+            const int MaxSteps = 45;
+            while (q.Count > 0)
+            {
+                int cur = q.Dequeue();
+                if (dist[cur] >= MaxSteps) continue;
+                layer.GetTileNeighbors(cur, nb);
+                foreach (var x in nb)
+                {
+                    int id = x.tileId;
+                    if (id < 0 || id >= n || dist[id] != int.MaxValue) continue;
+                    var tile = layer[id];
+                    if (tile == null || tile.WaterCovered) continue;
+                    dist[id] = dist[cur] + 1; seatOf[id] = seatOf[cur]; q.Enqueue(id);
+                }
+            }
+            // land the flood did not reach (islands, far shores): the nearest settlement in a straight line, within reach
+            var seats = seatList.Select(s => layer.GetTileCenter(s.Tile)).ToList();
             float reach = ReachInTiles * layer.AverageTileSize, reach2 = reach * reach;
             for (int i = 0; i < n; i++)
             {
+                if (seatOf[i] >= 0) continue;
                 var tile = layer[i];
                 if (tile == null || tile.WaterCovered) continue;
                 var c = layer.GetTileCenter(i);
-                float best = reach2; Faction f = null; int bi = -1;
-                for (int k = 0; k < seats.Count; k++)
-                {
-                    float d = (seats[k].pos - c).sqrMagnitude;
-                    if (d < best) { best = d; f = seats[k].f; bi = k; }
-                }
-                owner[i] = f; seatOf[i] = bi;
+                float best = reach2; int bi = -1;
+                for (int k = 0; k < seats.Count; k++) { float d = (seats[k] - c).sqrMagnitude; if (d < best) { best = d; bi = k; } }
+                seatOf[i] = bi;
             }
+            for (int i = 0; i < n; i++) owner[i] = seatOf[i] >= 0 ? seatList[seatOf[i]].Faction : null;
         }
 
         public static Faction OwnerOf(PlanetTile tile)
@@ -148,7 +176,7 @@ namespace AgeOfMigrations
                 var f = owners[i];
                 if (f == null) continue;
                 var col = f.Color;
-                var fill = GetSubMesh(Mat(new Color(col.r, col.g, col.b, 0.16f)));
+                var fill = GetSubMesh(Mat(new Color(col.r, col.g, col.b, WorldComponent_Campaign.Active ? 0.34f : 0.16f)));
                 var line = GetSubMesh(Mat(new Color(col.r, col.g, col.b, 0.85f)));
                 planetLayer.GetTileVertices(i, verts);
                 if (verts.Count < 3) continue;
@@ -168,18 +196,20 @@ namespace AgeOfMigrations
                 {
                     if (nb.tileId >= 0 && nb.tileId < owners.Length && owners[nb.tileId] == f)
                     {
-                        // inside one people's lands: a thin dark line where one province meets the next
+                        // inside one people's lands: a dark line where one province meets the next, a faint one between cities
                         if (myProv == null || nb.tileId < i) continue;
-                        var otherProv = Provinces.Of(Territory.SeatOf(nb.tileId));
-                        if (otherProv == null || otherProv == myProv) continue;
+                        var otherSeat = Territory.SeatOf(nb.tileId);
+                        if (otherSeat == null || otherSeat == Territory.SeatOf(i)) continue;
+                        var otherProv = Provinces.Of(otherSeat);
+                        bool provEdge = otherProv != null && otherProv != myProv;
                         planetLayer.GetTileVertices(nb.tileId, nverts);
                         Vector3? pa = null, pb = null;
                         foreach (var v in verts)
                             if (nverts.Any(w => (w - v).sqrMagnitude < 1e-4f)) { if (pa == null) pa = v; else { pb = v; break; } }
                         if (pa == null || pb == null) continue;
-                        var pl = GetSubMesh(Mat(new Color(0.08f, 0.06f, 0.05f, 0.55f)));
+                        var pl = GetSubMesh(Mat(provEdge ? new Color(0.08f, 0.06f, 0.05f, 0.7f) : new Color(0.1f, 0.08f, 0.06f, 0.25f)));
                         var mid = (pa.Value + pb.Value) / 2f;
-                        var off = (center - mid) * 0.08f;
+                        var off = (center - mid) * (provEdge ? 0.1f : 0.04f);
                         int q = pl.verts.Count;
                         pl.verts.Add(Lift(pa.Value + off, origin, 0.075f)); pl.verts.Add(Lift(pb.Value + off, origin, 0.075f));
                         pl.verts.Add(Lift(pb.Value - off, origin, 0.075f)); pl.verts.Add(Lift(pa.Value - off, origin, 0.075f));

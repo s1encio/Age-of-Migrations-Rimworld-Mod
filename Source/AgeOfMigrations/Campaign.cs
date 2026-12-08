@@ -158,6 +158,7 @@ namespace AgeOfMigrations
         public int lastIncome, lastFood;
         /// <summary>The edict proclaimed in each province (by name), as an index into Provinces.Edicts.</summary>
         public Dictionary<string, int> edicts = new Dictionary<string, int>();
+        public List<Treaty> treaties = new List<Treaty>();
 
         /// <summary>The edict in force over a settlement: only while its owner holds the whole province.</summary>
         public Edict EdictOver(Settlement s)
@@ -200,9 +201,12 @@ namespace AgeOfMigrations
             Scribe_Defs.Look(ref researching, "researching");
             Scribe_Values.Look(ref researchProgress, "researchProgress");
             Scribe_Collections.Look(ref edicts, "edicts", LookMode.Value, LookMode.Value);
+            Scribe_Collections.Look(ref treaties, "treaties", LookMode.Deep);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (edicts == null) edicts = new Dictionary<string, int>();
+                if (treaties == null) treaties = new List<Treaty>();
+                treaties.RemoveAll(t => t?.faction == null);
                 if (known == null) known = new List<CampaignTechDef>();
                 if (holdings == null) holdings = new List<Holding>();
                 holdings.RemoveAll(h => h?.settlement == null);
@@ -319,7 +323,8 @@ namespace AgeOfMigrations
         public float TechResearchPct => known.Sum(t => t.researchPct);
 
         public int Upkeep => Mathf.RoundToInt((holdings.Sum(h => h.garrison.Sum(u => u.def.upkeep)) + Armies.Sum(a => a.Upkeep)) * Mathf.Max(0.2f, 1f + TechUpkeepPct));
-        public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + Hordes.Sum(h => h.Gold) / 2) * (1f + TechGoldPct)) - Upkeep;
+        public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + Hordes.Sum(h => h.Gold) / 2) * (1f + TechGoldPct)) - Upkeep
+                             + (ruled != null ? Diplomacy.TradeIncome(this) + Diplomacy.Tribute(this) : 0);
         public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
         public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
         public int ResearchPerTurn => Mathf.RoundToInt((4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2) * (1f + TechResearchPct));
@@ -442,6 +447,7 @@ namespace AgeOfMigrations
         public static void DeclareWar(Faction a, Faction b)
         {
             if (a == null || b == null || a == b || a.HostileTo(b)) return;
+            if (Get?.ruled == a) Diplomacy.Notify_War(b);
             a.TryAffectGoodwillWith(b, -200, false, false);
             var me = Faction.OfPlayer;
             if (me != a && me != b && !me.HostileTo(b)) me.TryAffectGoodwillWith(b, -200, false, false);
@@ -540,6 +546,7 @@ namespace AgeOfMigrations
             SyncHoldings();
             var report = new List<string>();
             RefreshArmies();
+            try { Diplomacy.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] diplomacy: " + e, 77501); }
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;

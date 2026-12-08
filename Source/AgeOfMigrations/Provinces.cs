@@ -63,6 +63,8 @@ namespace AgeOfMigrations
         // ------------------------------------------------------------------ provinces: groups of about three neighbouring settlements
         private static readonly string[] Ordinals = { "Prima", "Secunda", "Tertia", "Quarta", "Quinta", "Sexta", "Septima", "Octava", "Nona", "Decima" };
         private static Dictionary<int, string> provOf = new Dictionary<int, string>();
+        private static Dictionary<string, string> regionOfProv = new Dictionary<string, string>();
+        public static string RegionOf(string province) => province != null && regionOfProv.TryGetValue(province, out var r) ? r : province;
         private static Dictionary<string, List<Settlement>> members = new Dictionary<string, List<Settlement>>();
         private static readonly HashSet<string> civ = new HashSet<string>();
         private static int signature = -1;
@@ -89,7 +91,7 @@ namespace AgeOfMigrations
             int sig = all.Count * 7919 + all.Sum(s => s.ID % 100000);
             if (built == Find.World && sig == signature) return;
             built = Find.World; signature = sig;
-            provOf = new Dictionary<int, string>(); members = new Dictionary<string, List<Settlement>>(); civ.Clear();
+            provOf = new Dictionary<int, string>(); members = new Dictionary<string, List<Settlement>>(); civ.Clear(); regionOfProv = new Dictionary<string, string>();
             foreach (var g in all.GroupBy(BoxOf))
             {
                 string baseName = g.Key >= 0 ? Boxes[g.Key].name : "Barbaricum";
@@ -123,6 +125,7 @@ namespace AgeOfMigrations
                     int rank = order.IndexOf(assign[i]);
                     string name = k == 1 ? baseName : baseName + " " + (rank < Ordinals.Length ? Ordinals[rank] : (rank + 1).ToString());
                     provOf[list[i].ID] = name;
+                    regionOfProv[name] = baseName;
                     if (!members.TryGetValue(name, out var l)) members[name] = l = new List<Settlement>();
                     l.Add(list[i]);
                     if (civilised) civ.Add(name);
@@ -171,17 +174,17 @@ namespace AgeOfMigrations
             if (cam == null) return;
             var camPos = cam.transform.position;
             var groups = new Dictionary<string, List<Vector3>>();
+            bool near = camPos.magnitude < 300f;      // close in: provinces; drawn back: the great regions
             foreach (var s in Find.WorldObjects.Settlements)
             {
                 if (s.Faction == null || s.Faction.Hidden || !s.Tile.Valid || s.Tile.Layer == null || !s.Tile.Layer.IsRootSurface) continue;
-                var p = Of(s);
+                var p = near ? Of(s) : RegionOf(Of(s));
                 if (p == null) continue;
                 if (!groups.TryGetValue(p, out var l)) groups[p] = l = new List<Vector3>();
                 l.Add(Find.WorldGrid.GetTileCenter(s.Tile));
             }
             float dist = camPos.magnitude;
-            float alpha = Mathf.Clamp01((dist - 160f) / 120f) * 0.8f;   // only when the camera is drawn back
-            if (alpha <= 0.02f) return;
+            float alpha = 0.8f;
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleCenter;
             foreach (var kv in groups)
             {
