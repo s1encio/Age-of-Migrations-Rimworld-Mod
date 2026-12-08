@@ -726,6 +726,7 @@ namespace AgeOfMigrations
             }
             // End Turn, above the minimap
             var et = new Rect(UI.screenWidth - 260f - 12f, UI.screenHeight - 196f - 12f - 52f, 260f, 48f);
+            if (Event.current.type == EventType.Repaint) UICover.Add(et.ExpandedBy(6f));
             if (EndTurnTex != null) GUI.DrawTexture(et, EndTurnTex);
             else Widgets.DrawBoxSolid(et, new Color(0.25f, 0.2f, 0.14f));
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;

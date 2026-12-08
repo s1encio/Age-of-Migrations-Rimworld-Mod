@@ -415,19 +415,57 @@ namespace AgeOfMigrations
                 Arts[k] = t = ContentFinder<Texture2D>.Get(k == "Horde" ? "World/LR_HordeArt" : k == "West" ? "World/LR_ArmyArt" : "World/LR_ArmyArt_" + k, false) ?? Army;
             return t;
         }
+        /// <summary>The badge in the army's own faction colour, composed once from the field and the helmet.</summary>
         public static Texture2D IconFor(WorldObject_Army a)
         {
             string k = Key(a);
-            if (!Icons.TryGetValue(k, out var t)) Icons[k] = t = ContentFinder<Texture2D>.Get(IconPath(k), false);
+            var col = a.Faction?.Color ?? Color.gray;
+            string ck = k + "|" + ColorUtility.ToHtmlStringRGB(col);
+            if (Icons.TryGetValue(ck, out var t)) return t;
+            t = Compose(k, col) ?? ContentFinder<Texture2D>.Get(IconPath(k), false);
+            Icons[ck] = t;
             return t;
         }
         public static Material MatFor(WorldObject_Army a)
         {
-            string k = Key(a);
-            if (!Mats.TryGetValue(k, out var m))
-                Mats[k] = m = ContentFinder<Texture2D>.Get(IconPath(k), false) != null
-                    ? MaterialPool.MatFrom(IconPath(k), ShaderDatabase.WorldOverlayTransparentLit, WorldMaterials.WorldObjectRenderQueue) : null;
+            var tex = IconFor(a);
+            if (tex == null) return null;
+            string ck = tex.GetInstanceID().ToString();
+            if (!Mats.TryGetValue(ck, out var m))
+                Mats[ck] = m = MaterialPool.MatFrom(new MaterialRequest(tex, ShaderDatabase.WorldOverlayTransparentLit) { renderQueue = WorldMaterials.WorldObjectRenderQueue });
             return m;
+        }
+        private static Texture2D Load(string path)
+        {
+            if (!System.IO.File.Exists(path)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            return t.LoadImage(System.IO.File.ReadAllBytes(path)) ? t : null;
+        }
+        private static Texture2D Compose(string k, Color col)
+        {
+            try
+            {
+                string root = LoadedModManager.RunningMods.FirstOrDefault(m => m.assemblies.loadedAssemblies.Contains(typeof(ArmyIcons).Assembly))?.RootDir;
+                if (root == null) return null;
+                string dir = System.IO.Path.Combine(root, "Textures", "World");
+                string art = k == "Horde" ? "LR_HordeArt" : k == "West" ? "LR_ArmyArt" : "LR_ArmyArt_" + k;
+                var f = Load(System.IO.Path.Combine(dir, "LR_ArmyField.png"));
+                var a = Load(System.IO.Path.Combine(dir, art + ".png"));
+                if (f == null || a == null || f.width != a.width || f.height != a.height) return null;
+                var fp = f.GetPixels(); var ap = a.GetPixels(); var o = new Color[fp.Length];
+                for (int i = 0; i < fp.Length; i++)
+                {
+                    var fc = new Color(fp[i].r * col.r, fp[i].g * col.g, fp[i].b * col.b, fp[i].a);
+                    float al = ap[i].a + fc.a * (1f - ap[i].a);
+                    var rgb = al > 0f ? (new Color(ap[i].r, ap[i].g, ap[i].b) * ap[i].a + new Color(fc.r, fc.g, fc.b) * fc.a * (1f - ap[i].a)) / al : Color.clear;
+                    o[i] = new Color(rgb.r, rgb.g, rgb.b, al);
+                }
+                var res = new Texture2D(f.width, f.height, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "LR_Army_" + k };
+                res.SetPixels(o); res.Apply(true, true);
+                UnityEngine.Object.Destroy(f); UnityEngine.Object.Destroy(a);
+                return res;
+            }
+            catch (Exception e) { Log.ErrorOnce("[Age of Migrations] army badge: " + e.Message, 77422); return null; }
         }
         private static readonly MethodInfo iconRect = AccessTools.Method(typeof(ExpandableWorldObjectsUtility), "ExpandedIconScreenRect");
         private static readonly MethodInfo transition = AccessTools.PropertyGetter(typeof(ExpandableWorldObjectsUtility), "TransitionPct");
