@@ -1289,13 +1289,17 @@ namespace AgeOfMigrations
     }
 
     /// <summary>No vanilla command buttons (draft, attack, mount) during a battle: units are commanded through the battle bar.</summary>
-    [HarmonyPatch(typeof(InspectGizmoGrid), nameof(InspectGizmoGrid.DrawInspectGizmoGridFor))]
+    [HarmonyPatch]
     public static class Patch_BattleNoGizmos
     {
-        public static bool Prefix(ref Gizmo __1)
+        private static System.Reflection.MethodBase TargetMethod() =>
+            AccessTools.Method(AccessTools.TypeByName("InspectGizmoGrid") ?? AccessTools.TypeByName("RimWorld.InspectGizmoGrid"), "DrawInspectGizmoGridFor")
+            ?? AccessTools.Method(typeof(GizmoGridDrawer), nameof(GizmoGridDrawer.DrawGizmoGrid));
+        private static bool Prepare() => TargetMethod() != null;
+        public static bool Prefix(object[] __args)
         {
             if (!CustomBattle.Active) return true;
-            __1 = null;
+            for (int i = 0; i < __args.Length; i++) if (__args[i] is Gizmo) __args[i] = null;
             return false;
         }
     }
