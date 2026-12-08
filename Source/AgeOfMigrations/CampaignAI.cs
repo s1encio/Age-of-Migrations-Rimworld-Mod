@@ -169,6 +169,7 @@ namespace AgeOfMigrations
                 if (home == null || Dist(here, home.Tile.tileId) > 8f) { if (!foesNear) { a.SetStance(ArmyStance.Encamped); return; } }
                 else { if (home.Tile.tileId != here) Go(a, home.Tile.tileId); return; }
             }
+            if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);   // chosen again below, for a long road
             // enemy armies in or near its lands, that it can beat
             var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f)
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
