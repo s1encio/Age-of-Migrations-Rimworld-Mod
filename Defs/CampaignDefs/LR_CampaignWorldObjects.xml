@@ -30,4 +30,15 @@
     <selectable>true</selectable>
     <saved>true</saved>
   </WorldObjectDef>
+  <!-- the ground of a battle fought on the campaign map -->
+  <WorldObjectDef>
+    <defName>LR_Battlefield</defName>
+    <label>battlefield</label>
+    <description>Where two armies meet.</description>
+    <worldObjectClass>MapParent</worldObjectClass>
+    <texture>World/WorldObjects/Caravan</texture>
+    <expandingIcon>false</expandingIcon>
+    <isTempIncidentMapOwner>true</isTempIncidentMapOwner>
+    <mapGenerator>Encounter</mapGenerator>
+  </WorldObjectDef>
 </Defs>

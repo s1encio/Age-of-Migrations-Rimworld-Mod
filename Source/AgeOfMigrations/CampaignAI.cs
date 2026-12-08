@@ -211,6 +211,7 @@ namespace AgeOfMigrations
         /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
         public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
         {
+            if (CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
             float home = Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f;
             float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * Rand.Range(0.8f, 1.2f);
             var win = sa >= sd ? att : def; var lose = win == att ? def : att;

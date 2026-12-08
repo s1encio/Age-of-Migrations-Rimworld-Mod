@@ -1,0 +1,389 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.Sound;
+
+namespace AgeOfMigrations
+{
+    // =====================================================================================================================
+    // Battles on the campaign map, as in Total War: when your army meets an enemy (or an enemy meets yours), or a town is
+    // stormed, you choose: fight the battle yourself on a battle map, or let it be auto-resolved. A fought battle uses the
+    // custom battle engine; afterwards the men left standing are written back to the armies.
+    // =====================================================================================================================
+
+    public class PendingBattle
+    {
+        public WorldObject_Army attacker;
+        public List<WorldObject_Army> defenders = new List<WorldObject_Army>();
+        public Settlement town;                     // an assault on this town
+        public Holding garrison;                    // your garrison fights in it
+        public BattleSetup setup;
+        public List<(BattleSlot slot, WorldObject_Army army, Holding holding)> slots = new List<(BattleSlot, WorldObject_Army, Holding)>();
+        public Map map;
+        public MapParent parent;
+        public bool Assault => town != null;
+    }
+
+    public static class CampaignBattle
+    {
+        public static PendingBattle current;
+        private static readonly Queue<PendingBattle> queue = new Queue<PendingBattle>();
+        private static bool resolving;
+        public static bool Busy => current != null || queue.Count > 0;
+        public static bool Fighting => current?.map != null;
+
+        private static bool Involves(WorldComponent_Campaign c, params Faction[] fs) => c?.ruled != null && fs.Any(f => f == c.ruled);
+
+        /// <summary>Two armies meet. Returns true if the battle was taken over (the player will choose).</summary>
+        public static bool InterceptField(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
+        {
+            if (resolving || !Involves(c, att.Faction, def.Faction)) return false;
+            if (queue.Any(p => p.attacker == att) || current?.attacker == att) return true;
+            att.movesLeft = 0;
+            var p = new PendingBattle { attacker = att };
+            p.defenders.Add(def);
+            queue.Enqueue(p);
+            return true;
+        }
+
+        /// <summary>A town is stormed. Returns true if the battle was taken over.</summary>
+        public static bool InterceptAssault(WorldComponent_Campaign c, WorldObject_Army a)
+        {
+            var s = a.siegeOf;
+            if (resolving || s == null || !Involves(c, a.Faction, s.Faction)) return false;
+            if (queue.Any(p => p.attacker == a) || current?.attacker == a) return true;
+            a.movesLeft = 0;
+            var p = new PendingBattle { attacker = a, town = s };
+            p.defenders.AddRange(CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && x.units.Count > 0));
+            if (s.Faction == c.ruled) p.garrison = c.HoldingOf(s);
+            queue.Enqueue(p);
+            return true;
+        }
+
+        /// <summary>Every frame on the campaign map: put the next battle before the player.</summary>
+        public static void Update()
+        {
+            if (current != null || queue.Count == 0) return;
+            if (Find.WindowStack.IsOpen<Dialog_PreBattle>()) return;
+            current = queue.Dequeue();
+            if (current.attacker == null || current.attacker.Destroyed || (current.Assault ? current.town.Destroyed : current.defenders.All(d => d.Destroyed)))
+            { current = null; return; }
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+            CameraJumper.TryJump(current.attacker);
+            Find.WindowStack.Add(new Dialog_PreBattle(current));
+        }
+
+        public static void AutoResolve(PendingBattle p)
+        {
+            var c = WorldComponent_Campaign.Get;
+            resolving = true;
+            try
+            {
+                if (p.Assault) Siege.Assault(c, p.attacker);
+                else if (p.defenders.Count > 0 && !p.defenders[0].Destroyed) CampaignAI.Battle(c, p.attacker, p.defenders[0]);
+            }
+            finally { resolving = false; current = null; }
+        }
+
+        public static void Withdraw(PendingBattle p)
+        {
+            p.attacker.path.Clear(); p.attacker.destination = -1;
+            current = null;
+        }
+
+        // ------------------------------------------------------------------------------------------------ fighting it
+        public static void Fight(PendingBattle p)
+        {
+            var c = WorldComponent_Campaign.Get;
+            var a = p.attacker;
+            var b = new BattleSetup { scale = 1f, mapSize = p.Assault ? 250 : 200 };
+            if (p.Assault)
+            {
+                b.siege = Siege.Walled(c, p.town);
+                b.persianTown = WorldComponent_Campaign.CultureOf(p.town.Faction?.def) == "Persian";
+                b.rams = Mathf.Min(4, a.rams); b.onagers = Mathf.Min(4, a.onagers);
+            }
+            // the attacking army
+            AddSlot(c, p, b.attackers, a.Faction, a, null, a.units);
+            // the defenders: armies in the field or in the town, and the town's garrison
+            foreach (var d in p.defenders.Take(3)) AddSlot(c, p, b.defenders, d.Faction, d, null, d.units);
+            if (p.Assault)
+            {
+                if (p.garrison != null && p.garrison.garrison.Count > 0) AddSlot(c, p, b.defenders, p.town.Faction, null, p.garrison, p.garrison.garrison);
+                else if (p.town.Faction != c.ruled) AddSlot(c, p, b.defenders, p.town.Faction, null, null, Garrison(c, p.town));
+            }
+            if (!b.Defenders.Any() || !b.Attackers.Any()) { AutoResolve(p); return; }
+            p.setup = b;
+            var tile = BattleTile(a.AtTile, p.Assault ? p.town.Tile : p.defenders[0].AtTile);
+            var def = DefDatabase<WorldObjectDef>.GetNamedSilentFail("LR_Battlefield");
+            LongEventHandler.QueueLongEvent(delegate
+            {
+                try
+                {
+                    p.map = GetOrGenerateMapUtility.GetOrGenerateMap(tile, new IntVec3(b.mapSize, 1, b.mapSize), def);
+                    p.parent = p.map?.Parent;
+                }
+                catch (Exception e) { Log.Error("[Age of Migrations] making the battlefield failed: " + e); }
+                LongEventHandler.ExecuteWhenFinished(delegate
+                {
+                    if (p.map == null) { AutoResolve(p); return; }
+                    CampaignUI.visiting = p.map;
+                    Current.Game.CurrentMap = p.map;
+                    CameraJumper.TryHideWorld();
+                    CustomBattle.Get.BeginCampaign(b, p.map);
+                });
+            }, "GeneratingMap", true, null);
+        }
+
+        private static void AddSlot(WorldComponent_Campaign c, PendingBattle p, BattleSlot[] side, Faction f, WorldObject_Army army, Holding h, List<ArmyUnit> units)
+        {
+            int i = Array.FindIndex(side, x => x == null);
+            if (i < 0 || f == null) return;
+            var live = units.Where(u => u.men > 0 && u.def != null).Take(10).ToList();
+            if (live.Count == 0) return;
+            var s = new BattleSlot { faction = f.def, factionObj = f, player = f == c.ruled, units = live.Select(u => u.def).ToList(), men = live.Select(u => u.men).ToList(), source = live };
+            side[i] = s;
+            p.slots.Add((s, army, h));
+        }
+
+        /// <summary>The garrison of a town of the others: men raised to match its defence.</summary>
+        private static List<ArmyUnit> Garrison(WorldComponent_Campaign c, Settlement s)
+        {
+            var res = new List<ArmyUnit>();
+            var slot = new BattleSlot { faction = s.Faction.def };
+            var av = slot.Available.ToList();
+            if (av.Count == 0) return res;
+            int n = Mathf.Clamp(Mathf.RoundToInt(CampaignAI.Defence(c, s) / 150f), 3, 8);
+            for (int i = 0; i < n; i++)
+            {
+                int role = i % 3 == 2 ? 1 : i % 4 == 3 ? 2 : 0;
+                var d = av.FirstOrDefault(u => ArmyPanel.Role(u) == role) ?? av[0];
+                res.Add(new ArmyUnit(d));
+            }
+            return res;
+        }
+
+        /// <summary>A land tile for the battle, with no town or other map on it: the attacker's, the defender's, or one next to them.</summary>
+        private static PlanetTile BattleTile(PlanetTile a, PlanetTile b)
+        {
+            var layer = Find.WorldGrid.Surface;
+            bool Free(PlanetTile t) => t.Valid && !layer[t.tileId].WaterCovered && Find.WorldObjects.MapParentAt(t) == null;
+            if (Free(a)) return a;
+            if (Free(b)) return b;
+            var nb = new List<PlanetTile>();
+            foreach (var t in new[] { a, b })
+            {
+                layer.GetTileNeighbors(t.tileId, nb);
+                foreach (var n in nb) if (Free(n)) return n;
+            }
+            return a;
+        }
+
+        /// <summary>After the battle: losses written back, the town taken or held, the field left.</summary>
+        public static void Conclude()
+        {
+            var p = current;
+            var b = CustomBattle.Get;
+            var c = WorldComponent_Campaign.Get;
+            if (p == null || b == null || c == null) return;
+            bool attackersWon = b.won == b.playerAttacks;
+            try
+            {
+                // survivors: whoever still stands, and on the winning side the wounded too
+                foreach (var u in b.units.Where(x => x.slot >= 0 && !x.IsEngine))
+                {
+                    var src = p.slots.ElementAtOrDefault(u.slot).slot?.source;
+                    if (src == null || u.slotUnit < 0 || u.slotUnit >= src.Count) continue;
+                    bool won = (u.side == 0) == attackersWon;
+                    src[u.slotUnit].men = u.men.Count(m => m != null && !m.Dead && (!m.Downed || won));
+                }
+                foreach (var (slot, army, h) in p.slots)
+                {
+                    if (army != null) army.units.RemoveAll(x => x.men <= 0);
+                    if (h != null) h.garrison.RemoveAll(x => x.men <= 0);
+                }
+                var a = p.attacker;
+                var winners = attackersWon ? new List<WorldObject_Army> { a } : p.defenders;
+                var losers = attackersWon ? p.defenders : new List<WorldObject_Army> { a };
+                foreach (var w in winners.Where(x => !x.Destroyed && x.units.Count > 0))
+                {
+                    w.General.Victory(w.Faction, w.Faction == c.ruled);
+                    if (w.Faction == c.ruled) c.treasury += w.General.Plunder;
+                }
+                a.path.Clear(); a.destination = -1; a.movesLeft = 0;
+                string text;
+                if (p.Assault)
+                {
+                    a.rams = 0;
+                    if (attackersWon)
+                    {
+                        foreach (var d in p.defenders.Where(x => !x.Destroyed).ToList()) d.Destroy();   // trapped inside the walls
+                        Siege.Take(c, a, p.town, 0f, "stormed");
+                        text = $"{a.Label} has stormed {p.town.Name}.";
+                    }
+                    else
+                    {
+                        text = $"{p.town.Name} held: {a.Label} was thrown back from the walls.";
+                        if (a.units.Count == 0) { Siege.Lift(a); if (!a.Destroyed) a.Destroy(); }
+                    }
+                }
+                else
+                {
+                    foreach (var l in losers.Where(x => !x.Destroyed))
+                    {
+                        if (l.siegeOf != null) Siege.Lift(l);
+                        l.path.Clear(); l.destination = -1; l.movesLeft = 0;
+                        if (l.units.Count == 0 && !l.IsHorde) l.Destroy();
+                    }
+                    var win = winners.FirstOrDefault(); var lose = losers.FirstOrDefault();
+                    text = $"{win?.Label} ({win?.Faction?.Name}) defeated {lose?.Label} ({lose?.Faction?.Name}).";
+                }
+                foreach (var a2 in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed && x.units.Count == 0 && !x.IsHorde && x.siegeOf == null).ToList()) a2.Destroy();
+                bool good = b.won;
+                Find.LetterStack.ReceiveLetter(good ? "Victory" : "Defeat", b.ResultTitle + ". " + text, good ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent);
+            }
+            catch (Exception e) { Log.Error("[Age of Migrations] writing back the battle failed: " + e); }
+            Leave(p);
+        }
+
+        private static void Leave(PendingBattle p)
+        {
+            var b = CustomBattle.Get;
+            if (b != null) b.active = false;
+            current = null;
+            CampaignUI.visiting = null;
+            var map = p.map;
+            try
+            {
+                if (map != null && Find.Maps.Contains(map))
+                {
+                    foreach (var t in map.listerThings.AllThings.Where(t => t is Pawn || t is Corpse).ToList())
+                        if (!t.Destroyed) t.Destroy(DestroyMode.Vanish);
+                    Current.Game.DeinitAndRemoveMap(map, false);
+                }
+                if (p.parent != null && !p.parent.Destroyed && !(p.parent is Settlement)) p.parent.Destroy();
+            }
+            catch (Exception e) { Log.Warning("[Age of Migrations] clearing the battlefield: " + e.Message); }
+            CameraJumper.TryShowWorld();
+            var focus = p.town != null && !p.town.Destroyed ? (WorldObject)p.town : p.attacker != null && !p.attacker.Destroyed ? p.attacker : null;
+            if (focus != null) CameraJumper.TryJumpAndSelect(focus);
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        }
+    }
+
+    /// <summary>Before the battle: the two sides, the balance of power, and the choice.</summary>
+    public class Dialog_PreBattle : Window
+    {
+        private readonly PendingBattle p;
+        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Texture2D Red = SolidColorMaterials.NewSolidColorTexture(new Color(0.72f, 0.2f, 0.16f));
+        private static readonly Texture2D Blue = SolidColorMaterials.NewSolidColorTexture(new Color(0.22f, 0.38f, 0.72f));
+
+        public Dialog_PreBattle(PendingBattle p)
+        {
+            this.p = p;
+            forcePause = true; absorbInputAroundWindow = true; doCloseX = false; closeOnCancel = false; closeOnClickedOutside = false;
+        }
+        public override Vector2 InitialSize => new Vector2(920f, 620f);
+
+        private WorldComponent_Campaign C => WorldComponent_Campaign.Get;
+        private float AttStrength => p.Assault ? Siege.Power(C, p.attacker) : p.attacker.Strength;
+        private float DefStrength => p.Assault ? Siege.Defence(C, p.attacker) + p.defenders.Sum(d => d.Strength) : p.defenders.Sum(d => d.Strength);
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
+            var c = C;
+            bool youAttack = p.attacker.Faction == c.ruled;
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.95f, 0.85f, 0.6f);
+            string title = p.Assault ? (youAttack ? "Assault on " : "The enemy storms ") + p.town.Name
+                : youAttack ? "Your army engages the enemy" : "You are under attack!";
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 40f), title);
+            Text.Font = GameFont.Small; GUI.color = Bronze;
+            string kind = p.Assault ? (Siege.Walled(c, p.town) ? "Siege battle: the town is walled" : "Assault on an unwalled settlement") : "Field battle";
+            Widgets.Label(new Rect(0f, 38f, inRect.width, 24f), kind);
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+
+            // the balance of power
+            float sa = AttStrength, sd = Mathf.Max(1f, DefStrength);
+            float share = sa / (sa + sd);
+            var bar = new Rect(40f, 74f, inRect.width - 80f, 22f);
+            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * share, bar.height), Red);
+            GUI.DrawTexture(new Rect(bar.x + bar.width * share, bar.y, bar.width * (1f - share), bar.height), Blue);
+            GUI.color = Bronze; Widgets.DrawBox(bar, 1); GUI.color = Color.white;
+            Text.Anchor = TextAnchor.MiddleCenter; Text.Font = GameFont.Tiny;
+            Widgets.Label(bar, "Balance of power");
+            Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
+
+            float colW = (inRect.width - 60f) / 2f;
+            Side(new Rect(20f, 108f, colW, inRect.height - 190f), "ATTACKER", p.attacker.Faction, new[] { p.attacker }, null, sa, new Color(0.72f, 0.2f, 0.16f));
+            var garrison = p.Assault ? (p.garrison != null ? p.garrison.garrison : null) : null;
+            Side(new Rect(40f + colW, 108f, colW, inRect.height - 190f), "DEFENDER", p.Assault ? p.town.Faction : p.defenders.FirstOrDefault()?.Faction, p.defenders, garrison, sd, new Color(0.22f, 0.38f, 0.72f));
+
+            // the choice
+            float by = inRect.height - 60f;
+            int n = youAttack ? 3 : 2;
+            float bw = 240f, gap = 20f, bx = (inRect.width - (n * bw + (n - 1) * gap)) / 2f;
+            if (Widgets.ButtonText(new Rect(bx, by, bw, 50f), "Fight the battle"))
+            {
+                Close(); SoundDefOf.Tick_High.PlayOneShotOnCamera(); CampaignBattle.Fight(p);
+            }
+            TooltipHandler.TipRegion(new Rect(bx, by, bw, 50f), "Command the battle yourself on a battle map. The men who survive return to their armies.");
+            if (Widgets.ButtonText(new Rect(bx + bw + gap, by, bw, 50f), "Auto-resolve"))
+            {
+                Close(); CampaignBattle.AutoResolve(p);
+            }
+            TooltipHandler.TipRegion(new Rect(bx + bw + gap, by, bw, 50f), "Let the generals decide it: the stronger side usually wins.");
+            if (youAttack && Widgets.ButtonText(new Rect(bx + 2 * (bw + gap), by, bw, 50f), p.Assault ? "Not yet" : "Withdraw"))
+            {
+                Close(); CampaignBattle.Withdraw(p);
+            }
+        }
+
+        private void Side(Rect r, string head, Faction f, IEnumerable<WorldObject_Army> armies, List<ArmyUnit> garrison, float strength, Color tone)
+        {
+            Page_ChooseFaction.Panel(r);
+            var inner = r.ContractedBy(12f);
+            float y = inner.y;
+            GUI.color = tone; Text.Font = GameFont.Tiny; Widgets.Label(new Rect(inner.x, y, inner.width, 18f), head); GUI.color = Color.white;
+            y += 18f;
+            if (f != null)
+            {
+                GUI.color = f.Color; GUI.DrawTexture(new Rect(inner.x, y, 36f, 36f), f.def.FactionIcon, ScaleMode.ScaleToFit); GUI.color = Color.white;
+                Text.Font = GameFont.Medium; Widgets.Label(new Rect(inner.x + 44f, y + 2f, inner.width - 44f, 34f), f.Name); Text.Font = GameFont.Small;
+            }
+            y += 42f;
+            GUI.color = Bronze; Widgets.Label(new Rect(inner.x, y, inner.width, 22f), $"Strength {Mathf.RoundToInt(strength)}"); GUI.color = Color.white;
+            y += 26f;
+            var rows = new List<(string, string)>();
+            foreach (var a in armies.Where(x => x != null && !x.Destroyed))
+            {
+                rows.Add(("§" + a.Label + "  ·  general " + a.General.name, ""));
+                foreach (var u in a.units) rows.Add((u.def.LabelCap, $"{u.men}/{u.def.men}"));
+                if (a.rams + a.onagers > 0) rows.Add(("Siege engines", $"{a.rams} rams, {a.onagers} onagers"));
+            }
+            if (garrison != null && garrison.Count > 0)
+            {
+                rows.Add(("§Garrison of " + p.town.Name, ""));
+                foreach (var u in garrison) rows.Add((u.def.LabelCap, $"{u.men}/{u.def.men}"));
+            }
+            else if (p.Assault && f != null && f != C.ruled && head == "DEFENDER") rows.Add(("§The town's garrison and militia", ""));
+            if (p.Assault && head == "DEFENDER" && Siege.Walled(C, p.town)) rows.Add(("Walls and gate", Mathf.RoundToInt(p.attacker.wallDamage * 100f) + "% damaged"));
+            foreach (var (name, men) in rows)
+            {
+                if (y > inner.yMax - 20f) break;
+                bool header = name.StartsWith("§");
+                GUI.color = header ? Bronze : Color.white;
+                Widgets.Label(new Rect(inner.x + (header ? 0f : 10f), y, inner.width - 90f, 22f), header ? name.Substring(1) : name);
+                Text.Anchor = TextAnchor.UpperRight;
+                Widgets.Label(new Rect(inner.x, y, inner.width, 22f), men);
+                Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
+                y += 22f;
+            }
+        }
+    }
+}

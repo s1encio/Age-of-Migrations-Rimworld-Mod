@@ -207,6 +207,7 @@ namespace AgeOfMigrations
         {
             var s = a.siegeOf;
             if (s == null) return;
+            if (CampaignBattle.InterceptAssault(c, a)) return;   // the player chooses: fight it or auto-resolve
             float pow = Power(c, a), def = Defence(c, a);
             float roll = pow / def * Rand.Range(0.8f, 1.25f);
             a.rams = 0;     // the rams are spent at the gates
@@ -221,7 +222,7 @@ namespace AgeOfMigrations
             }
         }
 
-        private static void Take(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, float loss, string how)
+        internal static void Take(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, float loss, string how)
         {
             var old = s.Faction;
             bool mine = a.Faction == c.ruled, theirs = old == c.ruled;

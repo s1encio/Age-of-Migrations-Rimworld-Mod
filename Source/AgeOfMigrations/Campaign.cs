@@ -613,7 +613,10 @@ namespace AgeOfMigrations
         public override void WorldComponentUpdate()
         {
             if (ruled != null && CampaignUI.visiting == null)
-                foreach (var a in CampaignAI.AllArmies.ToList()) a.UpdateMarch(this);
+            {
+                CampaignBattle.Update();
+                if (!CampaignBattle.Busy) foreach (var a in CampaignAI.AllArmies.ToList()) a.UpdateMarch(this);
+            }
             if (cleaned || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
             cleaned = true;
             string def = pendingFaction;
@@ -706,6 +709,7 @@ namespace AgeOfMigrations
             if (visiting != null)
             {
                 if (visiting.Disposed || !Find.Maps.Contains(visiting)) { visiting = null; return; }
+                if (CustomBattle.Active) return;
                 var r = new Rect((UI.screenWidth - 300f) / 2f, 60f, 300f, 40f);
                 if (Widgets.ButtonText(r, "Return to the campaign map")) LeaveTown();
                 return;

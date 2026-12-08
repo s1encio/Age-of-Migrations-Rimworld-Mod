@@ -21,6 +21,9 @@ namespace AgeOfMigrations
     public class BattleSlot
     {
         public FactionDef faction;
+        public Faction factionObj;                 // in a campaign battle: the very faction
+        public List<int> men;                      // in a campaign battle: the men left in each unit
+        public List<ArmyUnit> source;              // and the units themselves, to write the losses back
         public List<CampaignUnitDef> units = new List<CampaignUnitDef>();
         public bool player;
         public string Culture => WorldComponent_Campaign.CultureOf(faction);
@@ -521,9 +524,18 @@ namespace AgeOfMigrations
             catch (Exception e) { Log.Error("[Age of Migrations] setting up the battle failed: " + e); }
         }
 
-        private void Begin(BattleSetup b)
+        /// <summary>A battle of the campaign, on a map made for it.</summary>
+        public void BeginCampaign(BattleSetup b, Map map)
         {
-            var map = Find.CurrentMap ?? Find.Maps.FirstOrDefault();
+            units = new List<BattleUnit>(); nextId = 0; over = false; won = false; lookup = null;
+            onagers = new List<Onager>(); rams = new List<SiegeRam>(); shots = new List<Shot>(); gate = null; siege = false;
+            try { Begin(b, map); }
+            catch (Exception e) { Log.Error("[Age of Migrations] setting up the campaign battle failed: " + e); }
+        }
+
+        private void Begin(BattleSetup b, Map map = null)
+        {
+            map = map ?? Find.CurrentMap ?? Find.Maps.FirstOrDefault();
             if (map == null) return;
             var me = Faction.OfPlayer;
 
@@ -538,6 +550,7 @@ namespace AgeOfMigrations
             Faction FactionFor(BattleSlot s, int side)
             {
                 if (used[side].TryGetValue(s.faction, out var f)) return f;
+                if (s.factionObj != null) { used[side][s.faction] = s.factionObj; return s.factionObj; }
                 f = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(x => x.def == s.faction && !used[1 - side].ContainsValue(x));
                 if (f == null)
                 {
@@ -623,8 +636,10 @@ namespace AgeOfMigrations
                                     def.kind == "Cavalry" ? mid + 2 : Mathf.Clamp(mid - 6 + (u % 2) * 4, wallZ + 6, townZ1 - 6));
                             }
                         }
-                        int men = Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
+                        int men = slot.men != null && u < slot.men.Count ? slot.men[u] : Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
+                        if (men <= 0) continue;
                         var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
+                            slot = slotFactions.FindIndex(x => x.slot == slot), slotUnit = u,
                             dirX = siege ? 0f : side == 0 ? 1f : -1f, dirZ = siege ? (side == 0 ? 1f : -1f) : 0f };
                         units.Add(unit);
                         for (int m = 0; m < men; m++)

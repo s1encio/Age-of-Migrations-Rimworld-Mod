@@ -38,6 +38,7 @@ namespace AgeOfMigrations
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
         public bool charged;
+        public int slot = -1, slotUnit = -1;    // which army and which of its units this is, in a campaign battle
         private int blockedTick = -999; private bool blocked;
 
         private Dictionary<Pawn, IntVec3> slots;
@@ -51,6 +52,7 @@ namespace AgeOfMigrations
             Scribe_Defs.Look(ref def, "def");
             Scribe_Collections.Look(ref men, "men", LookMode.Reference);
             Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general");
+            Scribe_Values.Look(ref slot, "slot", -1); Scribe_Values.Look(ref slotUnit, "slotUnit", -1);
             Scribe_Values.Look(ref run, "run", true); Scribe_Values.Look(ref skirmish, "skirmish");
             Scribe_Values.Look(ref formation, "formation");
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
@@ -1237,7 +1239,11 @@ namespace AgeOfMigrations
             Widgets.EndScrollView();
 
             if (Widgets.ButtonText(new Rect(0f, inRect.height - 40f, 220f, 40f), "Stay on the field")) Close();
-            if (Widgets.ButtonText(new Rect(inRect.width - 220f, inRect.height - 40f, 220f, 40f), "Main menu")) GenScene.GoToMainMenu();
+            if (CampaignBattle.Fighting)
+            {
+                if (Widgets.ButtonText(new Rect(inRect.width - 280f, inRect.height - 40f, 280f, 40f), "Return to the campaign map")) { Close(); CampaignBattle.Conclude(); }
+            }
+            else if (Widgets.ButtonText(new Rect(inRect.width - 220f, inRect.height - 40f, 220f, 40f), "Main menu")) GenScene.GoToMainMenu();
         }
     }
 
