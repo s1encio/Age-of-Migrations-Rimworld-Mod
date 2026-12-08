@@ -35,7 +35,7 @@ namespace AgeOfMigrations
         public Hilliness? hills = Hilliness.SmallHills;
         public int mapSize = 200;
         public float scale = 1f;
-        public bool siege;
+        public bool siege, persianTown;
         public int rams = 2, onagers = 2;
         public IEnumerable<BattleSlot> Attackers => attackers.Where(s => s?.faction != null);
         public IEnumerable<BattleSlot> Defenders => defenders.Where(s => s?.faction != null);
@@ -310,14 +310,12 @@ namespace AgeOfMigrations
                 new[] { ("Field battle", (Action)(() => setup.siege = false)), ("Siege of a walled town", (Action)(() => setup.siege = true)) });
             if (setup.siege)
             {
-                Choice(new Rect(inner.x + (w4 + 8f), by - 62f, w4, 54f), "Battering rams", setup.rams == 0 ? "None" : setup.rams + (setup.rams == 1 ? " ram" : " rams"),
+                Choice(new Rect(inner.x + (w4 + 8f), by - 62f, w4, 54f), "Town", setup.persianTown ? "Persian city" : "Roman city",
+                    new[] { ("Roman city", (Action)(() => setup.persianTown = false)), ("Persian city", (Action)(() => setup.persianTown = true)) });
+                Choice(new Rect(inner.x + 2 * (w4 + 8f), by - 62f, w4, 54f), "Battering rams", setup.rams == 0 ? "None" : setup.rams + (setup.rams == 1 ? " ram" : " rams"),
                     Enumerable.Range(0, 5).Select(n => (n == 0 ? "None" : n + (n == 1 ? " ram" : " rams"), (Action)(() => setup.rams = n))));
-                Choice(new Rect(inner.x + 2 * (w4 + 8f), by - 62f, w4, 54f), "Onagers", setup.onagers == 0 ? "None" : setup.onagers + (setup.onagers == 1 ? " onager" : " onagers"),
+                Choice(new Rect(inner.x + 3 * (w4 + 8f), by - 62f, w4, 54f), "Onagers", setup.onagers == 0 ? "None" : setup.onagers + (setup.onagers == 1 ? " onager" : " onagers"),
                     Enumerable.Range(0, 5).Select(n => (n == 0 ? "None" : n + (n == 1 ? " onager" : " onagers"), (Action)(() => setup.onagers = n))));
-                GUI.color = Bronze; Text.Font = GameFont.Tiny;
-                Widgets.Label(new Rect(inner.x + 3 * (w4 + 8f), by - 62f, w4, 58f),
-                    "The defenders hold a walled town to the north. Rams break the gate; onagers batter the wall, then shell the enemy.");
-                Text.Font = GameFont.Small; GUI.color = Color.white;
             }
             GUI.color = Bronze; Widgets.DrawLineHorizontal(inner.x, by - 8f, inner.width); GUI.color = Color.white;
             Choice(new Rect(inner.x, by, w4, 54f), "Battlefield", Biomes.First(b => b.def == setup.biome).label,
@@ -420,9 +418,11 @@ namespace AgeOfMigrations
         public List<BattleUnit> units = new List<BattleUnit>();
         public int nextId, startTick;
         public bool siege;
-        public int wallZ, gateX, breachX;
+        public int wallZ, gateX, breachX, townX0, townX1, townZ1;
+        public bool persianTown;
         public Building gate;
         public List<Onager> onagers = new List<Onager>();
+        public List<SiegeRam> rams = new List<SiegeRam>();
         public List<Shot> shots = new List<Shot>();
         private Dictionary<Pawn, BattleUnit> lookup;
         public int PlayerSide => playerAttacks ? 0 : 1;
@@ -479,6 +479,9 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref siege, "siege"); Scribe_Values.Look(ref wallZ, "wallZ"); Scribe_Values.Look(ref gateX, "gateX"); Scribe_Values.Look(ref breachX, "breachX");
             Scribe_References.Look(ref gate, "gate");
             Scribe_Collections.Look(ref onagers, "onagers", LookMode.Deep);
+            Scribe_Collections.Look(ref rams, "rams", LookMode.Deep);
+            Scribe_Values.Look(ref townX0, "townX0"); Scribe_Values.Look(ref townX1, "townX1"); Scribe_Values.Look(ref townZ1, "townZ1");
+            Scribe_Values.Look(ref persianTown, "persianTown");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (attackers == null) attackers = new List<Faction>();
@@ -486,6 +489,7 @@ namespace AgeOfMigrations
                 attackers.RemoveAll(f => f == null); defenders.RemoveAll(f => f == null);
                 if (units == null) units = new List<BattleUnit>();
                 if (onagers == null) onagers = new List<Onager>();
+                if (rams == null) rams = new List<SiegeRam>();
                 if (shots == null) shots = new List<Shot>();
                 lookup = null;
                 Patch_DrawMounted.Refresh(this);
@@ -572,8 +576,7 @@ namespace AgeOfMigrations
             if (siege)
             {
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
-                bool persian = b.Defenders.FirstOrDefault()?.Culture == "Persian";
-                SiegeBattle.Build(this, map, owner, persian);
+                SiegeBattle.Build(this, map, owner, b.persianTown);
             }
             int wallArchers = 0;
 
@@ -612,8 +615,13 @@ namespace AgeOfMigrations
                                 centre = new IntVec3(Mathf.Clamp(gateX + dx, 4, map.Size.x - 5), 0, wallZ + 1);
                                 onWall = true;
                             }
-                            else centre = new IntVec3(Mathf.Clamp(gateX + (along - map.Size.x / 2) / 2, 6, map.Size.x - 7), 0,
-                                Mathf.Min(map.Size.z - 8, wallZ + 12 + (def.kind == "Cavalry" ? 8 : 0)));
+                            else
+                            {
+                                // the garrison musters in the forum and along the street from the gate
+                                int mid = (wallZ + townZ1) / 2;
+                                centre = new IntVec3(Mathf.Clamp(gateX + (along - map.Size.x / 2) / 3, townX0 + 6, townX1 - 6), 0,
+                                    def.kind == "Cavalry" ? mid + 2 : Mathf.Clamp(mid - 6 + (u % 2) * 4, wallZ + 6, townZ1 - 6));
+                            }
                         }
                         int men = Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
                         var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
@@ -652,16 +660,47 @@ namespace AgeOfMigrations
             }
             if (siege)
             {
-                // the rams go to the attackers' heaviest foot, the onagers stand behind their line
-                var carriers = units.Where(x => x.side == 0 && x.def.kind == "Infantry" && !x.general).OrderByDescending(x => x.size).Take(b.rams).ToList();
-                foreach (var x in carriers) x.ram = true;
-                onagers.Clear();
-                for (int i = 0; i < b.onagers; i++)
+                // the siege train belongs to the attackers: to you if you attack, otherwise to the first attacking army
+                var trainSlot = playerAttacks ? b.Player : b.Attackers.FirstOrDefault();
+                var trainFaction = slotFactions.FirstOrDefault(e => e.slot == trainSlot).f;
+                bool mineTrain = playerAttacks;
+                int front = Mathf.Max(8, wallZ - 64);
+                onagers.Clear(); rams.Clear();
+                var odef = SiegeBattle.OnagerDef;
+                var crewDef = trainSlot?.Available.OrderBy(x => ArmyPanel.Role(x)).ThenBy(x => x.cost).FirstOrDefault();
+                var crewKind = crewDef != null ? ArmyPanel.KindFor(crewDef, trainFaction) : null;
+                crewKind = crewKind ?? trainFaction?.def.basicMemberKind;
+                for (int i = 0; i < b.onagers && odef != null && crewKind != null && trainFaction != null; i++)
                 {
-                    int ox = Mathf.Clamp(breachX + Mathf.RoundToInt((i - (b.onagers - 1) / 2f) * 7f), 4, map.Size.x - 5);
-                    var oc = new IntVec3(ox, 0, Mathf.Max(5, wallZ - 74));
-                    if (!oc.Standable(map)) CellFinder.TryFindRandomCellNear(oc, map, 5, c => c.Standable(map), out oc);
-                    onagers.Add(new Onager { pos = oc, side = 0, next = Find.TickManager.TicksGame + 240 + i * 70 });
+                    int ox = Mathf.Clamp(gateX + Mathf.RoundToInt((i - (b.onagers - 1) / 2f) * 10f) + (breachX - gateX) / 2, 6, map.Size.x - 7);
+                    var oc = new IntVec3(ox, 0, Mathf.Max(6, front - 10));
+                    var unit = new BattleUnit { id = nextId++, faction = mineTrain ? me : trainFaction, origin = trainFaction, def = odef, side = 0, player = mineTrain, dirX = 0f, dirZ = 1f };
+                    for (int m = 0; m < 3; m++)
+                    {
+                        Pawn p;
+                        try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(crewKind, trainFaction, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
+                        catch (Exception e) { Log.Warning("[Age of Migrations] onager crew: " + e.Message); continue; }
+                        var cell = new IntVec3(oc.x - 1 + m, 0, oc.z - 3);
+                        if (!cell.Standable(map)) CellFinder.TryFindRandomCellNear(oc, map, 6, c => c.Standable(map), out cell);
+                        GenSpawn.Spawn(p, cell, map, Rot4.North);
+                        if (mineTrain) { p.SetFaction(me); playerPawns.Add(p); }
+                        unit.men.Add(p);
+                    }
+                    unit.size = unit.men.Count;
+                    if (unit.size == 0) continue;
+                    units.Add(unit);
+                    onagers.Add(new Onager { pos = oc.ToVector3Shifted(), side = 0, unit = unit.id, next = Find.TickManager.TicksGame + 300 + i * 80 });
+                }
+                for (int i = 0; i < b.rams; i++)
+                {
+                    int rx = Mathf.Clamp(gateX + Mathf.RoundToInt((i - (b.rams - 1) / 2f) * 9f), 6, map.Size.x - 7);
+                    rams.Add(new SiegeRam { pos = new Vector3(rx + 0.5f, 0f, front + 14f), side = 0, ai = !mineTrain });
+                }
+                // AI attackers put their biggest foot to the rams straight away
+                if (!mineTrain)
+                {
+                    var crews = units.Where(x => x.side == 0 && !x.player && x.IsInfantry && !x.IsEngine && !x.general).OrderByDescending(x => x.size).ToList();
+                    for (int i = 0; i < rams.Count && i < crews.Count; i++) rams[i].crew = crews[i].id;
                 }
             }
             foreach (var p in playerPawns)
@@ -677,7 +716,7 @@ namespace AgeOfMigrations
                 u.lastAlive = u.size;
                 int shooters = u.men.Count(p => p.equipment?.Primary?.def.IsRangedWeapon == true);
                 u.ammoMax = u.ammo = shooters * 25;
-                if (siege && u.side == 1 && u.IsMissile) u.ammoMax = u.ammo = shooters * 45;   // the town's stores
+                if (siege && u.side == 1 && shooters > 0) u.ammoMax = u.ammo = shooters * 45;   // the town's stores
                 if (u.ammoMax > 0 && !u.player && !(siege && u.side == 1)) u.skirmish = true;
                 foreach (var p in u.men) try { u.killsAtStart += p.records?.GetAsInt(RecordDefOf.KillsHumanlikes) ?? 0; } catch { }
             }
@@ -688,7 +727,7 @@ namespace AgeOfMigrations
             if (playerPawns.Count > 0) CameraJumper.TryJump(playerPawns[0]);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             if (siege) Messages.Message(playerAttacks
-                    ? "The town lies behind its wall to the north. March the units carrying rams to the gate (right-click an enemy behind the wall and they go for the gate); your onagers batter the wall, then the defenders."
+                    ? "The town lies behind its walls to the north. Select an infantry unit and right-click a battering ram to put them to it, then right-click the enemy (or the gate) to push it to the gate. Onagers shoot at will; select one and right-click the wall or an enemy unit to give it a mark."
                     : "You hold the town. Your archers stand on the wall walk; keep your foot back from the gate and meet the enemy where he breaks in.", MessageTypeDefOf.NeutralEvent, false);
             else Messages.Message("Your army stands on the " + (playerAttacks ? "western" : "eastern") + " edge of the field. Click a unit (or its card) to select it, "
                 + "right-click the ground to march there in formation, right-click an enemy to attack it. Space pauses.", MessageTypeDefOf.NeutralEvent, false);

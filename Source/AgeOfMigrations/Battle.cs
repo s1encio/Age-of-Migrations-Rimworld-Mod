@@ -38,7 +38,6 @@ namespace AgeOfMigrations
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
         public bool charged;
-        public bool ram;             // carries a battering ram (sieges)
         private int blockedTick = -999; private bool blocked;
 
         private Dictionary<Pawn, IntVec3> slots;
@@ -51,7 +50,7 @@ namespace AgeOfMigrations
             Scribe_References.Look(ref faction, "faction"); Scribe_References.Look(ref origin, "origin");
             Scribe_Defs.Look(ref def, "def");
             Scribe_Collections.Look(ref men, "men", LookMode.Reference);
-            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general"); Scribe_Values.Look(ref ram, "ram");
+            Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general");
             Scribe_Values.Look(ref run, "run", true); Scribe_Values.Look(ref skirmish, "skirmish");
             Scribe_Values.Look(ref formation, "formation");
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
@@ -79,7 +78,8 @@ namespace AgeOfMigrations
         public bool Ranged(Pawn p) => HasAmmo && p.equipment?.Primary?.def.IsRangedWeapon == true;
         public bool IsMissile => HasAmmo;
         public bool IsCavalry => def?.kind == "Cavalry";
-        public bool IsInfantry => !IsCavalry && def?.kind != "Missile";
+        public bool IsInfantry => !IsCavalry && def?.kind != "Missile" && !IsEngine;
+        public bool IsEngine => def?.kind == "Artillery";
         public Vector2 Dir => new Vector2(dirX, dirZ);
 
         public float Range
@@ -128,7 +128,10 @@ namespace AgeOfMigrations
             switch (order)
             {
                 case 1: return run ? "Running" : "Marching";
-                case 2: var t = b.UnitById(target); return t != null ? "Attacking " + t.ShortLabel : "Attacking";
+                case 2:
+                    if (b.siege && SiegeBattle.RamOf(b, this) != null) return "Pushing the ram to the gate";
+                    var t = b.UnitById(target); return t != null ? (IsEngine ? "Shooting at " : "Attacking ") + t.ShortLabel : "Attacking";
+                case 3: return "Bombarding the walls";
                 default: return Engaged(b) ? "Fighting" : "Holding";
             }
         }
@@ -285,6 +288,13 @@ namespace AgeOfMigrations
             target = foe.id; order = 2; slots = null; slotsFor = new Vector3(-999f, 0f, -999f);
         }
 
+        public void OrderAttackNearest(CustomBattle b)
+        {
+            var c = Center;
+            var foe = b.FoesOf(this).Where(u => !u.Broken).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+            if (foe != null) OrderAttack(foe);
+        }
+
         public void Halt()
         {
             if (Broken) return;
@@ -302,14 +312,14 @@ namespace AgeOfMigrations
         }
 
         // ------------------------------------------------------------------------------------------------ jobs
-        private void Take(Pawn p, Job job)
+        internal void Take(Pawn p, Job job)
         {
             job.playerForced = player;
             if (player && p.drafter != null) p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder);
             else p.jobs.StartJob(job, JobCondition.InterruptForced);
         }
 
-        private void Go(Pawn p, IntVec3 c, LocomotionUrgency speed)
+        internal void Go(Pawn p, IntVec3 c, LocomotionUrgency speed)
         {
             if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c) return;
             var job = JobMaker.MakeJob(JobDefOf.Goto, c);
@@ -317,7 +327,7 @@ namespace AgeOfMigrations
             Take(p, job);
         }
 
-        private void Wait(Pawn p)
+        internal void Wait(Pawn p)
         {
             if (player) return;   // drafted men stand and fight by themselves
             if (p.CurJobDef == JobDefOf.Wait_Combat || p.CurJobDef == JobDefOf.AttackMelee || p.CurJobDef == JobDefOf.AttackStatic) return;
@@ -353,6 +363,12 @@ namespace AgeOfMigrations
             if (player)
                 foreach (var p in alive)
                     if (p.drafter != null && !p.drafter.Drafted && !p.InMentalState) p.drafter.Drafted = true;
+            if (b.siege)
+            {
+                if (IsEngine) { SiegeBattle.DriveEngine(b, this, map, alive); return; }
+                var ram = SiegeBattle.RamOf(b, this);
+                if (ram != null) { SiegeBattle.DriveRam(b, this, ram, map, alive); return; }
+            }
 
             if (order == 1)
             {
@@ -424,6 +440,19 @@ namespace AgeOfMigrations
             if (!SiegeBattle.GateStands(b)) { foreach (var p in alive) Wait(p); return; }
             var c = Center;
             var front = SiegeBattle.GateFront(b, c);
+            // while a ram is on its way, the foot waits behind it out of its road
+            if (b.rams.Any(r => r.side == side && r.crew >= 0 && r.crew != id) && c.z < b.wallZ)
+            {
+                int lane = (id % 4) - 2; if (lane >= 0) lane++;
+                var stage = new IntVec3(Mathf.Clamp(b.gateX + lane * 9, 4, map.Size.x - 5), 0, b.wallZ - 16);
+                if ((Center - stage.ToVector3Shifted()).magnitude > 4f)
+                {
+                    if (slots == null || (stage.ToVector3Shifted() - slotsFor).magnitude > 3f) Place(stage, new Vector2(0f, 1f), map);
+                    else foreach (var p in alive) if (slots.TryGetValue(p, out var sc) && p.Position.DistanceTo(sc) > 1.5f) Go(p, sc, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
+                }
+                else { slots = null; foreach (var p in alive) Wait(p); }
+                return;
+            }
             var to = new Vector2(front.x - c.x, front.z - c.z);
             float d = to.magnitude;
             if (d > 0.5f) { dirX = to.x / d; dirZ = to.y / d; }
@@ -484,7 +513,6 @@ namespace AgeOfMigrations
         {
             int alive = AliveCount;
             if (alive == 0) return;
-            if (b.siege && ram) SiegeBattle.Batter(b, this, map);
             int lost = Mathf.Max(0, lastAlive - alive);
             lastAlive = alive;
             var c = Center;
@@ -609,7 +637,7 @@ namespace AgeOfMigrations
         /// <summary>For units the player does not command: hold or advance, pick a target as a commander would.</summary>
         public void Command(CustomBattle b, Map map)
         {
-            if (Broken) return;
+            if (Broken || IsEngine) return;
             var c = Center;
             var foes = b.FoesOf(this).Where(u => !u.Broken).ToList();
             if (foes.Count == 0) { if (order != 0) Halt(); return; }
@@ -790,6 +818,35 @@ namespace AgeOfMigrations
         {
             sel = sel.Where(u => !u.Broken).ToList();
             if (sel.Count == 0) return;
+            if ((e - a).LengthHorizontal < 3f && b.siege)
+            {
+                // a ram: the first infantry unit selected takes it
+                var ram = SiegeBattle.RamAt(b, e);
+                if (ram != null && ram.side == b.PlayerSide)
+                {
+                    var crew = sel.FirstOrDefault(u => u.IsInfantry && !u.general) ?? sel.FirstOrDefault(u => u.IsInfantry);
+                    if (crew != null)
+                    {
+                        SiegeBattle.Assign(b, ram, crew);
+                        Messages.Message(crew.ShortLabel + " take the battering ram. Right-click the gate or an enemy to push it to the gate.", MessageTypeDefOf.SilentInput, false);
+                        SoundDefOf.Tick_High.PlayOneShotOnCamera();
+                        return;
+                    }
+                }
+                // the gate or the wall: onagers shoot at it, a ram crew pushes for the gate
+                var ed = e.InBounds(map) ? e.GetEdifice(map) : null;
+                if (ed != null && SiegeBattle.IsFortification(ed) && ed.Faction != Faction.OfPlayer)
+                {
+                    bool any = false;
+                    foreach (var u in sel)
+                    {
+                        var o = u.IsEngine ? SiegeBattle.OnagerOf(b, u) : null;
+                        if (o != null) { u.Halt(); o.fireCell = e; u.order = 3; any = true; }
+                        else if (SiegeBattle.RamOf(b, u) != null) { u.order = 2; u.target = -1; any = true; }
+                    }
+                    if (any) { SoundDefOf.Tick_High.PlayOneShotOnCamera(); return; }
+                }
+            }
             if ((e - a).LengthHorizontal < 3f)
             {
                 var foe = UnitAt(b, e, u => u.side != b.PlayerSide && !u.Gone);
@@ -848,6 +905,7 @@ namespace AgeOfMigrations
                 Details(b, sel);
                 TimeControls(b);
                 Keys(b, sel, map);
+                SiegeBattle.HoverInfo(b, map);
             }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle interface: " + e, 77312); }
             covered.Clear(); covered.AddRange(covering);
@@ -1046,7 +1104,7 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small;
             Widgets.Label(new Rect(inner.x + 36f, inner.y, inner.width - 36f, 22f), x.Label.Truncate(inner.width - 36f));
             GUI.color = Bronze; Text.Font = GameFont.Tiny;
-            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}{(x.ram && SiegeBattle.GateStands(b) ? "  ·  battering ram" : "")}");
+            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}{(SiegeBattle.RamOf(b, x) != null ? "  ·  pushing a ram" : "")}");
             Text.Font = GameFont.Small; GUI.color = Color.white;
             float y = inner.y + 40f;
             void Bar(string label, float f, Texture2D tex, string value)

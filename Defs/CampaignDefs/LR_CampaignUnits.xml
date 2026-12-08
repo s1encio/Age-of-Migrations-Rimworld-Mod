@@ -209,4 +209,14 @@
     <barracksTier>1</barracksTier>
     <factions><li>LR_Huns</li></factions>
   </AgeOfMigrations.CampaignUnitDef>
+  <!-- siege engines: only in battles, never recruited -->
+  <AgeOfMigrations.CampaignUnitDef>
+    <defName>LR_Unit_Siege_Onager</defName>
+    <label>onager</label>
+    <description>A torsion stone-thrower worked by a crew of three. Batters walls and gates, and throws stones into the enemy ranks.</description>
+    <culture>Siege</culture>
+    <kind>Artillery</kind>
+    <men>3</men>
+    <cost>0</cost>
+  </AgeOfMigrations.CampaignUnitDef>
 </Defs>
