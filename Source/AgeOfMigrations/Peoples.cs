@@ -83,8 +83,8 @@ namespace AgeOfMigrations
                 new Vector2(-3.2f, 55.3f), new Vector2(-5.6f, 54.7f), new Vector2(-5.8f, 51.5f) }),
             ("LR_WesternEmpire", new[] {   // Gaul, Spain, Italy, the Alps and the upper Danube, Dalmatia, Africa
                 new Vector2(4.4f, 52.6f), new Vector2(6.2f, 51.8f), new Vector2(7.5f, 50.4f), new Vector2(8.3f, 49.0f), new Vector2(7.6f, 47.6f),
-                new Vector2(9.5f, 47.6f), new Vector2(12.0f, 48.6f), new Vector2(13.5f, 48.5f), new Vector2(16.9f, 48.2f), new Vector2(18.8f, 47.8f),
-                new Vector2(19.2f, 45.5f), new Vector2(20.5f, 44.8f), new Vector2(19.3f, 42.0f), new Vector2(19.0f, 39.0f), new Vector2(19.5f, 30.2f),
+                new Vector2(9.5f, 47.6f), new Vector2(12.0f, 48.6f), new Vector2(13.5f, 48.5f), new Vector2(16.9f, 48.2f), new Vector2(19.2f, 47.9f),
+                new Vector2(19.4f, 45.5f), new Vector2(20.5f, 44.8f), new Vector2(19.3f, 42.0f), new Vector2(19.0f, 39.0f), new Vector2(19.5f, 30.2f),
                 new Vector2(15.0f, 31.0f), new Vector2(12.0f, 32.0f), new Vector2(10.0f, 33.0f), new Vector2(8.0f, 34.0f), new Vector2(5.0f, 34.8f),
                 new Vector2(0.0f, 35.0f), new Vector2(-2.0f, 34.5f), new Vector2(-5.0f, 34.0f), new Vector2(-9.8f, 34.0f), new Vector2(-10.2f, 36.0f),
                 new Vector2(-10.2f, 43.9f), new Vector2(-2.0f, 43.7f), new Vector2(-1.6f, 46.0f), new Vector2(-5.2f, 48.4f), new Vector2(1.5f, 51.0f) }),
@@ -100,7 +100,7 @@ namespace AgeOfMigrations
             ("LR_Sassanids", new[] {       // Persian Armenia, Mesopotamia, Iran up to the Oxus
                 new Vector2(41.8f, 40.8f), new Vector2(43.5f, 41.3f), new Vector2(46.0f, 41.8f), new Vector2(48.4f, 42.1f), new Vector2(49.6f, 40.6f),
                 new Vector2(49.0f, 38.5f), new Vector2(50.0f, 37.0f), new Vector2(53.0f, 36.8f), new Vector2(54.0f, 37.4f), new Vector2(56.0f, 38.0f),
-                new Vector2(60.0f, 37.6f), new Vector2(63.5f, 37.6f), new Vector2(66.0f, 36.2f), new Vector2(67.0f, 33.5f), new Vector2(66.0f, 30.0f),
+                new Vector2(60.0f, 38.3f), new Vector2(63.5f, 38.1f), new Vector2(66.0f, 36.2f), new Vector2(67.0f, 33.5f), new Vector2(66.0f, 30.0f),
                 new Vector2(63.0f, 27.0f), new Vector2(61.6f, 25.1f), new Vector2(57.0f, 25.4f), new Vector2(56.3f, 27.0f), new Vector2(54.0f, 26.5f),
                 new Vector2(51.5f, 27.8f), new Vector2(50.2f, 29.5f), new Vector2(48.5f, 30.0f), new Vector2(47.6f, 29.4f), new Vector2(46.0f, 31.0f),
                 new Vector2(44.0f, 32.5f), new Vector2(42.5f, 34.0f), new Vector2(40.5f, 35.2f), new Vector2(40.8f, 36.6f), new Vector2(41.0f, 37.6f),
