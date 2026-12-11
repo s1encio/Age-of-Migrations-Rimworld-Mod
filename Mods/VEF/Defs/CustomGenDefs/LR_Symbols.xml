@@ -33,6 +33,10 @@
     <thing>LR_RomanGate</thing><stuff>BlocksGranite</stuff>
   </KCSG.SymbolDef>
   <KCSG.SymbolDef>
+    <defName>LR_CampWatchtower</defName>
+    <thing>LR_CampWatchtower</thing>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
     <defName>LR_CampGate_WoodLog</defName>
     <thing>LR_CampGate</thing><stuff>WoodLog</stuff>
   </KCSG.SymbolDef>

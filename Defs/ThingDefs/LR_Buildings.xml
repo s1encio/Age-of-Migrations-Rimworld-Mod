@@ -107,7 +107,7 @@
   <ThingDef ParentName="DoorBase">
     <defName>LR_CampGate</defName>
     <label>camp gate</label>
-    <description>A wide gate of lashed stakes between heavy log posts, with a walkway for sentries on top. Used in the palisades of Roman marching camps. Three cells wide; build it in the outer line of a wall, pointing into the settlement: the gatehouse covers the two rows of wall behind it and a tower's width on each side. Only its owners can open it from outside: anyone else can only open it from the inside, so attackers have to break it down.</description>
+    <description>A plain double gate of pointed stakes, braced and strapped with iron, hung between two heavy posts in the palisade of a camp. Three cells wide; build it in the line of the palisade, pointing into the camp: its leaves swing inward. Only its owners can open it from outside: anyone else can only open it from the inside, so attackers have to break it down.</description>
     <thingClass>AgeOfMigrations.Building_RomanGate</thingClass>
     <statBases>
       <WorkToBuild>2600</WorkToBuild>
@@ -152,8 +152,48 @@
         <texPath>Things/Building/LR/LR_CampGate_Door</texPath>
         <frames>6</frames>
         <tinted>true</tinted>
+        <allRotations>true</allRotations>
+        <frontOffset>0</frontOffset>
+        <sideTexPath>Things/Building/LR/LR_CampGate_DoorSide</sideTexPath>
       </li>
     </modExtensions>
+  </ThingDef>
+  <ThingDef ParentName="BuildingBase">
+    <defName>LR_CampWatchtower</defName>
+    <label>camp watchtower</label>
+    <description>A square timber tower on four braced legs, with a boarded fighting gallery under a low roof of boards. Roman camps raise one at every corner of the palisade, so the sentries can see over the ditch and along the lines of the walls.</description>
+    <thingClass>Building</thingClass>
+    <category>Building</category>
+    <graphicData>
+      <texPath>Things/Building/LR/LR_CampWatchtower</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(3, 4.5)</drawSize>
+      <drawOffset>(0, 0, 0.75)</drawOffset>
+      <damageData><enabled>false</enabled></damageData>
+    </graphicData>
+    <uiIconPath>Things/Building/LR/LR_CampWatchtower_MenuIcon</uiIconPath>
+    <size>(3, 3)</size>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>Impassable</passability>
+    <fillPercent>1</fillPercent>
+    <blockWind>true</blockWind>
+    <castEdgeShadows>true</castEdgeShadows>
+    <staticSunShadowHeight>1.0</staticSunShadowHeight>
+    <statBases>
+      <MaxHitPoints>650</MaxHitPoints>
+      <WorkToBuild>4200</WorkToBuild>
+      <Flammability>1.0</Flammability>
+      <Beauty>2</Beauty>
+    </statBases>
+    <costList><WoodLog>160</WoodLog></costList>
+    <leaveResourcesWhenKilled>true</leaveResourcesWhenKilled>
+    <rotatable>false</rotatable>
+    <selectable>true</selectable>
+    <tickerType>Never</tickerType>
+    <terrainAffordanceNeeded>Medium</terrainAffordanceNeeded>
+    <designationCategory>Structure</designationCategory>
+    <uiOrder>2009</uiOrder>
+    <researchPrerequisites><li>LR_B_Palisades</li></researchPrerequisites>
   </ThingDef>
   <ThingDef ParentName="BuildingBase">
     <defName>LR_RomanWall</defName>

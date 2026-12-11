@@ -13,6 +13,10 @@ namespace AgeOfMigrations
         public bool tinted;          // colour the doors with the gate's material (wood); false keeps the texture colours
         public int ticksToSwing = 45;
         public Vector2 size = new Vector2(3f, 1f);
+        public bool allRotations;    // drawn in every wall, not only the outer face of a south wall
+        public float frontOffset = -1f;   // where the doors hang, in cells south of the door line
+        public string sideTexPath;   // for a gate in an east or west wall: the leaves seen from above, swinging into the camp
+        public Vector2 sideSize = new Vector2(3f, 3f);
     }
 
     /// <summary>
@@ -31,13 +35,16 @@ namespace AgeOfMigrations
         private int swingTick = -1;
         private Material[] doorMats;
         private Color doorMatsColor;
+        private string doorMatsPath;
 
         protected override void DrawAt(Vector3 drawLoc, bool flip = false)
         {
             base.DrawAt(drawLoc, flip);
             GateDoorsExtension ext = def.GetModExtension<GateDoorsExtension>();
-            if (ext == null || ext.frames < 1 || Rotation != Rot4.North)
+            if (ext == null || ext.frames < 1 || (!ext.allRotations && Rotation != Rot4.North))
                 return;   // facing into the town from a north, east or west wall, the doors are hidden under the gatehouse roof
+            bool side = Rotation.IsHorizontal && ext.sideTexPath != null;
+            string path = side ? ext.sideTexPath : ext.texPath;
             int now = Find.TickManager.TicksGame;
             float target = Open ? 1f : 0f;
             if (swing < 0f || swingTick < 0)
@@ -50,18 +57,20 @@ namespace AgeOfMigrations
             swingTick = now;
             int frame = Mathf.Clamp(Mathf.RoundToInt(swing * (ext.frames - 1)), 0, ext.frames - 1);
             Color col = ext.tinted ? DrawColor : Color.white;
-            if (doorMats == null || doorMatsColor != col)
+            if (doorMats == null || doorMatsColor != col || doorMatsPath != path)
             {
                 doorMats = new Material[ext.frames];
                 for (int i = 0; i < ext.frames; i++)
-                    doorMats[i] = MaterialPool.MatFrom(ext.texPath + "_" + i, ShaderDatabase.Cutout, col);
-                doorMatsColor = col;
+                    doorMats[i] = MaterialPool.MatFrom(path + "_" + i, ShaderDatabase.Cutout, col);
+                doorMatsColor = col; doorMatsPath = path;
             }
             Vector3 pos = drawLoc;
-            pos.z -= 1f;      // in the archway of the outer face, one cell south of the door line
+            if (!side) pos.z += ext.frontOffset;     // a city gate: in the archway of the outer face, one cell south of the door line
             pos.y = AltitudeLayer.DoorMoveable.AltitudeFor();
-            Matrix4x4 matrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(ext.size.x, 1f, ext.size.y));
-            Graphics.DrawMesh(MeshPool.plane10, matrix, doorMats[frame], 0);
+            var sz = side ? ext.sideSize : ext.size;
+            Matrix4x4 matrix = Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(sz.x, 1f, sz.y));
+            // in a west wall the leaves swing the other way
+            Graphics.DrawMesh(side && Rotation == Rot4.West ? MeshPool.plane10Flip : MeshPool.plane10, matrix, doorMats[frame], 0);
         }
 
         public override void ExposeData()
