@@ -208,6 +208,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref manpower, "manpower", 40);
             Scribe_Values.Look(ref lastIncome, "lastIncome");
             Scribe_Collections.Look(ref ledger, "ledger", LookMode.Value);
+            Scribe_Values.Look(ref startArmiesGiven, "startArmiesGiven");
             Scribe_Collections.Look(ref treasuryHistory, "treasuryHistory", LookMode.Value);
             Scribe_Collections.Look(ref incomeHistory, "incomeHistory", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -238,6 +239,25 @@ namespace AgeOfMigrations
             }
         }
 
+        public bool startArmiesGiven;
+
+        /// <summary>Your own armies to begin with, as the others have.</summary>
+        public void GiveStartingArmies(Faction f)
+        {
+            startArmiesGiven = true;
+            try
+            {
+                var towns = CampaignAI.SettlementsOf(f).OrderByDescending(s => GameComponent_RomanCapitals.IsCapital(s, out _) ? 1 : 0).ToList();
+                int n = towns.Count >= 30 ? 3 : towns.Count >= 10 ? 2 : towns.Count >= 1 ? 1 : 0;
+                for (int i = 0; i < n; i++)
+                {
+                    var home = towns.Skip(i * Mathf.Max(1, towns.Count / n)).FirstOrDefault() ?? towns[0];
+                    CampaignAI.Raise(this, f, home, 6 + i % 3);
+                }
+            }
+            catch (Exception e) { Log.Error("[Age of Migrations] starting armies: " + e); }
+        }
+
         /// <summary>Takes charge of a faction: every settlement it holds becomes a province.</summary>
         public void Begin(Faction f)
         {
@@ -250,18 +270,7 @@ namespace AgeOfMigrations
             GrantRoots();
             SyncHoldings(true);
             try { CampaignAI.Init(this); } catch (Exception e) { Log.Error("[Age of Migrations] AI start: " + e); }
-            // your own armies to begin with, as the others have
-            try
-            {
-                var towns = CampaignAI.SettlementsOf(f).OrderByDescending(s => GameComponent_RomanCapitals.IsCapital(s, out _) ? 1 : 0).ToList();
-                int n = towns.Count >= 30 ? 3 : towns.Count >= 10 ? 2 : towns.Count >= 1 ? 1 : 0;
-                for (int i = 0; i < n; i++)
-                {
-                    var home = towns.Skip(i * Mathf.Max(1, towns.Count / n)).FirstOrDefault() ?? towns[0];
-                    CampaignAI.Raise(this, f, home, 6 + i % 3);
-                }
-            }
-            catch (Exception e) { Log.Error("[Age of Migrations] starting armies: " + e); }
+            GiveStartingArmies(f);
             var me = Faction.OfPlayer;
             if (me != null && f != me)
             {
@@ -671,6 +680,8 @@ namespace AgeOfMigrations
         {
             if (ruled != null && CampaignUI.visiting == null)
             {
+                // a campaign begun before you were given armies at the start
+                if (!startArmiesGiven) { if (!Armies.Any(a => !a.IsHorde)) GiveStartingArmies(ruled); else startArmiesGiven = true; }
                 CampaignBattle.Update();
                 if (TurnCycle.Running) TurnCycle.Update(this);
                 else if (!CampaignBattle.Busy) foreach (var a in CampaignAI.AllArmies.Where(x => x.Faction == ruled).ToList()) a.UpdateMarch(this);
