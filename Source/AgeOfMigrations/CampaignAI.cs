@@ -244,7 +244,7 @@ namespace AgeOfMigrations
             WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.General.LossFactor);
             WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.General.LossFactor);
             win.General.Victory(win.Faction, win.Faction == c.ruled);
-            if (win.Faction == c.ruled) c.treasury += win.General.Plunder;
+            if (win.Faction == c.ruled) { c.treasury += win.General.Plunder; c.Book(win.General.Plunder, "Plunder after the battle"); }
             if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;

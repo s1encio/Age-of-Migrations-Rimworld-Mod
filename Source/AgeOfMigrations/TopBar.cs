@@ -21,7 +21,7 @@ namespace AgeOfMigrations
         public static readonly Texture2D[] Buttons =
         {
             ContentFinder<Texture2D>.Get("UI/LR_Btn_diplomacy", false), ContentFinder<Texture2D>.Get("UI/LR_Btn_research", false),
-            ContentFinder<Texture2D>.Get("UI/LR_Btn_world", false), ContentFinder<Texture2D>.Get("UI/LR_Btn_history", false),
+            ContentFinder<Texture2D>.Get("UI/LR_Btn_world", false), ContentFinder<Texture2D>.Get("UI/LR_Btn_economy", false) ?? ContentFinder<Texture2D>.Get("UI/LR_Btn_history", false),
         };
     }
 
@@ -148,9 +148,9 @@ namespace AgeOfMigrations
             if (Event.current.type == EventType.Repaint) UICover.Add(r);
         }
 
-        private static readonly string[] ButtonTabs = { "Factions", "Research", "World", "History" };
+        private static readonly string[] ButtonTabs = { "Factions", "Research", "World", "Economy" };
         private static readonly string[] ButtonTips = { "Diplomacy: the peoples of the world and where you stand with them.",
-            "Research: the knowledge of your people.", "The world map.", "History: the chronicle of your colony." };
+            "Research: the knowledge of your people.", "The world map.", "Economy: your income and expenses, the treasury and the books." };
         private static readonly float[] SocketX = { 260f - 172f, 260f - 104f, 260f + 104f, 260f + 172f };
 
         /// <summary>The bar above the vanilla tabs: your faction's emblem in a medallion, flanked by four round buttons.</summary>
@@ -186,6 +186,12 @@ namespace AgeOfMigrations
         {
             if (name == "Research" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_CampaignResearch()); return; }
             if (name == "Factions" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_Diplomacy()); return; }
+            if (name == "Economy")
+            {
+                if (WorldComponent_Campaign.Active) Find.WindowStack.Add(new Dialog_Economy());
+                else Messages.Message("The economy belongs to a campaign.", MessageTypeDefOf.RejectInput, false);
+                return;
+            }
             var def = DefDatabase<MainButtonDef>.GetNamedSilentFail(name);
             if (def != null) Find.MainTabsRoot.ToggleTab(def);
         }

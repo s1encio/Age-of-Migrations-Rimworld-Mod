@@ -233,7 +233,7 @@ namespace AgeOfMigrations
                 case Act.OfferTribute:
                     t.tributeToThem = 20; Messages.Message($"You will pay the {f.Name} 20 gold a turn.", MessageTypeDefOf.NeutralEvent, false); break;
                 case Act.Gift:
-                    c.treasury -= 500; f.TryAffectGoodwillWith(c.ruled, 15, false, false);
+                    c.treasury -= 500; c.Book(-500, $"Gift to the {f.Name}"); f.TryAffectGoodwillWith(c.ruled, 15, false, false);
                     Messages.Message($"The {f.Name} accept your gift gladly.", MessageTypeDefOf.PositiveEvent, false); break;
                 case Act.War:
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(

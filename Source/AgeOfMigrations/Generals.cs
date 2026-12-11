@@ -237,7 +237,7 @@ namespace AgeOfMigrations
             int plunder = a.General.Plunder;
             if (mine)
             {
-                c.treasury += plunder;
+                c.treasury += plunder; c.Book(plunder, $"Plunder of {s.Name}");
                 Find.LetterStack.ReceiveLetter("Victory at " + s.Name, $"{a.Label} has {how} {s.Name} and taken it from the {old?.Name}." + (plunder > 0 ? $" Plunder: {plunder} gold." : ""), LetterDefOf.PositiveEvent, s);
             }
             else if (theirs) Find.LetterStack.ReceiveLetter("Fall of " + s.Name, $"The {a.Faction.Name} have {how} {s.Name}. The town is lost.", LetterDefOf.ThreatBig, s);

@@ -212,7 +212,7 @@ namespace AgeOfMigrations
                 foreach (var w in winners.Where(x => !x.Destroyed && x.units.Count > 0))
                 {
                     w.General.Victory(w.Faction, w.Faction == c.ruled);
-                    if (w.Faction == c.ruled) c.treasury += w.General.Plunder;
+                    if (w.Faction == c.ruled) { c.treasury += w.General.Plunder; c.Book(w.General.Plunder, "Plunder after the battle"); }
                 }
                 a.path.Clear(); a.destination = -1; a.movesLeft = 0;
                 string text;

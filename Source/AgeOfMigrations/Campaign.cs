@@ -156,6 +156,17 @@ namespace AgeOfMigrations
         public int manpower = 40;
         public List<Holding> holdings = new List<Holding>();
         public int lastIncome, lastFood;
+        // the books: one line per payment ("turn|amount|what"), and the treasury and income at the end of each turn
+        public List<string> ledger = new List<string>();
+        public List<int> treasuryHistory = new List<int>(), incomeHistory = new List<int>();
+
+        public void Book(int amount, string what)
+        {
+            if (amount == 0) return;
+            if (ledger == null) ledger = new List<string>();
+            ledger.Add($"{turn}|{amount}|{what.Replace("|", "/")}");
+            if (ledger.Count > 200) ledger.RemoveRange(0, ledger.Count - 200);
+        }
         /// <summary>The edict proclaimed in each province (by name), as an index into Provinces.Edicts.</summary>
         public Dictionary<string, int> edicts = new Dictionary<string, int>();
         public List<Treaty> treaties = new List<Treaty>();
@@ -196,6 +207,15 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref treasury, "treasury", 2000);
             Scribe_Values.Look(ref manpower, "manpower", 40);
             Scribe_Values.Look(ref lastIncome, "lastIncome");
+            Scribe_Collections.Look(ref ledger, "ledger", LookMode.Value);
+            Scribe_Collections.Look(ref treasuryHistory, "treasuryHistory", LookMode.Value);
+            Scribe_Collections.Look(ref incomeHistory, "incomeHistory", LookMode.Value);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (ledger == null) ledger = new List<string>();
+                if (treasuryHistory == null) treasuryHistory = new List<int>();
+                if (incomeHistory == null) incomeHistory = new List<int>();
+            }
             Scribe_Values.Look(ref lastFood, "lastFood");
             Scribe_Collections.Look(ref holdings, "holdings", LookMode.Deep);
             Scribe_Collections.Look(ref known, "known", LookMode.Def);
@@ -296,7 +316,7 @@ namespace AgeOfMigrations
         public void StartUpgrade(Holding h)
         {
             if (h.Upgrading || !h.CanGrowNow || treasury < h.UpgradeCost) return;
-            treasury -= h.UpgradeCost;
+            treasury -= h.UpgradeCost; Book(-h.UpgradeCost, $"Growth of {h.settlement?.Name}");
             h.upgradeTurns = h.UpgradeTurns;
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
         }
@@ -304,7 +324,7 @@ namespace AgeOfMigrations
         public void CancelUpgrade(Holding h)
         {
             if (!h.Upgrading) return;
-            treasury += h.UpgradeCost;
+            treasury += h.UpgradeCost; Book(h.UpgradeCost, $"Growth of {h.settlement?.Name} cancelled");
             h.upgradeTurns = 0;
         }
 
@@ -368,7 +388,7 @@ namespace AgeOfMigrations
 
         public void Recruit(Holding h, CampaignUnitDef u)
         {
-            treasury -= u.cost; manpower -= u.men;
+            treasury -= u.cost; manpower -= u.men; Book(-u.cost, $"Recruiting {u.label} in {h.settlement?.Name}");
             h.recruiting.Add(new RecruitOrder { def = u, turns = u.turns });
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
         }
@@ -376,7 +396,7 @@ namespace AgeOfMigrations
         public void CancelRecruit(Holding h, int i)
         {
             var o = h.recruiting[i];
-            treasury += o.def.cost; manpower += o.def.men;
+            treasury += o.def.cost; manpower += o.def.men; Book(o.def.cost, $"Recruiting {o.def.label} cancelled");
             h.recruiting.RemoveAt(i);
         }
 
@@ -544,7 +564,7 @@ namespace AgeOfMigrations
 
         public void StartBuilding(Holding h, int slot, ProvinceBuildingDef d)
         {
-            treasury -= d.cost;
+            treasury -= d.cost; Book(-d.cost, $"Building {d.LabelFor(Culture)} in {h.settlement?.Name}");
             h.building = d; h.buildSlot = slot; h.turnsLeft = d.turns;
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
         }
@@ -552,7 +572,7 @@ namespace AgeOfMigrations
         public void CancelBuilding(Holding h)
         {
             if (h.building == null) return;
-            treasury += h.building.cost;
+            treasury += h.building.cost; Book(h.building.cost, $"Building {h.building.LabelFor(Culture)} cancelled");
             h.building = null; h.buildSlot = -1; h.turnsLeft = 0;
         }
 
@@ -568,6 +588,9 @@ namespace AgeOfMigrations
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;
+            Book(lastIncome, "Income of the season (taxes, trade and tribute, less upkeep)");
+            treasuryHistory.Add(treasury); incomeHistory.Add(lastIncome);
+            if (treasuryHistory.Count > 60) { treasuryHistory.RemoveAt(0); incomeHistory.RemoveAt(0); }
             manpower += ManpowerPerTurn;
             if (researching != null)
             {
