@@ -868,10 +868,18 @@ namespace AgeOfMigrations
             return res;
         }
 
+        private static float lastOrderTime = -9f;
+        private static IntVec3 lastOrderCell = IntVec3.Invalid;
+
         public static void Command(CustomBattle b, List<BattleUnit> sel, IntVec3 a, IntVec3 e, Map map)
         {
             sel = sel.Where(u => !u.Broken).ToList();
             if (sel.Count == 0) return;
+            // as in Total War: one right-click, the men walk; a double right-click, they run
+            float now = Time.realtimeSinceStartup;
+            bool dbl = now - lastOrderTime < 0.4f && lastOrderCell.IsValid && (e - lastOrderCell).LengthHorizontal < 4f;
+            lastOrderTime = dbl ? -9f : now; lastOrderCell = e;
+            foreach (var u in sel) u.run = dbl;
             if ((e - a).LengthHorizontal < 3f && b.siege)
             {
                 // a ram: the first infantry unit selected takes it
@@ -1116,11 +1124,11 @@ namespace AgeOfMigrations
                 ("Halt (H)", "Stop where they stand.", () => { foreach (var u in sel) u.Halt(); }, any),
                 ("Charge (C)", "Attack the nearest enemy unit.", () => Charge(b, sel), any),
                 ("Formation (F)", "Line, loose order, shield wall, testudo, square or wedge. Also: right-click a selected unit.", () => FormationMenu(b, sel), any),
-                (allRun ? "Walk (R)" : "Run (R)", "Running is quicker but tires the men.", () => { foreach (var u in sel) u.run = !allRun; }, any),
+                (allRun ? "Walk (R)" : "Run (R)", "Running is quicker but tires the men. A single right-click order walks; a double right-click runs.", () => { foreach (var u in sel) u.run = !allRun; }, any),
                 (allSk ? "Stand (S)" : "Skirmish (S)", "Missile troops fall back from enemies that come too close.", () => { foreach (var u in sel) u.skirmish = !allSk; }, missiles),
                 (fireOn ? "Hold fire" : "Fire at will", "Whether missile troops shoot at enemies in range on their own.",
                     () => { foreach (var u in sel) foreach (var p in u.Alive) if (p.drafter != null) p.drafter.FireAtWill = !fireOn; }, missiles),
-                ("Rally (G)", gen == null ? "Select your general (★) to rally the men." : b.Tick < gen.rallyReady ? $"The general can rally again in {(gen.rallyReady - b.Tick) / 60} s." : "The general rallies wavering and routing units within 30 cells.",
+                (gen != null && b.Tick < gen.rallyReady ? $"Rally ({Mathf.CeilToInt((gen.rallyReady - b.Tick) / 60f)} s)" : "Rally (G)", gen == null ? "Select your general (★) to rally the men." : b.Tick < gen.rallyReady ? $"The general can rally again in {(gen.rallyReady - b.Tick) / 60} s." : "The general rallies wavering and routing units within 30 cells.",
                     () => gen?.Rally(b), gen != null && b.Tick >= gen.rallyReady),
                 ("Select all", "Select your whole army (Ctrl+A).", () => { Find.Selector.ClearSelection(); foreach (var u in b.Mine) if (!u.Gone) SelectUnit(u, true); }, true),
             };
