@@ -250,6 +250,18 @@ namespace AgeOfMigrations
             GrantRoots();
             SyncHoldings(true);
             try { CampaignAI.Init(this); } catch (Exception e) { Log.Error("[Age of Migrations] AI start: " + e); }
+            // your own armies to begin with, as the others have
+            try
+            {
+                var towns = CampaignAI.SettlementsOf(f).OrderByDescending(s => GameComponent_RomanCapitals.IsCapital(s, out _) ? 1 : 0).ToList();
+                int n = towns.Count >= 30 ? 3 : towns.Count >= 10 ? 2 : towns.Count >= 1 ? 1 : 0;
+                for (int i = 0; i < n; i++)
+                {
+                    var home = towns.Skip(i * Mathf.Max(1, towns.Count / n)).FirstOrDefault() ?? towns[0];
+                    CampaignAI.Raise(this, f, home, 6 + i % 3);
+                }
+            }
+            catch (Exception e) { Log.Error("[Age of Migrations] starting armies: " + e); }
             var me = Faction.OfPlayer;
             if (me != null && f != me)
             {
@@ -577,14 +589,24 @@ namespace AgeOfMigrations
         }
 
         /// <summary>A season passes: taxes, food, recruits, building work and growth.</summary>
+        /// <summary>You end your turn: then every other people takes its turn in order, as in Total War (see TurnCycle).</summary>
         public void EndTurn()
         {
+            if (TurnCycle.Running || CampaignBattle.Busy) return;
             SyncHoldings();
             var report = new List<string>();
-            RefreshArmies();
+            List<Faction> order = new List<Faction>();
             try { Diplomacy.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] diplomacy: " + e, 77501); }
             try { Siege.EndTurn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] sieges: " + e, 77503); }
-            try { CampaignAI.Turn(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI: " + e, 77502); }
+            try { order = CampaignAI.TurnBegin(this, report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI: " + e, 77502); }
+            TurnCycle.Start(this, order, report);
+        }
+
+        /// <summary>Everyone has moved: the season ends and your new turn begins.</summary>
+        public void FinishTurn(List<string> report)
+        {
+            SyncHoldings();
+            RefreshArmies();
             lastIncome = Income;
             lastFood = FoodSurplus;
             treasury += lastIncome;
@@ -650,7 +672,8 @@ namespace AgeOfMigrations
             if (ruled != null && CampaignUI.visiting == null)
             {
                 CampaignBattle.Update();
-                if (!CampaignBattle.Busy) foreach (var a in CampaignAI.AllArmies.ToList()) a.UpdateMarch(this);
+                if (TurnCycle.Running) TurnCycle.Update(this);
+                else if (!CampaignBattle.Busy) foreach (var a in CampaignAI.AllArmies.Where(x => x.Faction == ruled).ToList()) a.UpdateMarch(this);
             }
             if (cleaned || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
             cleaned = true;
@@ -766,10 +789,11 @@ namespace AgeOfMigrations
             else Widgets.DrawBoxSolid(et, new Color(0.25f, 0.2f, 0.14f));
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
             GUI.color = Mouse.IsOver(et) ? Color.white : new Color(0.95f, 0.86f, 0.62f);
-            Widgets.Label(et, "End Turn");
+            Widgets.Label(et, TurnCycle.Running ? "Others moving..." : "End Turn");
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
             TooltipHandler.TipRegion(et, $"Let the season pass.\nIncome next turn: {c.Income:+#;-#;0} gold, food {c.FoodSurplus:+#;-#;0}, {c.ManpowerPerTurn} recruits.");
-            if (Widgets.ButtonInvisible(et)) c.EndTurn();
+            if (Widgets.ButtonInvisible(et) && !TurnCycle.Running) c.EndTurn();
+            TurnCycle.OnGUI();
 
             // the selected army
             if (Find.WorldSelector.SingleSelectedObject is WorldObject_Army sa && sa.Faction == c.ruled)

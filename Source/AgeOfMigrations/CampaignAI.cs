@@ -76,7 +76,7 @@ namespace AgeOfMigrations
             }
         }
 
-        private static WorldObject_Army Raise(WorldComponent_Campaign c, Faction f, Settlement home, int battalions)
+        internal static WorldObject_Army Raise(WorldComponent_Campaign c, Faction f, Settlement home, int battalions)
         {
             var pool = c.UnitsFor(f).Where(u => u.requiresTech.NullOrEmpty() || u.barracksTier <= 1).ToList();
             if (pool.Count == 0) pool = c.UnitsFor(f).ToList();
@@ -99,6 +99,12 @@ namespace AgeOfMigrations
 
         // ---------------------------------------------------------------- every turn
         public static void Turn(WorldComponent_Campaign c, List<string> report)
+        {
+            foreach (var f in TurnBegin(c, report)) FactionMoves(c, f);
+        }
+
+        /// <summary>The start of the others' turns: gold, new armies, aims and wars. Returns the peoples in the order they move.</summary>
+        public static List<Faction> TurnBegin(WorldComponent_Campaign c, List<string> report)
         {
             if (c.ai.Count == 0) Init(c);     // a campaign begun before the AI existed
             var others = Diplomacy.Others(c).ToList();
@@ -128,8 +134,15 @@ namespace AgeOfMigrations
             // each people pursues its aims: war on whoever holds what it wants
             foreach (var f in others)
                 try { AIGoals.Pursue(c, State(c, f), report); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI goals: " + e, 77602); }
-            // the armies: refill at home or in camp, then choose where to go
-            foreach (var a in AllArmies.Where(x => x.Faction != c.ruled && !x.IsHorde).ToList())
+            Wars(c, others, report);
+            // the great powers move first, then the others
+            return others.OrderByDescending(f => SettlementsOf(f).Count()).ToList();
+        }
+
+        /// <summary>One people's turn: its armies refill, then each chooses where to go.</summary>
+        public static void FactionMoves(WorldComponent_Campaign c, Faction f)
+        {
+            foreach (var a in AllArmies.Where(x => x.Faction == f && !x.IsHorde).ToList())
             {
                 a.movesLeft = a.Speed;
                 float refill = a.stance == ArmyStance.Encamped ? 0.25f : Territory.OwnerOf(a.AtTile) == a.Faction ? 0.15f : 0f;
@@ -137,7 +150,6 @@ namespace AgeOfMigrations
                     foreach (var u in a.units) if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * refill)));
                 try { Decide(c, a); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI army: " + e, 77601); }
             }
-            Wars(c, others, report);
         }
 
         private static void Decide(WorldComponent_Campaign c, WorldObject_Army a)

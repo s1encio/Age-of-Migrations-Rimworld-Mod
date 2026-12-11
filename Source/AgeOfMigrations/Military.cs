@@ -145,6 +145,8 @@ namespace AgeOfMigrations
             else movesLeft = Mathf.Min(left, Speed);
         }
         public bool Moving => animTo >= 0;
+        public static bool InstantMarch;     // the others' armies far from you march without being shown
+        public bool HasSteps => !Destroyed && (Moving || (path.Count > 0 && MovesLeft > 0));
 
         public override Vector3 DrawPos
         {
@@ -166,7 +168,7 @@ namespace AgeOfMigrations
             if (Tile.tileId != at) Tile = new PlanetTile(at, layer);
             if (animTo >= 0)
             {
-                animT += Time.deltaTime * 5f;
+                animT += InstantMarch ? 1f : Time.deltaTime * 5f;
                 if (animT < 1f) return;
                 at = animTo;
                 Tile = new PlanetTile(animTo, layer);
