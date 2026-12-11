@@ -151,9 +151,10 @@
       <li Class="AgeOfMigrations.GateDoorsExtension">
         <texPath>Things/Building/LR/LR_CampGate_Door</texPath>
         <frames>6</frames>
-        <tinted>true</tinted>
+        <tinted>false</tinted>
+        <size>(3, 1.5)</size>
         <allRotations>true</allRotations>
-        <frontOffset>0</frontOffset>
+        <frontOffset>0.25</frontOffset>
         <sideTexPath>Things/Building/LR/LR_CampGate_DoorSide</sideTexPath>
       </li>
     </modExtensions>
