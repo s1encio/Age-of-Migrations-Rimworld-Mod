@@ -38,7 +38,8 @@ namespace AgeOfMigrations
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
         public bool charged;
-        public int slot = -1, slotUnit = -1;    // which army and which of its units this is, in a campaign battle
+        public int slot = -1, slotUnit = -1;
+        public IntVec3 anchor = IntVec3.Invalid;    // where the battalion was drawn up: a defender holds it    // which army and which of its units this is, in a campaign battle
         private int blockedTick = -999; private bool blocked;
 
         private Dictionary<Pawn, IntVec3> slots;
@@ -52,7 +53,7 @@ namespace AgeOfMigrations
             Scribe_Defs.Look(ref def, "def");
             Scribe_Collections.Look(ref men, "men", LookMode.Reference);
             Scribe_Values.Look(ref player, "player"); Scribe_Values.Look(ref general, "general");
-            Scribe_Values.Look(ref slot, "slot", -1); Scribe_Values.Look(ref slotUnit, "slotUnit", -1);
+            Scribe_Values.Look(ref anchor, "anchor", IntVec3.Invalid); Scribe_Values.Look(ref slot, "slot", -1); Scribe_Values.Look(ref slotUnit, "slotUnit", -1);
             Scribe_Values.Look(ref run, "run", true); Scribe_Values.Look(ref skirmish, "skirmish");
             Scribe_Values.Look(ref formation, "formation");
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
@@ -658,7 +659,14 @@ namespace AgeOfMigrations
                 return;
             }
 
-            if (defending && d > 30f && order != 2) { if (order != 1) Face(nearest); return; }
+            if (defending && !b.siege)
+            {
+                // the defender holds his ground until the attacker comes on; only if the attacker will not come does he go out
+                float mine = b.units.Where(u => u.side == side && !u.Broken).Sum(u => u.AliveCount);
+                float theirs = foes.Sum(u => u.AliveCount);
+                bool goOut = b.Tick - b.startTick > 7200 || mine > theirs * 1.8f;
+                if (!goOut) { HoldGround(b, map, foes, nearest, d); return; }
+            }
             if (IsMissile)
             {
                 skirmish = true;
@@ -689,6 +697,50 @@ namespace AgeOfMigrations
                 }
             }
             if (target != nearest.id || order != 2) OrderAttack(nearest);
+        }
+
+        /// <summary>A defending battalion: keep the line, shoot what comes into range, meet whoever closes, the horse falls on
+        /// archers and on enemies already locked in fight; then back to the line.</summary>
+        private void HoldGround(CustomBattle b, Map map, List<BattleUnit> foes, BattleUnit nearest, float d)
+        {
+            var c = Center;
+            var home = anchor.IsValid ? anchor : CenterCell;
+            float fromHome = (c - home.ToVector3Shifted()).magnitude;
+            BattleUnit threat = null;
+            if (IsMissile)
+            {
+                skirmish = false;
+                if (d <= Range * 0.85f && fromHome < 10f) threat = nearest;
+            }
+            else if (IsCavalry)
+            {
+                threat = foes.Where(u => (u.IsMissile || u.Engaged(b)) && (u.Center - home.ToVector3Shifted()).magnitude < 32f)
+                    .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+                if (fatigue > 0.8f && !Engaged(b)) threat = null;
+            }
+            else
+            {
+                // whoever comes close, or falls on a battalion next to us
+                threat = foes.Where(u => (u.Center - c).magnitude < 12f).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault()
+                    ?? foes.Where(u => u.Engaged(b) && (u.Center - home.ToVector3Shifted()).magnitude < 18f
+                                       && b.units.Any(fr => fr.side == side && fr != this && fr.Engaged(b) && (fr.Center - u.Center).magnitude < 6f))
+                        .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+            }
+            if (threat != null)
+            {
+                // do not chase far from the line
+                if ((threat.Center - home.ToVector3Shifted()).magnitude > (IsCavalry ? 36f : 22f) && !Engaged(b)) threat = null;
+                else { if (target != threat.id || order != 2) OrderAttack(threat); return; }
+            }
+            if (Engaged(b)) return;
+            if (fromHome > 4f && (order != 1 || dest != home))
+            {
+                var face = new Vector2(nearest.Center.x - home.x, nearest.Center.z - home.z);
+                OrderMove(home, face.sqrMagnitude > 1f ? face : Dir, map);
+                return;
+            }
+            if (order == 2) Halt();
+            if (order == 0) Face(nearest);
         }
 
         private void Face(BattleUnit foe)

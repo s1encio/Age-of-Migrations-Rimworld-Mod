@@ -524,6 +524,43 @@ namespace AgeOfMigrations
             catch (Exception e) { Log.Error("[Age of Migrations] setting up the battle failed: " + e); }
         }
 
+        private class Deploy { public BattleUnit unit; public PawnKindDef kind; public int men; public IntVec3 centre; public bool onWall; }
+
+        /// <summary>The army drawn up as in Total War: the foot in one line, the archers a few paces before it, the horse on the wings.</summary>
+        private static void LayOutLine(List<Deploy> plan, int side, int zMid, Map map)
+        {
+            int W = map.Size.x, H = map.Size.z;
+            float sign = side == 0 ? 1f : -1f;
+            float lineX = side == 0 ? 34f : W - 35f;
+            const float gap = 3f;
+            var foot = plan.Where(d => d.unit.def.kind != "Missile" && d.unit.def.kind != "Cavalry").ToList();
+            var bows = plan.Where(d => d.unit.def.kind == "Missile").ToList();
+            var horse = plan.Where(d => d.unit.def.kind == "Cavalry").ToList();
+            float Total(List<Deploy> row) => row.Sum(d => d.unit.Width(d.men)) + gap * Mathf.Max(0, row.Count - 1);
+            void Row(List<Deploy> row, float x, float from)
+            {
+                float z = from;
+                foreach (var d in row)
+                {
+                    float w = d.unit.Width(d.men);
+                    d.centre = new IntVec3(Mathf.RoundToInt(x), 0, Mathf.Clamp(Mathf.RoundToInt(z + w / 2f), 6, H - 7));
+                    z += w + gap;
+                }
+            }
+            float footW = Total(foot);
+            Row(foot, lineX, zMid - footW / 2f);
+            Row(bows, lineX + 7f * sign, zMid - Total(bows) / 2f);
+            // the wings: horse alternately left and right of the foot
+            float left = zMid - footW / 2f - gap, right = zMid + footW / 2f + gap;
+            for (int i = 0; i < horse.Count; i++)
+            {
+                float w = horse[i].unit.Width(horse[i].men);
+                float z;
+                if (i % 2 == 0) { z = left - w / 2f; left -= w + gap; } else { z = right + w / 2f; right += w + gap; }
+                horse[i].centre = new IntVec3(Mathf.RoundToInt(lineX - 2f * sign), 0, Mathf.Clamp(Mathf.RoundToInt(z), 6, H - 7));
+            }
+        }
+
         /// <summary>A battle of the campaign, on a map made for it.</summary>
         public void BeginCampaign(BattleSetup b, Map map)
         {
@@ -605,12 +642,13 @@ namespace AgeOfMigrations
                     int zMid = Mathf.RoundToInt(map.Size.z * (k + 1f) / (entries.Count + 1f));
                     int xBase = side == 0 ? 14 : map.Size.x - 15;
                     var pawns = new List<Pawn>();
+                    // 1. the battalions, and where each will stand
+                    var plan = new List<Deploy>();
                     for (int u = 0; u < slot.units.Count; u++)
                     {
                         var def = slot.units[u];
                         var kind = ArmyPanel.KindFor(def, f) ?? f.def.basicMemberKind;
                         if (kind == null) continue;
-                        // battalions stand in two ranks of five, side by side along the line
                         int depth = def.kind == "Cavalry" ? 10 : def.kind == "Missile" ? 0 : 5;
                         var centre = new IntVec3(side == 0 ? xBase + depth : xBase - depth, 0,
                             Mathf.Clamp(zMid + (u - (slot.units.Count - 1) / 2) * 7, 6, map.Size.z - 7));
@@ -641,20 +679,31 @@ namespace AgeOfMigrations
                         var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
                             slot = slotFactions.FindIndex(x => x.slot == slot), slotUnit = u,
                             dirX = siege ? 0f : side == 0 ? 1f : -1f, dirZ = siege ? (side == 0 ? 1f : -1f) : 0f };
+                        plan.Add(new Deploy { unit = unit, kind = kind, men = men, centre = centre, onWall = onWall });
+                    }
+                    if (!siege) LayOutLine(plan, side, zMid, map);
+
+                    // 2. the men, each already in his place in the battalion's line
+                    foreach (var d in plan)
+                    {
+                        var unit = d.unit; var centre = d.centre;
+                        unit.anchor = centre;
                         units.Add(unit);
-                        for (int m = 0; m < men; m++)
+                        var places = d.onWall ? null : unit.Cells(centre, unit.Dir, map, d.men);
+                        for (int m = 0; m < d.men; m++)
                         {
                             Pawn p;
-                            try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
-                            catch (Exception e) { Log.Warning("[Age of Migrations] battle pawn " + kind.defName + ": " + e.Message); continue; }
+                            try { p = PawnGenerator.GeneratePawn(new PawnGenerationRequest(d.kind, f, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true, mustBeCapableOfViolence: true)); }
+                            catch (Exception e) { Log.Warning("[Age of Migrations] battle pawn " + d.kind.defName + ": " + e.Message); continue; }
                             IntVec3 cell = IntVec3.Invalid;
-                            if (onWall)
+                            if (d.onWall)
                                 for (int dx = 0; dx < 20 && !cell.IsValid; dx++)
                                     foreach (int sx in new[] { dx, -dx })
                                     {
                                         var c = new IntVec3(centre.x + sx, 0, wallZ + 1);
                                         if (c.InBounds(map) && c.Standable(map) && c.GetFirstPawn(map) == null && Math.Abs(c.x - gateX) > 4) { cell = c; break; }
                                     }
+                            else if (places != null && m < places.Count && places[m].Standable(map) && places[m].GetFirstPawn(map) == null) cell = places[m];
                             if (!cell.IsValid
                                 && !CellFinder.TryFindRandomCellNear(centre, map, 4, c => c.Standable(map) && !c.Fogged(map) && c.GetFirstPawn(map) == null, out cell)
                                 && !CellFinder.TryFindRandomCellNear(centre, map, 12, c => c.Standable(map), out cell))
