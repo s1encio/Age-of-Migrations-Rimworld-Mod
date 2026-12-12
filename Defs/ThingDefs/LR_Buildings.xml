@@ -168,8 +168,8 @@
     <graphicData>
       <texPath>Things/Building/LR/LR_CampWatchtower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 4.5)</drawSize>
-      <drawOffset>(0, 0, 0.75)</drawOffset>
+      <drawSize>(3, 4)</drawSize>
+      <drawOffset>(0, 0, 0.5)</drawOffset>
       <damageData><enabled>false</enabled></damageData>
     </graphicData>
     <uiIconPath>Things/Building/LR/LR_CampWatchtower_MenuIcon</uiIconPath>
