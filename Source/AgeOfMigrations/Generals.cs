@@ -222,11 +222,16 @@ namespace AgeOfMigrations
             }
         }
 
+        /// <summary>A camp is no town: overrun, it is burnt and its people scattered, and it is gone for good.</summary>
+        public static bool IsCamp(Settlement s) =>
+            s != null && !GameComponent_RomanCapitals.IsCapital(s, out _) && SettlementKinds.TryGet(s, out bool camp, out _) && camp;
+
         internal static void Take(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, float loss, string how)
         {
             var old = s.Faction;
             bool mine = a.Faction == c.ruled, theirs = old == c.ruled;
             if (loss > 0f) WorldComponent_Campaign.Bleed(a, loss * a.General.LossFactor);
+            if (IsCamp(s)) { Raze(c, a, s, how); return; }
             if (theirs) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
             s.SetFaction(a.Faction);
             a.Tile = s.Tile; a.at = s.Tile.tileId;
@@ -242,6 +247,30 @@ namespace AgeOfMigrations
             }
             else if (theirs) Find.LetterStack.ReceiveLetter("Fall of " + s.Name, $"The {a.Faction.Name} have {how} {s.Name}. The town is lost.", LetterDefOf.ThreatBig, s);
             else Messages.Message($"The {a.Faction.Name} have {how} {s.Name}, taking it from the {old?.Name}.", MessageTypeDefOf.NeutralEvent, false);
+        }
+
+        internal static void Raze(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, string how)
+        {
+            var old = s.Faction;
+            bool mine = a.Faction == c.ruled, theirs = old == c.ruled;
+            string kind = SettlementKinds.TryGet(s, out _, out string k) ? k : "camp";
+            string name = s.Name;
+            var tile = s.Tile;
+            foreach (var o in CampaignAI.AllArmies.Where(x => x.siegeOf == s).ToList()) Lift(o);
+            if (theirs) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
+            s.Destroy();
+            a.Tile = tile; a.at = tile.tileId;
+            Territory.Invalidate();
+            if (mine || theirs) c.SyncHoldings();
+            a.General.Victory(a.Faction, mine);
+            int plunder = a.General.Plunder;
+            if (mine)
+            {
+                c.treasury += plunder; c.Book(plunder, $"Plunder of {name}");
+                Find.LetterStack.ReceiveLetter("Camp destroyed: " + name, $"{a.Label} has {how} the {kind} of {name}. The camp of the {old?.Name} is burnt and its people scattered." + (plunder > 0 ? $" Plunder: {plunder} gold." : ""), LetterDefOf.PositiveEvent, a);
+            }
+            else if (theirs) Find.LetterStack.ReceiveLetter("Camp lost: " + name, $"The {a.Faction.Name} have {how} your {kind} of {name} and burnt it to the ground.", LetterDefOf.ThreatBig, a);
+            else Messages.Message($"The {a.Faction.Name} have {how} and burnt the {kind} of {name} of the {old?.Name}.", MessageTypeDefOf.NeutralEvent, false);
         }
 
         /// <summary>Every turn: building, bombardment, hunger; and, at the end of the stores, surrender.</summary>

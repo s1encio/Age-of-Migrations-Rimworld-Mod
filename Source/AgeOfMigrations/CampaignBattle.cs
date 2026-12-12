@@ -224,6 +224,7 @@ namespace AgeOfMigrations
                         foreach (var d in p.defenders.Where(x => !x.Destroyed).ToList()) d.Destroy();   // trapped inside the walls
                         Siege.Take(c, a, p.town, 0f, "stormed");
                         text = $"{a.Label} has stormed {p.town.Name}.";
+                        if (p.town.Destroyed) text = $"{a.Label} has overrun the camp and burnt it.";
                     }
                     else
                     {
@@ -237,12 +238,12 @@ namespace AgeOfMigrations
                     {
                         if (l.siegeOf != null) Siege.Lift(l);
                         l.path.Clear(); l.destination = -1; l.movesLeft = 0;
-                        if (l.units.Count == 0 && !l.IsHorde) l.Destroy();
+                        if (l.units.Count == 0) CampaignAI.Scatter(c, l);
                     }
                     var win = winners.FirstOrDefault(); var lose = losers.FirstOrDefault();
                     text = $"{win?.Label} ({win?.Faction?.Name}) defeated {lose?.Label} ({lose?.Faction?.Name}).";
                 }
-                foreach (var a2 in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed && x.units.Count == 0 && !x.IsHorde && x.siegeOf == null).ToList()) a2.Destroy();
+                foreach (var a2 in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed && x.units.Count == 0 && x.siegeOf == null).ToList()) CampaignAI.Scatter(c, a2);
                 bool good = b.won;
                 Find.LetterStack.ReceiveLetter(good ? "Victory" : "Defeat", b.ResultTitle + ". " + text, good ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent);
             }

@@ -162,7 +162,7 @@
   <ThingDef ParentName="BuildingBase">
     <defName>LR_CampWatchtower</defName>
     <label>camp watchtower</label>
-    <description>A square timber tower on four braced legs, with a boarded fighting gallery under a low roof of boards. Roman camps raise one at every corner of the palisade, so the sentries can see over the ditch and along the lines of the walls.</description>
+    <description>A square timber tower on four braced legs, with a fighting gallery under a low roof. Roman camps raise one at every corner of the palisade. Its sentries loose arrows at any enemy within 26 cells: not very accurately, but often. Being all timber, it burns: an enemy who reaches it will try to set it alight.</description>
     <thingClass>Building</thingClass>
     <category>Building</category>
     <graphicData>

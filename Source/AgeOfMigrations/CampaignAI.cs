@@ -244,6 +244,20 @@ namespace AgeOfMigrations
             f.SetRelationDirect(g, k, false);
         }
 
+        /// <summary>An army with no men left is gone; a people on the move that has lost its last warriors is scattered, and gone for good too.</summary>
+        public static void Scatter(WorldComponent_Campaign c, WorldObject_Army a)
+        {
+            if (a == null || a.Destroyed) return;
+            if (a.IsHorde)
+            {
+                string who = a.Label;
+                if (a.Faction == c.ruled)
+                    Find.LetterStack.ReceiveLetter("Your people scattered", $"{who} has lost its last warriors. The wagons are taken, the families scattered: your people on the move is no more.", LetterDefOf.ThreatBig);
+                else Messages.Message($"{who} of the {a.Faction?.Name} has been destroyed and its people scattered.", MessageTypeDefOf.NeutralEvent, false);
+            }
+            a.Destroy();
+        }
+
         // ---------------------------------------------------------------- battles in the field
         /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
         public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
@@ -262,7 +276,7 @@ namespace AgeOfMigrations
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
             bool gone = lose.units.Count == 0;
             string where = def.Label;
-            if (gone && !lose.IsHorde) lose.Destroy();
+            if (gone) Scatter(c, lose);
             bool mine = att.Faction == c.ruled || def.Faction == c.ruled;
             string text = $"{win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})" + (gone ? ", which was destroyed." : ", which fell back with heavy losses.");
             if (mine)
@@ -278,6 +292,7 @@ namespace AgeOfMigrations
             var old = s.Faction;
             bool mine = old == c.ruled;
             a.path.Clear(); a.destination = -1; a.movesLeft = 0;
+            if (roll >= 1f && Siege.IsCamp(s)) { WorldComponent_Campaign.Bleed(a, Mathf.Clamp(0.35f / roll, 0.05f, 0.5f)); Siege.Raze(c, a, s, "overrun"); return; }
             if (roll >= 1f)
             {
                 WorldComponent_Campaign.Bleed(a, Mathf.Clamp(0.35f / roll, 0.05f, 0.5f));
