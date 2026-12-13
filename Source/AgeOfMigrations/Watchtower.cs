@@ -17,6 +17,25 @@ namespace AgeOfMigrations
     {
         public const float Range = 26f;
         private readonly Dictionary<Thing, int> nextShot = new Dictionary<Thing, int>();
+        // gates taken from the inside, as in Total War: they no longer shoot, and open for those who took them
+        private List<Thing> captured = new List<Thing>();
+        private List<Faction> capturedFrom = new List<Faction>();
+        private readonly Dictionary<Thing, int> progress = new Dictionary<Thing, int>();
+        public const int CaptureTicks = 300;
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Collections.Look(ref captured, "capturedGates", LookMode.Reference);
+            Scribe_Collections.Look(ref capturedFrom, "capturedFrom", LookMode.Reference);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (captured == null) captured = new List<Thing>();
+                if (capturedFrom == null) capturedFrom = new List<Faction>();
+            }
+        }
+
+        public bool IsCaptured(Thing gate) => captured.Contains(gate);
         private static ThingDef towerDef, arrow;
         private static SoundDef shotSound;
 
@@ -40,8 +59,8 @@ namespace AgeOfMigrations
                 if (tower.Destroyed || !tower.Spawned || tower.Faction == null) continue;
                 try
                 {
+                    if (def != TowerDef) { Capture(tower); if (!captured.Contains(tower)) Shoot(tower, t); continue; }   // stone gates do not burn
                     Shoot(tower, t);
-                    if (def != TowerDef) continue;                     // stone gates do not burn
                     if (t % 120 == 0) Torch(tower);
                     if (t % 600 == 300) SendBurners(tower);
                 }
@@ -83,6 +102,50 @@ namespace AgeOfMigrations
             proj.Launch(tower, origin, used, target, ProjectileHitFlags.All, false, null);
             if (shotSound == null) shotSound = DefDatabase<SoundDef>.GetNamedSilentFail("Bow_Recurve") ?? DefDatabase<SoundDef>.GetNamedSilentFail("Bow_Short");
             shotSound?.PlayOneShot(new TargetInfo(tower.Position, map));
+        }
+
+        /// <summary>The square just inside a gate, where it is held from.</summary>
+        private static CellRect Inside(Thing gate)
+        {
+            var r = gate.OccupiedRect();
+            var f = gate.Rotation.FacingCell;          // a gate points into the town
+            var a = r.CenterCell + f * 3;
+            return CellRect.CenteredOn(a, Mathf.Max(r.Width, r.Height) / 2 + 1).ClipInsideMap(gate.Map);
+        }
+
+        /// <summary>Whoever stands just inside the gate with none of the other side to stop him takes it, in five seconds.</summary>
+        private void Capture(Thing gate)
+        {
+            int i = captured.IndexOf(gate);
+            var holder = gate.Faction;
+            var owner = i >= 0 ? capturedFrom[i] : holder;              // the town's own people
+            var zone = Inside(gate);
+            var near = zone.ExpandedBy(2);
+            var inZone = map.mapPawns.AllPawnsSpawned.Where(p => !p.Dead && !p.Downed && p.RaceProps.Humanlike && p.Faction != null && zone.Contains(p.Position)).ToList();
+            bool holderNear = map.mapPawns.AllPawnsSpawned.Any(p => !p.Dead && !p.Downed && p.RaceProps.Humanlike && p.Faction == holder && near.Contains(p.Position));
+            var taker = inZone.FirstOrDefault(p => p.Faction.HostileTo(holder));
+            if (taker == null || holderNear)
+            {
+                if (progress.ContainsKey(gate)) progress.Remove(gate);
+                return;
+            }
+            progress.TryGetValue(gate, out int got);
+            got += 30;
+            progress[gate] = got;
+            bool retaking = taker.Faction == owner;
+            if (got % 90 == 0 && got < CaptureTicks)
+                MoteMaker.ThrowText(gate.DrawPos + new Vector3(0f, 0f, 1f), map, (retaking ? "Retaking the gate " : "Taking the gate ") + Mathf.RoundToInt(100f * got / CaptureTicks) + "%", Color.yellow, 2f);
+            if (got < CaptureTicks) return;
+            progress.Remove(gate);
+            gate.SetFaction(taker.Faction);
+            if (retaking) { captured.RemoveAt(i); capturedFrom.RemoveAt(i); }
+            else if (i < 0) { captured.Add(gate); capturedFrom.Add(owner); }
+            MoteMaker.ThrowText(gate.DrawPos + new Vector3(0f, 0f, 1f), map, retaking ? "Gate retaken!" : "Gate captured!", retaking ? Color.cyan : Color.yellow, 3.5f);
+            bool you = taker.Faction == Faction.OfPlayer || holder == Faction.OfPlayer;
+            if (you)
+                Messages.Message(retaking ? "The defenders have taken back the gate: its towers shoot again."
+                                          : $"The gate has been taken from the inside by the {taker.Faction.Name}: its towers fall silent, and it opens for them.",
+                    new TargetInfo(gate.Position, map), taker.Faction == Faction.OfPlayer ? MessageTypeDefOf.PositiveEvent : MessageTypeDefOf.NegativeEvent, false);
         }
 
         /// <summary>Whoever of the enemy stands close to a tower sets its timbers alight.</summary>
