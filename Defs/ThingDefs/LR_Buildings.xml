@@ -162,14 +162,14 @@
   <ThingDef ParentName="BuildingBase">
     <defName>LR_CampWatchtower</defName>
     <label>camp watchtower</label>
-    <description>A square timber tower on four braced legs, with a fighting gallery under a low roof. Roman camps raise one at every corner of the palisade. Its sentries loose arrows at any enemy within 26 cells: not very accurately, but often. Being all timber, it burns: an enemy who reaches it will try to set it alight.</description>
+    <description>A square timber tower on four braced legs, with a fighting gallery under a low roof. Roman camps raise one at every corner of the palisade. Its sentries loose an arrow every five seconds at any enemy within 26 cells: not very accurately. Being all timber, it burns: an enemy who reaches it will try to set it alight.</description>
     <thingClass>Building</thingClass>
     <category>Building</category>
     <graphicData>
       <texPath>Things/Building/LR/LR_CampWatchtower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 4)</drawSize>
-      <drawOffset>(0, 0, 0.5)</drawOffset>
+      <drawSize>(3, 4.6)</drawSize>
+      <drawOffset>(0, 0, 0.8)</drawOffset>
       <damageData><enabled>false</enabled></damageData>
     </graphicData>
     <uiIconPath>Things/Building/LR/LR_CampWatchtower_MenuIcon</uiIconPath>

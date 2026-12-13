@@ -23,21 +23,25 @@ namespace AgeOfMigrations
         public MapComponent_Watchtowers(Map map) : base(map) { }
 
         private static ThingDef TowerDef => towerDef ?? (towerDef = DefDatabase<ThingDef>.GetNamedSilentFail("LR_CampWatchtower"));
+        // the great gatehouses of the cities have archers in their towers too
+        private static List<ThingDef> shooters;
+        private static List<ThingDef> Shooters => shooters ?? (shooters = new[] { "LR_CampWatchtower", "LR_RomanGate", "LR_PersianGate" }
+            .Select(n => DefDatabase<ThingDef>.GetNamedSilentFail(n)).Where(d => d != null).ToList());
         private static ThingDef Arrow => arrow ?? (arrow = DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Recurve") ?? DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Short")
                                                        ?? DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Great"));
 
         public override void MapComponentTick()
         {
             int t = Find.TickManager.TicksGame;
-            if (t % 30 != 0 || TowerDef == null) return;
-            var towers = map.listerThings.ThingsOfDef(TowerDef);
-            if (towers.Count == 0) return;
-            foreach (var tower in towers.ToList())
+            if (t % 30 != 0 || Shooters.Count == 0) return;
+            foreach (var def in Shooters)
+            foreach (var tower in map.listerThings.ThingsOfDef(def).ToList())
             {
                 if (tower.Destroyed || !tower.Spawned || tower.Faction == null) continue;
                 try
                 {
                     Shoot(tower, t);
+                    if (def != TowerDef) continue;                     // stone gates do not burn
                     if (t % 120 == 0) Torch(tower);
                     if (t % 600 == 300) SendBurners(tower);
                 }
@@ -66,7 +70,7 @@ namespace AgeOfMigrations
                 target = p; best = d;
             }
             if (target == null) return;
-            nextShot[tower] = t + Rand.Range(150, 240);
+            nextShot[tower] = t + Rand.Range(285, 316);          // an arrow every five seconds
             // not very accurate: one shot in three goes where it is aimed, the rest fall about the mark
             LocalTargetInfo used = target;
             if (!Rand.Chance(0.33f))
