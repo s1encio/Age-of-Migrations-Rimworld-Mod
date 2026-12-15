@@ -781,6 +781,60 @@
     <building><isInert>true</isInert><ai_chillDestination>false</ai_chillDestination></building>
   </ThingDef>
   <ThingDef ParentName="BuildingBase">
+    <defName>LR_WallTower</defName>
+    <label>wall tower</label>
+    <description>A square tower of whitewashed stone at the corner of a Roman town wall, roofed with red tiles. Archers in its windows shoot at any enemy who comes near.</description>
+    <category>Building</category>
+    <thingClass>Building</thingClass>
+    <graphicData>
+      <texPath>Things/Building/LR/LR_WallTower</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(3, 4.4)</drawSize>
+      <drawOffset>(0, 0, 0.7)</drawOffset>
+      <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
+    </graphicData>
+    <size>(3, 3)</size>
+    <statBases><MaxHitPoints>2600</MaxHitPoints><WorkToBuild>9000</WorkToBuild><Flammability>0</Flammability></statBases>
+    <costList><BlocksGranite>120</BlocksGranite></costList>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>Impassable</passability>
+    <fillPercent>1</fillPercent>
+    <blockLight>true</blockLight>
+    <blockWind>true</blockWind>
+    <holdsRoof>true</holdsRoof>
+    <coversFloor>true</coversFloor>
+    <tickerType>Never</tickerType>
+    <rotatable>false</rotatable>
+    <building><isInert>true</isInert><ai_chillDestination>false</ai_chillDestination></building>
+  </ThingDef>
+  <ThingDef ParentName="BuildingBase">
+    <defName>LR_PersianWallTower</defName>
+    <label>wall tower</label>
+    <description>A square tower of baked brick at the corner of a Persian town wall, with a battlemented top. Archers on it shoot at any enemy who comes near.</description>
+    <category>Building</category>
+    <thingClass>Building</thingClass>
+    <graphicData>
+      <texPath>Things/Building/LR/LR_PersianWallTower</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+      <drawSize>(3, 4.4)</drawSize>
+      <drawOffset>(0, 0, 0.7)</drawOffset>
+      <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
+    </graphicData>
+    <size>(3, 3)</size>
+    <statBases><MaxHitPoints>2600</MaxHitPoints><WorkToBuild>9000</WorkToBuild><Flammability>0</Flammability></statBases>
+    <costList><BlocksGranite>120</BlocksGranite></costList>
+    <altitudeLayer>Building</altitudeLayer>
+    <passability>Impassable</passability>
+    <fillPercent>1</fillPercent>
+    <blockLight>true</blockLight>
+    <blockWind>true</blockWind>
+    <holdsRoof>true</holdsRoof>
+    <coversFloor>true</coversFloor>
+    <tickerType>Never</tickerType>
+    <rotatable>false</rotatable>
+    <building><isInert>true</isInert><ai_chillDestination>false</ai_chillDestination></building>
+  </ThingDef>
+  <ThingDef ParentName="BuildingBase">
     <defName>LR_StandardVandal</defName>
     <label>Vandal banner</label>
     <description>A green war banner fringed with gold, bearing the cross of the Arian Vandal kings, under a winged spearhead hung with horse tails. Vandal warriors gather under it before a fight.</description>

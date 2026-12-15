@@ -142,6 +142,11 @@ namespace AgeOfMigrations
                     bool tower = (z == z0 && Math.Abs(off) <= 3) || corner;
                     Put(tower && towerDef != null ? towerDef : wallDef, wallStone, new IntVec3(x, 0, z), Rot4.North);
                 }
+            // a tower at every corner of the circuit, with archers in it
+            var cornerTower = camp ? Def("LR_CampWatchtower") : Def(persian ? "LR_PersianWallTower" : "LR_WallTower");
+            if (cornerTower != null)
+                foreach (var cc in new[] { new IntVec3(x0, 0, z0), new IntVec3(x1, 0, z0), new IntVec3(x0, 0, z1), new IntVec3(x1, 0, z1) })
+                    Put(cornerTower, wallStone, cc, Rot4.North);
             for (int x = x0 + 1; x < x1; x++) Pave(x, z0 + 1, x, z0 + 2, walk);
             if (gateDef != null) b.gate = Put(gateDef, wallStone, new IntVec3(b.gateX, 0, z0), Rot4.North) as Building;
 
@@ -249,7 +254,7 @@ namespace AgeOfMigrations
         }
 
         public static bool IsFortification(Thing t) =>
-            t is Building_Rampart || t is Building_RomanGate || t?.def.defName == "LR_GateTower" || t?.def == ThingDefOf.Wall || t is Building_Door;
+            t is Building_Rampart || t is Building_RomanGate || t?.def.defName == "LR_GateTower" || t?.def.defName == "LR_WallTower" || t?.def.defName == "LR_PersianWallTower" || t?.def == ThingDefOf.Wall || t is Building_Door;
 
         // ------------------------------------------------------------------------------------------------ rams
         public static SiegeRam RamOf(CustomBattle b, BattleUnit u) => b.rams.FirstOrDefault(r => r.crew == u.id);

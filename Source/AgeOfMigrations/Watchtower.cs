@@ -44,7 +44,7 @@ namespace AgeOfMigrations
         private static ThingDef TowerDef => towerDef ?? (towerDef = DefDatabase<ThingDef>.GetNamedSilentFail("LR_CampWatchtower"));
         // the great gatehouses of the cities have archers in their towers too
         private static List<ThingDef> shooters;
-        private static List<ThingDef> Shooters => shooters ?? (shooters = new[] { "LR_CampWatchtower", "LR_RomanGate", "LR_PersianGate" }
+        private static List<ThingDef> Shooters => shooters ?? (shooters = new[] { "LR_CampWatchtower", "LR_RomanGate", "LR_PersianGate", "LR_WallTower", "LR_PersianWallTower" }
             .Select(n => DefDatabase<ThingDef>.GetNamedSilentFail(n)).Where(d => d != null).ToList());
         private static ThingDef Arrow => arrow ?? (arrow = DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Recurve") ?? DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Short")
                                                        ?? DefDatabase<ThingDef>.GetNamedSilentFail("Arrow_Great"));
@@ -59,7 +59,8 @@ namespace AgeOfMigrations
                 if (tower.Destroyed || !tower.Spawned || tower.Faction == null) continue;
                 try
                 {
-                    if (def != TowerDef) { Capture(tower); if (!captured.Contains(tower)) Shoot(tower, t); continue; }   // stone gates do not burn
+                    if (tower is Building_RomanGate) { Capture(tower); if (!captured.Contains(tower)) Shoot(tower, t); continue; }   // stone gates do not burn
+                    if (def != TowerDef) { Shoot(tower, t); continue; }                                                           // nor stone towers
                     Shoot(tower, t);
                     if (t % 120 == 0) Torch(tower);
                     if (t % 600 == 300) SendBurners(tower);
