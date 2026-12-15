@@ -789,13 +789,14 @@
     <graphicData>
       <texPath>Things/Building/LR/LR_WallTower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 3.9)</drawSize>
-      <drawOffset>(0, 0, 0.45)</drawOffset>
+      <drawSize>(3, 4)</drawSize>
+      <drawOffset>(0, 0, -0.5)</drawOffset>
       <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
     </graphicData>
     <size>(3, 3)</size>
     <statBases><MaxHitPoints>2600</MaxHitPoints><WorkToBuild>9000</WorkToBuild><Flammability>0</Flammability></statBases>
-    <costList><BlocksGranite>120</BlocksGranite></costList>
+    <stuffCategories><li>Stony</li></stuffCategories>
+    <costStuffCount>120</costStuffCount>
     <altitudeLayer>Building</altitudeLayer>
     <passability>Impassable</passability>
     <fillPercent>1</fillPercent>
@@ -816,13 +817,14 @@
     <graphicData>
       <texPath>Things/Building/LR/LR_PersianWallTower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 3.9)</drawSize>
-      <drawOffset>(0, 0, 0.45)</drawOffset>
+      <drawSize>(3, 4)</drawSize>
+      <drawOffset>(0, 0, -0.5)</drawOffset>
       <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
     </graphicData>
     <size>(3, 3)</size>
     <statBases><MaxHitPoints>2600</MaxHitPoints><WorkToBuild>9000</WorkToBuild><Flammability>0</Flammability></statBases>
-    <costList><BlocksGranite>120</BlocksGranite></costList>
+    <stuffCategories><li>Stony</li></stuffCategories>
+    <costStuffCount>120</costStuffCount>
     <altitudeLayer>Building</altitudeLayer>
     <passability>Impassable</passability>
     <fillPercent>1</fillPercent>

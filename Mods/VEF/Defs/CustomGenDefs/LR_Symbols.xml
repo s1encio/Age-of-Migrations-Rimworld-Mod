@@ -604,4 +604,36 @@
     <defName>LR_PersianWallTower</defName>
     <thing>LR_PersianWallTower</thing>
   </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_WallTower_BlocksGranite</defName>
+    <thing>LR_WallTower</thing><stuff>BlocksGranite</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_WallTower_BlocksLimestone</defName>
+    <thing>LR_WallTower</thing><stuff>BlocksLimestone</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_WallTower_BlocksMarble</defName>
+    <thing>LR_WallTower</thing><stuff>BlocksMarble</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_WallTower_BlocksSandstone</defName>
+    <thing>LR_WallTower</thing><stuff>BlocksSandstone</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_PersianWallTower_BlocksGranite</defName>
+    <thing>LR_PersianWallTower</thing><stuff>BlocksGranite</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_PersianWallTower_BlocksLimestone</defName>
+    <thing>LR_PersianWallTower</thing><stuff>BlocksLimestone</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_PersianWallTower_BlocksMarble</defName>
+    <thing>LR_PersianWallTower</thing><stuff>BlocksMarble</stuff>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_PersianWallTower_BlocksSandstone</defName>
+    <thing>LR_PersianWallTower</thing><stuff>BlocksSandstone</stuff>
+  </KCSG.SymbolDef>
 </Defs>
