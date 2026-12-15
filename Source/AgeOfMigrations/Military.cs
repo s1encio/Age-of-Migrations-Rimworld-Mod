@@ -129,7 +129,7 @@ namespace AgeOfMigrations
         private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
         public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
         public int Upkeep => units.Sum(u => u.def.upkeep) + onagers * 3;
-        public int BaseSpeed => (IsHorde ? 10 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
+        public int BaseSpeed => (IsHorde ? 25 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 45 : 30) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
         public int Speed => stance == ArmyStance.ForcedMarch ? Mathf.RoundToInt(BaseSpeed * 1.5f) : BaseSpeed;
         public int MovesLeft => stance == ArmyStance.Encamped ? 0 : movesLeft < 0 ? Speed : movesLeft;
 
@@ -168,7 +168,7 @@ namespace AgeOfMigrations
             if (Tile.tileId != at) Tile = new PlanetTile(at, layer);
             if (animTo >= 0)
             {
-                animT += InstantMarch ? 1f : Time.deltaTime * 5f;
+                animT += InstantMarch ? 1f : Time.deltaTime * 9f;
                 if (animT < 1f) return;
                 at = animTo;
                 Tile = new PlanetTile(animTo, layer);
@@ -254,15 +254,38 @@ namespace AgeOfMigrations
         public override void DrawExtraSelectionOverlays()
         {
             base.DrawExtraSelectionOverlays();
+            DrawRoute(true);
+        }
+
+        /// <summary>Your own armies always show where they are marching: the road, and an arrowhead at its end.</summary>
+        public override void Draw()
+        {
+            base.Draw();
+            var c = WorldComponent_Campaign.Get;
+            if (c?.ruled != null && Faction == c.ruled && !Find.WorldSelector.IsSelected(this)) DrawRoute(false);
+        }
+
+        private void DrawRoute(bool selected)
+        {
             if (path.Count == 0) return;
             var layer = Find.WorldGrid.Surface;
-            Vector3 prev = DrawPos;
+            Vector3 prev = DrawPos, last = prev, before = prev;
             for (int i = 0; i < path.Count; i++)
             {
                 var p = layer.GetTileCenter(path[i]);
-                GenDraw.DrawWorldLineBetween(prev, p, i < MovesLeft ? 1.8f : 0.7f);
-                prev = p;
+                GenDraw.DrawWorldLineBetween(prev, p, selected ? (i < MovesLeft ? 1.8f : 0.7f) : (i < MovesLeft ? 0.9f : 0.45f));
+                before = prev; prev = p; last = p;
             }
+            // the arrowhead, pointing along the last stretch of the road
+            var d = (last - before);
+            if (d.sqrMagnitude < 1e-6f) return;
+            d.Normalize();
+            var n = last.normalized;
+            var side = Vector3.Cross(n, d).normalized;
+            float L = Find.WorldGrid.AverageTileSize * (selected ? 1.1f : 0.8f);
+            float w = selected ? 1.8f : 1f;
+            GenDraw.DrawWorldLineBetween(last, last - d * L + side * L * 0.65f, w);
+            GenDraw.DrawWorldLineBetween(last, last - d * L - side * L * 0.65f, w);
         }
 
         public override IEnumerable<Gizmo> GetGizmos()
