@@ -53,9 +53,74 @@ namespace AgeOfMigrations
             return null;
         }
 
+        // the animation over the painted background: the town burns
+        private const int FireFrames = 24;
+        private static Texture2D[] fire;
+        private static readonly Texture2D Glow = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuGlow", false);
+        private static readonly Texture2D Ember = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuEmber", false);
+        private struct Spark { public float x, y, vx, vy, life, max, size; }
+        private static readonly List<Spark> sparks = new List<Spark>();
+        private static float lastT = -1f;
+        private static readonly System.Random rnd = new System.Random();
+
         public static void Background()
         {
-            GUI.DrawTexture(new Rect(0f, 0f, UI.screenWidth, UI.screenHeight), Bg, ScaleMode.ScaleAndCrop);
+            float sw = UI.screenWidth, sh = UI.screenHeight;
+            GUI.DrawTexture(new Rect(0f, 0f, sw, sh), Bg, ScaleMode.ScaleAndCrop);
+            // the picture is 1920 x 1080, scaled to cover the screen: where its points land
+            float sc = Mathf.Max(sw / 1920f, sh / 1080f);
+            float ox = (sw - 1920f * sc) / 2f, oy = (sh - 1080f * sc) / 2f;
+            Rect R(float x, float y, float w, float h) => new Rect(ox + x * sc, oy + y * sc, w * sc, h * sc);
+            float t = Time.realtimeSinceStartup;
+            if (Event.current.type != EventType.Repaint) return;
+            // the glow over the town, flickering
+            if (Glow != null)
+            {
+                float fl = 0.55f + 0.18f * Mathf.Sin(t * 7.1f) + 0.1f * Mathf.Sin(t * 13.3f + 1.7f) + 0.08f * Mathf.PerlinNoise(t * 3f, 0.5f);
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fl) * 0.55f);
+                GUI.DrawTexture(R(760f, 180f, 1180f, 640f), Glow);
+                GUI.color = Color.white;
+            }
+            // the flames and the smoke: a loop of frames
+            if (fire == null)
+            {
+                fire = new Texture2D[FireFrames];
+                for (int i = 0; i < FireFrames; i++) fire[i] = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuFire_" + i, false);
+            }
+            int f = (int)(t * 10f) % FireFrames;
+            if (fire[f] != null) GUI.DrawTexture(R(640f, 0f, 1240f, 720f), fire[f]);
+            // embers, rising from the town and drifting off on the wind
+            float dt = lastT < 0f ? 0f : Mathf.Min(0.1f, t - lastT);
+            lastT = t;
+            if (Ember != null)
+            {
+                int want = 90;
+                while (sparks.Count < want)
+                {
+                    float life = 3f + (float)rnd.NextDouble() * 5f;
+                    sparks.Add(new Spark
+                    {
+                        x = 980f + (float)rnd.NextDouble() * 780f, y = 560f + (float)rnd.NextDouble() * 120f,
+                        vx = -10f - (float)rnd.NextDouble() * 40f, vy = -40f - (float)rnd.NextDouble() * 70f,
+                        life = sparks.Count < want / 2 && lastT == t && dt == 0f ? (float)rnd.NextDouble() * life : 0f, max = life,
+                        size = 2f + (float)rnd.NextDouble() * 4f,
+                    });
+                }
+                for (int i = sparks.Count - 1; i >= 0; i--)
+                {
+                    var p = sparks[i];
+                    p.life += dt;
+                    if (p.life >= p.max) { sparks.RemoveAt(i); continue; }
+                    p.x += (p.vx + Mathf.Sin(t * 1.3f + i) * 14f) * dt;
+                    p.y += p.vy * dt;
+                    p.vy *= 1f - 0.08f * dt;
+                    sparks[i] = p;
+                    float a = Mathf.Clamp01(p.life / 0.4f) * Mathf.Clamp01((p.max - p.life) / 1.5f) * (0.55f + 0.45f * Mathf.Sin(t * 9f + i * 1.7f));
+                    GUI.color = new Color(1f, 0.75f, 0.4f, a);
+                    GUI.DrawTexture(R(p.x - p.size / 2f, p.y - p.size / 2f, p.size, p.size), Ember);
+                }
+                GUI.color = Color.white;
+            }
         }
 
         public static void Draw()
