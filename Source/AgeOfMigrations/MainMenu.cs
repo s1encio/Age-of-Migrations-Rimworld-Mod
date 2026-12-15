@@ -54,7 +54,7 @@ namespace AgeOfMigrations
         }
 
         // the animation over the painted background: the town burns
-        private const int FireFrames = 24;
+        private const int FireFrames = 32;      // one loop every eight seconds, each frame blended into the next
         private static Texture2D[] fire;
         private static readonly Texture2D Glow = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuGlow", false);
         private static readonly Texture2D Ember = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuEmber", false);
@@ -76,7 +76,7 @@ namespace AgeOfMigrations
             // the glow over the town, flickering
             if (Glow != null)
             {
-                float fl = 0.55f + 0.18f * Mathf.Sin(t * 7.1f) + 0.1f * Mathf.Sin(t * 13.3f + 1.7f) + 0.08f * Mathf.PerlinNoise(t * 3f, 0.5f);
+                float fl = 0.6f + 0.22f * (Mathf.PerlinNoise(t * 0.9f, 0.3f) - 0.5f) + 0.12f * (Mathf.PerlinNoise(t * 2.3f, 4.1f) - 0.5f);
                 GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fl) * 0.55f);
                 GUI.DrawTexture(R(760f, 180f, 1180f, 640f), Glow);
                 GUI.color = Color.white;
@@ -87,21 +87,25 @@ namespace AgeOfMigrations
                 fire = new Texture2D[FireFrames];
                 for (int i = 0; i < FireFrames; i++) fire[i] = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuFire_" + i, false);
             }
-            int f = (int)(t * 10f) % FireFrames;
-            if (fire[f] != null) GUI.DrawTexture(R(640f, 0f, 1240f, 720f), fire[f]);
+            float ft = t * 4f;
+            int f0 = (int)ft % FireFrames, f1 = (f0 + 1) % FireFrames;
+            float mix = ft - Mathf.Floor(ft);
+            var fr = R(760f, 100f, 1120f, 620f);
+            if (fire[f0] != null) GUI.DrawTexture(fr, fire[f0]);
+            if (fire[f1] != null) { GUI.color = new Color(1f, 1f, 1f, mix); GUI.DrawTexture(fr, fire[f1]); GUI.color = Color.white; }
             // embers, rising from the town and drifting off on the wind
             float dt = lastT < 0f ? 0f : Mathf.Min(0.1f, t - lastT);
             lastT = t;
             if (Ember != null)
             {
-                int want = 90;
+                int want = 70;
                 while (sparks.Count < want)
                 {
-                    float life = 3f + (float)rnd.NextDouble() * 5f;
+                    float life = 5f + (float)rnd.NextDouble() * 7f;
                     sparks.Add(new Spark
                     {
-                        x = 980f + (float)rnd.NextDouble() * 780f, y = 560f + (float)rnd.NextDouble() * 120f,
-                        vx = -10f - (float)rnd.NextDouble() * 40f, vy = -40f - (float)rnd.NextDouble() * 70f,
+                        x = 960f + (float)rnd.NextDouble() * 840f, y = 470f + (float)rnd.NextDouble() * 160f,
+                        vx = -6f - (float)rnd.NextDouble() * 22f, vy = -18f - (float)rnd.NextDouble() * 34f,
                         life = sparks.Count < want / 2 && lastT == t && dt == 0f ? (float)rnd.NextDouble() * life : 0f, max = life,
                         size = 2f + (float)rnd.NextDouble() * 4f,
                     });
@@ -111,11 +115,11 @@ namespace AgeOfMigrations
                     var p = sparks[i];
                     p.life += dt;
                     if (p.life >= p.max) { sparks.RemoveAt(i); continue; }
-                    p.x += (p.vx + Mathf.Sin(t * 1.3f + i) * 14f) * dt;
+                    p.x += (p.vx + Mathf.Sin(t * 0.7f + i) * 8f) * dt;
                     p.y += p.vy * dt;
                     p.vy *= 1f - 0.08f * dt;
                     sparks[i] = p;
-                    float a = Mathf.Clamp01(p.life / 0.4f) * Mathf.Clamp01((p.max - p.life) / 1.5f) * (0.55f + 0.45f * Mathf.Sin(t * 9f + i * 1.7f));
+                    float a = Mathf.Clamp01(p.life / 0.8f) * Mathf.Clamp01((p.max - p.life) / 2f) * (0.6f + 0.4f * Mathf.Sin(t * 3f + i * 1.7f));
                     GUI.color = new Color(1f, 0.75f, 0.4f, a);
                     GUI.DrawTexture(R(p.x - p.size / 2f, p.y - p.size / 2f, p.size, p.size), Ember);
                 }
