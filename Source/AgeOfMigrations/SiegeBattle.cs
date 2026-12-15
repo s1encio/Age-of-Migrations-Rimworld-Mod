@@ -145,8 +145,16 @@ namespace AgeOfMigrations
             // a tower at every corner of the circuit, with archers in it
             var cornerTower = camp ? Def("LR_CampWatchtower") : Def(persian ? "LR_PersianWallTower" : "LR_WallTower");
             if (cornerTower != null)
-                foreach (var cc in new[] { new IntVec3(x0, 0, z0), new IntVec3(x1, 0, z0), new IntVec3(x0, 0, z1), new IntVec3(x1, 0, z1) })
+            {
+                // stone towers stand astride the corner of the wall; a camp's timber watchtowers stand just inside the palisade
+                int k = camp ? 2 : 0;
+                foreach (var cc in new[] { new IntVec3(x0 + k, 0, z0 + k), new IntVec3(x1 - k, 0, z0 + k), new IntVec3(x0 + k, 0, z1 - k), new IntVec3(x1 - k, 0, z1 - k) })
+                {
+                    if (camp) foreach (var t in GenAdj.OccupiedRect(cc, Rot4.North, cornerTower.size).Cells.Where(x => x.InBounds(map)).SelectMany(x => x.GetThingList(map)).ToList())
+                        if (t.def.category == ThingCategory.Building || t.def.category == ThingCategory.Plant) t.Destroy(DestroyMode.Vanish);
                     Put(cornerTower, wallStone, cc, Rot4.North);
+                }
+            }
             for (int x = x0 + 1; x < x1; x++) Pave(x, z0 + 1, x, z0 + 2, walk);
             if (gateDef != null) b.gate = Put(gateDef, wallStone, new IntVec3(b.gateX, 0, z0), Rot4.North) as Building;
 

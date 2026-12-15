@@ -596,4 +596,12 @@
     <defName>LR_ElephantPawn</defName>
     <pawnKindDef>Elephant</pawnKindDef>
   </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_WallTower</defName>
+    <thing>LR_WallTower</thing>
+  </KCSG.SymbolDef>
+  <KCSG.SymbolDef>
+    <defName>LR_PersianWallTower</defName>
+    <thing>LR_PersianWallTower</thing>
+  </KCSG.SymbolDef>
 </Defs>
