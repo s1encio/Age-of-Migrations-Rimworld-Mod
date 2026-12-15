@@ -48,7 +48,8 @@ namespace AgeOfMigrations
         }
 
         public static IEnumerable<Faction> Others(WorldComponent_Campaign c) =>
-            Find.FactionManager.AllFactionsListForReading.Where(f => f != c.ruled && !f.IsPlayer && !f.Hidden && !f.defeated && Settlements(f) > 0);
+            Find.FactionManager.AllFactionsListForReading.Where(f => f != c.ruled && !f.IsPlayer && !f.Hidden && !f.defeated
+                && (Settlements(f) > 0 || CampaignAI.AllArmies.Any(a => a.Faction == f)));
 
         public static int Settlements(Faction f) => Find.WorldObjects.Settlements.Count(s => s.Faction == f);
 

@@ -145,13 +145,32 @@ namespace AgeOfMigrations
                 try { e = EmpireAt(Find.WorldGrid.LongLatOf(st.Tile)); } catch { }
                 seatEmp.Add(e < 0 ? -1 : SameEmpire(e));
             }
+            // towns taken from their first masters: outside the empires they paint the land around them in the captor's colours
+            var camp = WorldComponent_Campaign.Active ? WorldComponent_Campaign.Get : null;
+            var taken = new List<int>();
+            if (camp != null) for (int k = 0; k < seatList.Count; k++) if (seatEmp[k] < 0 && camp.Taken(seatList[k])) taken.Add(k);
+            float reach = Find.WorldGrid.AverageTileSize * 5.5f, reach2 = reach * reach;
             for (int i = 0; i < n; i++)
             {
                 var tile = layer[i];
                 if (tile == null || tile.WaterCovered) continue;
                 int emp;
                 try { emp = EmpireAt(Find.WorldGrid.LongLatOf(new PlanetTile(i, layer))); } catch { continue; }
-                if (emp < 0) continue;
+                if (emp < 0)
+                {
+                    if (taken.Count == 0) continue;
+                    var tc = layer.GetTileCenter(i);
+                    float bd = reach2; int bk = -1;
+                    // the nearest town of any kind decides, so a taken town claims only its own surroundings
+                    for (int k = 0; k < seatList.Count; k++)
+                    {
+                        if (seatEmp[k] >= 0) continue;
+                        float d = (seatPos[k] - tc).sqrMagnitude;
+                        if (d < bd) { bd = d; bk = k; }
+                    }
+                    if (bk >= 0 && taken.Contains(bk)) { seatOf[i] = bk; owner[i] = seatList[bk].Faction; }
+                    continue;
+                }
                 int group = SameEmpire(emp);
                 var c = layer.GetTileCenter(i);
                 float best = float.MaxValue; int bi = -1;

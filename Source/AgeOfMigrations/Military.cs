@@ -121,7 +121,7 @@ namespace AgeOfMigrations
         public General general;
         public General General => general ?? (general = General.Make(Faction));
         public Settlement siegeOf;
-        public int siegeTurns, rams, onagers, buildRams, buildOnagers, buildProgress;
+        public int siegeTurns, rams, onagers, buildRams, buildOnagers, buildProgress, builtTurn = -1;
         public float wallDamage;
 
         public bool IsHorde => horde != null;
@@ -224,7 +224,7 @@ namespace AgeOfMigrations
             Scribe_Deep.Look(ref general, "general");
             Scribe_References.Look(ref siegeOf, "siegeOf");
             Scribe_Values.Look(ref siegeTurns, "siegeTurns"); Scribe_Values.Look(ref rams, "rams"); Scribe_Values.Look(ref onagers, "onagers");
-            Scribe_Values.Look(ref buildRams, "buildRams"); Scribe_Values.Look(ref buildOnagers, "buildOnagers"); Scribe_Values.Look(ref buildProgress, "buildProgress");
+            Scribe_Values.Look(ref buildRams, "buildRams"); Scribe_Values.Look(ref buildOnagers, "buildOnagers"); Scribe_Values.Look(ref buildProgress, "buildProgress"); Scribe_Values.Look(ref builtTurn, "builtTurn", -1);
             Scribe_Values.Look(ref wallDamage, "wallDamage");
             Scribe_Values.Look(ref stance, "stance");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -251,21 +251,7 @@ namespace AgeOfMigrations
             return string.Join("\n", lines);
         }
 
-        public override void DrawExtraSelectionOverlays()
-        {
-            base.DrawExtraSelectionOverlays();
-            DrawRoute(true);
-        }
-
-        /// <summary>Your own armies always show where they are marching: the road, and an arrowhead at its end.</summary>
-        public override void Draw()
-        {
-            base.Draw();
-            var c = WorldComponent_Campaign.Get;
-            if (c?.ruled != null && Faction == c.ruled && !Find.WorldSelector.IsSelected(this)) DrawRoute(false);
-        }
-
-        private void DrawRoute(bool selected)
+        private void DrawRouteOnGlobe(bool selected)
         {
             if (path.Count == 0) return;
             var layer = Find.WorldGrid.Surface;
@@ -945,6 +931,90 @@ namespace AgeOfMigrations
                 if (!name.NullOrEmpty()) army.name = name;
                 Close();
             }
+        }
+    }
+}
+
+namespace AgeOfMigrations
+{
+    /// <summary>The marching orders of your armies, drawn on the screen over the map: the road ahead, chevrons along it
+    /// pointing the way, and an arrowhead where it ends. The part the army walks this turn is bright, the rest faint.</summary>
+    [StaticConstructorOnStartup]
+    public static class ArmyRoutes
+    {
+        private static readonly Texture2D Arrow;
+        static ArmyRoutes()
+        {
+            const int n = 64;
+            Arrow = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    // a triangle pointing right, with a soft edge
+                    float fx = x / (float)(n - 1), fy = Mathf.Abs(y / (float)(n - 1) - 0.5f) * 2f;
+                    float inside = (1f - fx) - fy;
+                    float a = Mathf.Clamp01(inside * 18f);
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            Arrow.SetPixels(px); Arrow.Apply();
+        }
+
+        private static bool Visible(Vector3 p)
+        {
+            var cam = Find.WorldCamera;
+            if (cam == null) return true;
+            return Vector3.Dot(p.normalized, (cam.transform.position - p).normalized) > 0.08f;
+        }
+
+        public static void Draw(WorldComponent_Campaign c)
+        {
+            if (Event.current.type != EventType.Repaint || c?.ruled == null) return;
+            var layer = Find.WorldGrid.Surface;
+            var bright = new Color(1f, 0.85f, 0.35f, 0.95f);
+            var faint = new Color(1f, 0.85f, 0.35f, 0.45f);
+            var shadow = new Color(0f, 0f, 0f, 0.55f);
+            foreach (var a in c.Armies)
+            {
+                if (a.path == null || a.path.Count == 0 || a.Destroyed) continue;
+                bool sel = Find.WorldSelector.IsSelected(a);
+                float w = sel ? 4f : 2.5f;
+                Vector3 prevW = a.DrawPos; Vector2 prev = GenWorldUI.WorldToUIPosition(prevW);
+                Vector2 last = prev, before = prev;
+                bool shown = false;
+                for (int i = 0; i < a.path.Count; i++)
+                {
+                    var pw = layer.GetTileCenter(a.path[i]);
+                    var p = GenWorldUI.WorldToUIPosition(pw);
+                    if (Visible(pw) && Visible(prevW))
+                    {
+                        var col = i < a.MovesLeft ? bright : faint;
+                        Widgets.DrawLine(prev + new Vector2(1.5f, 1.5f), p + new Vector2(1.5f, 1.5f), shadow, w + 1f);
+                        Widgets.DrawLine(prev, p, col, w);
+                        // a chevron every few steps, pointing the way
+                        if (i % 4 == 2 && i < a.path.Count - 2) Head(prev, p, col, sel ? 14f : 10f);
+                        shown = true;
+                    }
+                    before = prev; prev = p; prevW = pw; last = p;
+                }
+                if (shown && Visible(prevW)) Head(before, last, a.path.Count <= a.MovesLeft ? bright : faint, sel ? 26f : 18f);
+            }
+            GUI.color = Color.white;
+        }
+
+        private static void Head(Vector2 from, Vector2 to, Color col, float size)
+        {
+            var d = to - from;
+            if (d.sqrMagnitude < 0.5f) return;
+            float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+            var m = GUI.matrix;
+            GUIUtility.RotateAroundPivot(ang, to);
+            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.DrawTexture(new Rect(to.x - size + 2f, to.y - size / 2f + 2f, size, size), Arrow);
+            GUI.color = col;
+            GUI.DrawTexture(new Rect(to.x - size, to.y - size / 2f, size, size), Arrow);
+            GUI.matrix = m;
+            GUI.color = Color.white;
         }
     }
 }

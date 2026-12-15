@@ -192,7 +192,7 @@ namespace AgeOfMigrations
             var goal = AIGoals.Current(st);
             var targets = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f) && !s.Destroyed)
                 .Select(s => (s, d: Dist(here, s.Tile.tileId), inGoal: goal != null && AIGoals.RegionOf(s) == goal)).Where(x => x.d < (x.inGoal ? 70f : 28f))
-                .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > (x.inGoal ? 0.75f : 0.85f))
+                .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > (x.inGoal ? 0.45f : 0.8f))
                 .OrderBy(x => x.d / Mathf.Min(2f, x.odds) * (x.inGoal ? 0.3f : 1f)).Take(3).ToList();
             foreach (var t in targets)
                 if (Go(a, t.s.Tile.tileId))
@@ -202,6 +202,21 @@ namespace AgeOfMigrations
                     return;
                 }
             if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);
+            // nothing to strike yet: march towards what the people wants, and wait a little short of it
+            if (goal != null)
+            {
+                var aim = AIGoals.In(goal).Where(s => s.Faction != f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
+                if (aim != null && Dist(here, aim.Tile.tileId) > 4f)
+                {
+                    var p = Pathing.FindPath(a.At, aim.Tile.tileId);
+                    if (p != null && p.Count > 3)
+                    {
+                        a.path = p.Take(p.Count - 3).ToList(); a.destination = a.path.Last();
+                        if (p.Count > 20 && !foesNear) a.SetStance(ArmyStance.ForcedMarch);
+                        return;
+                    }
+                }
+            }
             // nothing to do: stand in the nearest own town
             if (home != null && Dist(here, home.Tile.tileId) > 1.5f) Go(a, home.Tile.tileId);
         }

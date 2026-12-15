@@ -317,7 +317,12 @@ namespace AgeOfMigrations
             var s = a.siegeOf;
             var r = new Rect(army.x, army.y - 128f, army.width, 122f);
             Page_ChooseFaction.Panel(r);
-            GameComponent_TopBar.BlockClicks(r);
+            try { DrawInside(c, a, s, r); }
+            finally { GameComponent_TopBar.BlockClicks(r); }     // after the buttons, or it would swallow their clicks
+        }
+
+        private static void DrawInside(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, Rect r)
+        {
             var inner = r.ContractedBy(12f);
             Text.Font = GameFont.Medium; GUI.color = new Color(0.95f, 0.85f, 0.6f);
             Widgets.Label(new Rect(inner.x, inner.y - 2f, 400f, 30f), "SIEGE OF " + s.Name.ToUpper());
@@ -353,15 +358,20 @@ namespace AgeOfMigrations
             Equip(OnagerTex, "Onagers", a.onagers, a.buildOnagers, "Onagers batter the walls every turn (−7% defence each) and shoot in battle (+8% strength each). They stay with the army.", ref ex);
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
             int per = a.General.BuildPoints;
-            Widgets.Label(new Rect(ex, inner.y, 120f, 64f), $"Builds {per} engine{(per == 1 ? "" : "s")} a turn.\nQueue rams and onagers: each is ready at the end of a turn.");
+            bool canBuild = a.builtTurn != c.turn;
+            Widgets.Label(new Rect(ex, inner.y, 130f, 64f), canBuild ? "One engine can be built this turn: it is ready at once." : "An engine was built this turn. Build another next turn.");
             Text.Font = GameFont.Small; GUI.color = Color.white;
 
             // orders
             bool mine = a.Faction == c.ruled;
             if (!mine) return;
             float bx = inner.xMax - 360f, by = inner.yMax - 30f;
-            if (Widgets.ButtonText(new Rect(bx, by, 84f, 30f), "+ Ram")) a.buildRams++;
-            if (Widgets.ButtonText(new Rect(bx + 90f, by, 96f, 30f), "+ Onager")) a.buildOnagers++;
+            var rr = new Rect(bx, by, 84f, 30f); var orr = new Rect(bx + 90f, by, 96f, 30f);
+            if (Widgets.ButtonText(rr, "+ Ram", true, true, canBuild) && canBuild)
+            { a.rams++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds a battering ram.", MessageTypeDefOf.SilentInput, false); }
+            if (Widgets.ButtonText(orr, "+ Onager", true, true, canBuild) && canBuild)
+            { a.onagers++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds an onager.", MessageTypeDefOf.SilentInput, false); }
+            if (!canBuild) { TooltipHandler.TipRegion(rr, "One engine a turn: build another next turn."); TooltipHandler.TipRegion(orr, "One engine a turn: build another next turn."); }
             bool can = Siege.CanAssault(c, a, out string why);
             var ar = new Rect(bx + 192f, by, 84f, 30f);
             if (Widgets.ButtonText(ar, "Assault", true, true, can) && can) Siege.Assault(c, a);

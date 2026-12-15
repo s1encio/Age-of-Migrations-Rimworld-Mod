@@ -74,7 +74,7 @@ namespace AgeOfMigrations
             var target = holders[0];
             if (IsRoman(f) && IsRoman(target)) return;          // the two empires do not fight each other
             if (!CampaignAI.AllArmies.Any(a => a.Faction == f)) return;
-            if (!Rand.Chance(0.12f)) return;
+            if (!Rand.Chance(0.3f)) return;
             if (target == c.ruled)
             {
                 var t = Diplomacy.T(f);

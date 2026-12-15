@@ -203,6 +203,16 @@ namespace AgeOfMigrations
         public int Year => 395 + turn / 4;
         public string Season => Seasons[turn % 4];
 
+        /// <summary>Who held each town when the campaign began (settlement id → faction load id): a town held by anyone else was taken.</summary>
+        public Dictionary<int, int> founders = new Dictionary<int, int>();
+
+        public bool Taken(Settlement s)
+        {
+            if (s?.Faction == null) return false;
+            if (!founders.TryGetValue(s.ID, out int f)) { founders[s.ID] = s.Faction.loadID; return false; }
+            return f != s.Faction.loadID;
+        }
+
         public override void ExposeData()
         {
             Scribe_References.Look(ref ruled, "ruled");
@@ -228,8 +238,10 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref edicts, "edicts", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref treaties, "treaties", LookMode.Deep);
             Scribe_Collections.Look(ref ai, "ai", LookMode.Deep);
+            Scribe_Collections.Look(ref founders, "founders", LookMode.Value, LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                if (founders == null) founders = new Dictionary<int, int>();
                 if (edicts == null) edicts = new Dictionary<string, int>();
                 if (treaties == null) treaties = new List<Treaty>();
                 if (ai == null) ai = new List<AIState>();
@@ -272,6 +284,8 @@ namespace AgeOfMigrations
             known.Clear(); researching = null; researchProgress = 0;
             GrantRoots();
             try { NomadHordes.Convert(this); } catch (Exception e) { Log.Error("[Age of Migrations] hordes: " + e); }
+            founders.Clear();
+            foreach (var s in Find.WorldObjects.Settlements) if (s.Faction != null) founders[s.ID] = s.Faction.loadID;
             SyncHoldings(true);
             try { CampaignAI.Init(this); } catch (Exception e) { Log.Error("[Age of Migrations] AI start: " + e); }
             if (NomadHordes.IsNomad(f)) startArmiesGiven = true;      // its hordes are its armies
@@ -802,6 +816,7 @@ namespace AgeOfMigrations
                 else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
                 ProvinceUI.MapLabels(c);
+                try { ArmyRoutes.Draw(c); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] routes: " + e.Message, 77801); }
                 try { ArmyIcons.DrawOnGUI(); } catch { }
             }
             // End Turn, above the minimap
