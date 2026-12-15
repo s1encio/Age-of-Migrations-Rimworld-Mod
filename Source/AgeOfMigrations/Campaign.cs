@@ -63,6 +63,8 @@ namespace AgeOfMigrations
         public static readonly int[] PopulationFor = { 0, 0, 400, 2000, 6000, 12000, 24000 };
 
         public Settlement settlement;
+        public string campName;                    // a horde's camp has no settlement: it goes by this name
+        public string Name => settlement?.Name ?? campName ?? "the camp";
         public int level = 1;
         public float growth;                       // (old saves)
         public int population;
@@ -79,6 +81,7 @@ namespace AgeOfMigrations
         public void ExposeData()
         {
             Scribe_References.Look(ref settlement, "settlement");
+            Scribe_Values.Look(ref campName, "campName");
             Scribe_Values.Look(ref level, "level", 1);
             Scribe_Values.Look(ref growth, "growth");
             Scribe_Values.Look(ref population, "population");
@@ -268,9 +271,11 @@ namespace AgeOfMigrations
             holdings.Clear();
             known.Clear(); researching = null; researchProgress = 0;
             GrantRoots();
+            try { NomadHordes.Convert(this); } catch (Exception e) { Log.Error("[Age of Migrations] hordes: " + e); }
             SyncHoldings(true);
             try { CampaignAI.Init(this); } catch (Exception e) { Log.Error("[Age of Migrations] AI start: " + e); }
-            GiveStartingArmies(f);
+            if (NomadHordes.IsNomad(f)) startArmiesGiven = true;      // its hordes are its armies
+            else GiveStartingArmies(f);
             var me = Faction.OfPlayer;
             if (me != null && f != me)
             {
@@ -634,20 +639,26 @@ namespace AgeOfMigrations
                 }
             }
             else report.Add("Nothing is being researched: open Research on the bottom bar.");
-            foreach (var h in holdings)
+            foreach (var h in holdings.Concat(Hordes).Where(x => x != null).ToList())
             {
                 for (int i = h.recruiting.Count - 1; i >= 0; i--)
                 {
                     if (--h.recruiting[i].turns > 0) continue;
                     h.garrison.Add(new ArmyUnit(h.recruiting[i].def));
-                    report.Add($"{h.settlement.Name}: {h.recruiting[i].def.label} ready.");
+                    report.Add($"{h.Name}: {h.recruiting[i].def.label} ready.");
                     h.recruiting.RemoveAt(i);
+                }
+                // in a horde, the trained warriors join its army as long as there is room
+                if (h.settlement == null)
+                {
+                    var ha = NomadHordes.ArmyOf(h);
+                    while (ha != null && h.garrison.Count > 0 && ha.units.Count < WorldObject_Army.MaxUnits) { ha.units.Add(h.garrison[0]); h.garrison.RemoveAt(0); }
                 }
                 if (h.building != null && --h.turnsLeft <= 0)
                 {
                     h.EnsureSlots();
                     if (h.buildSlot >= 0 && h.buildSlot < h.slots.Count) h.slots[h.buildSlot] = h.building;
-                    report.Add($"{h.settlement.Name}: {h.building.LabelFor(Culture)} completed.");
+                    report.Add($"{h.Name}: {h.building.LabelFor(Culture)} completed.");
                     h.building = null; h.buildSlot = -1;
                 }
                 // the people grow (or dwindle) every season
@@ -655,13 +666,13 @@ namespace AgeOfMigrations
                 int before = h.population;
                 h.population = Mathf.Max(100, Mathf.RoundToInt(h.population * (1f + rate / 100f)) + (rate > 0 ? 5 : 0));
                 if (before < h.NextPopulation && h.population >= h.NextPopulation && h.level < Holding.MaxLevel && !h.Upgrading)
-                    report.Add($"{h.settlement.Name} has {h.population:N0} people: it can now be raised to a {CampaignUI.LevelName(h.level + 1, Culture)}.");
+                    report.Add($"{h.Name} has {h.population:N0} people: it can now be raised to a {CampaignUI.LevelName(h.level + 1, Culture)}.");
                 if (h.Upgrading && --h.upgradeTurns <= 0)
                 {
                     h.upgradeTurns = 0;
                     h.level = Mathf.Min(Holding.MaxLevel, h.level + 1);
                     h.EnsureSlots();
-                    report.Add($"{h.settlement.Name} is now a {CampaignUI.LevelName(h.level, Culture)}: a new building slot.");
+                    report.Add($"{h.Name} is now a {CampaignUI.LevelName(h.level, Culture)}: a new building slot.");
                 }
             }
             turn++;

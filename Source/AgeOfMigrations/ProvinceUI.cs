@@ -193,7 +193,7 @@ namespace AgeOfMigrations
             {
                 if (h.Upgrading) c.CancelUpgrade(h);
                 else if (h.CanGrowNow && c.treasury >= h.UpgradeCost) c.StartUpgrade(h);
-                else Messages.Message(h.level >= Holding.MaxLevel ? "This settlement cannot grow larger." : !h.CanGrowNow ? $"{h.settlement.Name} needs {h.NextPopulation:N0} people first." : $"You need {h.UpgradeCost} gold.", MessageTypeDefOf.RejectInput, false);
+                else Messages.Message(h.level >= Holding.MaxLevel ? "This settlement cannot grow larger." : !h.CanGrowNow ? $"{h.Name} needs {h.NextPopulation:N0} people first." : $"You need {h.UpgradeCost} gold.", MessageTypeDefOf.RejectInput, false);
             }
         }
 
@@ -248,6 +248,18 @@ namespace AgeOfMigrations
                 else { popupHolding = h; popupSlot = slot; popupCell = cell; }
                 SoundDefOf.Tick_High.PlayOneShotOnCamera();
             }
+        }
+
+        // the cells, for a horde's camp panel
+        internal static void CoreCell(WorldComponent_Campaign c, Holding h, Rect cell, string culture) => Core(c, h, cell, culture);
+        internal static void SlotCell(WorldComponent_Campaign c, Holding h, int slot, Rect cell, string culture) => Slot(c, h, slot, cell, culture);
+        internal static void GarrisonCell(Holding h, Rect cell) => Garrison(h, cell);
+        internal static void Popup(WorldComponent_Campaign c, string culture) => DrawPopup(c, culture);
+        internal static void ClosePopupOnClickOutside(Holding h)
+        {
+            var ev = Event.current;
+            if (popupHolding != null && ev.type == EventType.MouseDown && !popupRect.Contains(ev.mousePosition) && !popupCell.Contains(ev.mousePosition)) popupHolding = null;
+            if (popupHolding != null && popupHolding != h) popupHolding = null;
         }
 
         private static void Numeral(Rect cell, int n)

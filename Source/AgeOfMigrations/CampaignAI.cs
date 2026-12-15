@@ -114,6 +114,7 @@ namespace AgeOfMigrations
             {
                 var st = State(c, f);
                 var towns = SettlementsOf(f).ToList();
+                NomadHordes.AITurn(c, f, st);                  // a people on the move: its hordes fill and grow
                 if (towns.Count == 0) continue;
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
                 st.gold += towns.Count * 18 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0) - mine.Sum(a => a.units.Count) * 4;
@@ -142,7 +143,7 @@ namespace AgeOfMigrations
         /// <summary>One people's turn: its armies refill, then each chooses where to go.</summary>
         public static void FactionMoves(WorldComponent_Campaign c, Faction f)
         {
-            foreach (var a in AllArmies.Where(x => x.Faction == f && !x.IsHorde).ToList())
+            foreach (var a in AllArmies.Where(x => x.Faction == f).ToList())
             {
                 a.movesLeft = a.Speed;
                 float refill = a.stance == ArmyStance.Encamped ? 0.25f : Territory.OwnerOf(a.AtTile) == a.Faction ? 0.15f : 0f;

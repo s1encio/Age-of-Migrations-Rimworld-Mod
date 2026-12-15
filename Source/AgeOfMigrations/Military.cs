@@ -129,7 +129,7 @@ namespace AgeOfMigrations
         private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
         public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
         public int Upkeep => units.Sum(u => u.def.upkeep) + onagers * 3;
-        public int BaseSpeed => (IsHorde ? 8 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
+        public int BaseSpeed => (IsHorde ? 10 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 18 : 12) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
         public int Speed => stance == ArmyStance.ForcedMarch ? Mathf.RoundToInt(BaseSpeed * 1.5f) : BaseSpeed;
         public int MovesLeft => stance == ArmyStance.Encamped ? 0 : movesLeft < 0 ? Speed : movesLeft;
 
@@ -186,14 +186,14 @@ namespace AgeOfMigrations
             var army = CampaignAI.AllArmies.FirstOrDefault(o => o != this && o.At == next && o.Faction != Faction && o.Faction.HostileTo(Faction));
             var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == next && x.Faction != null && x.Faction != Faction
                                                                        && (mine || x.Faction.HostileTo(Faction)));
-            if ((army != null || foe != null) && stance == ArmyStance.ForcedMarch && !IsHorde)
+            if ((army != null || foe != null) && stance == ArmyStance.ForcedMarch)
             {
                 // on forced march the men are strung out on the road: no attacking
                 path.Clear(); destination = -1;
                 if (mine) Messages.Message($"{Label} is on forced march and cannot attack. Change its stance to Normal first.", MessageTypeDefOf.RejectInput, false);
                 return;
             }
-            if (army != null && !IsHorde)
+            if (army != null)
             {
                 CampaignAI.Battle(c, this, army);
                 return;
@@ -201,7 +201,7 @@ namespace AgeOfMigrations
             if (foe != null)
             {
                 path.Clear(); destination = -1;
-                if (!IsHorde) Siege.Begin(c, this, foe);
+                Siege.Begin(c, this, foe);
                 movesLeft = 0;
                 return;
             }
@@ -380,10 +380,11 @@ namespace AgeOfMigrations
         public override void DoWindowContents(Rect inRect)
         {
             var c = WorldComponent_Campaign.Get;
-            if (c == null || h.settlement == null || h.settlement.Destroyed) { Close(); return; }
+            bool camp = h.settlement == null;
+            if (c == null || (camp ? NomadHordes.ArmyOf(h) == null : h.settlement.Destroyed)) { Close(); return; }
             string culture = c.Culture;
             Text.Font = GameFont.Medium;
-            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"{h.settlement.Name}: recruitment");
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"{h.Name}: recruitment");
             Text.Font = GameFont.Small;
             var barracks = h.Built.FirstOrDefault(b => b.chain == "Barracks");
             GUI.color = new Color(0.82f, 0.64f, 0.32f);
@@ -437,7 +438,8 @@ namespace AgeOfMigrations
                 ry += 22f;
             }
             ry += 10f;
-            if (h.garrison.Count > 0 && Widgets.ButtonText(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
+            if (camp) { GUI.color = Color.gray; Widgets.Label(new Rect(right.x, ry, right.width, 44f), "The trained warriors join the horde when there is room in it."); GUI.color = Color.white; }
+            else if (h.garrison.Count > 0 && Widgets.ButtonText(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
             {
                 var army = c.RaiseArmy(h);
                 Close();
@@ -639,9 +641,7 @@ namespace AgeOfMigrations
             Event.current.Use();
             if (!t.Valid) return false;
             var foe = Find.WorldObjects.Settlements.FirstOrDefault(x => x.Tile.tileId == t.tileId && x.Faction != null && x.Faction != c.ruled);
-            if (foe != null && army.IsHorde)
-                Messages.Message("A migrating people cannot storm a settlement: raise an army first.", MessageTypeDefOf.RejectInput, false);
-            else if (foe != null && !foe.Faction.HostileTo(c.ruled))
+            if (foe != null && !foe.Faction.HostileTo(c.ruled))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation($"Attacking {foe.Name} means war with the {foe.Faction.Name}. Declare war?",
                     () => { WorldComponent_Campaign.DeclareWar(c.ruled, foe.Faction); army.OrderMarch(t.tileId); }, true));
             else if (army.OrderMarch(t.tileId)) SoundDefOf.Tick_High.PlayOneShotOnCamera();
@@ -874,7 +874,8 @@ namespace AgeOfMigrations
             if (a.IsHorde && Btn("Settle here", "Found a new settlement on this spot with everything the people carried.")) c.SettleHorde(a);
             GameComponent_TopBar.BlockClicks(r);
             if (a.siegeOf != null) SiegeUI.Draw(c, a, r);
-            else if (a.Faction == c.ruled && !a.IsHorde) Stances(a, r);
+            else if (a.Faction == c.ruled) Stances(a, r);
+            if (a.siegeOf == null && a.Faction == c.ruled && a.IsHorde) HordeCampUI.Draw(c, a, r);
         }
 
         private static readonly (ArmyStance s, string tip)[] StanceList =
