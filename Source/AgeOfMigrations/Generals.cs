@@ -231,9 +231,10 @@ namespace AgeOfMigrations
             var old = s.Faction;
             bool mine = a.Faction == c.ruled, theirs = old == c.ruled;
             if (loss > 0f) WorldComponent_Campaign.Bleed(a, loss * a.General.LossFactor);
-            if (IsCamp(s)) { Raze(c, a, s, how); return; }
+            // camps are taken like towns: they change hands, and stay on the map in the colours of the new masters
             if (theirs) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
             s.SetFaction(a.Faction);
+            Evict(c, s, old, a);
             a.Tile = s.Tile; a.at = s.Tile.tileId;
             foreach (var o in CampaignAI.AllArmies.Where(x => x.siegeOf == s).ToList()) Lift(o);
             Territory.Invalidate();
@@ -247,6 +248,21 @@ namespace AgeOfMigrations
             }
             else if (theirs) Find.LetterStack.ReceiveLetter("Fall of " + s.Name, $"The {a.Faction.Name} have {how} {s.Name}. The town is lost.", LetterDefOf.ThreatBig, s);
             else Messages.Message($"The {a.Faction.Name} have {how} {s.Name}, taking it from the {old?.Name}.", MessageTypeDefOf.NeutralEvent, false);
+        }
+
+        /// <summary>The armies that were inside a town when it fell: beaten with it, they fall back out of it, or are destroyed.</summary>
+        internal static void Evict(WorldComponent_Campaign c, Settlement s, Faction old, WorldObject_Army victor)
+        {
+            if (old == null) return;
+            foreach (var d in CampaignAI.AllArmies.Where(x => x.Faction == old && x.At == s.Tile.tileId && !x.Destroyed).ToList())
+            {
+                if (d.siegeOf != null) Lift(d);
+                WorldComponent_Campaign.Bleed(d, Rand.Range(0.4f, 0.65f) * d.General.LossFactor);
+                d.foughtTurn = c.turn;
+                if (d.units.Count == 0) CampaignAI.Scatter(c, d);
+                else CampaignAI.Retreat(c, d, victor);
+            }
+            if (victor != null) victor.foughtTurn = c.turn;
         }
 
         internal static void Raze(WorldComponent_Campaign c, WorldObject_Army a, Settlement s, string how)

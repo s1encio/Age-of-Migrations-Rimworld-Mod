@@ -184,7 +184,16 @@ namespace AgeOfMigrations
             }
             if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);   // chosen again below, for a long road
             // enemy armies in or near its lands, that it can beat
-            if (a.lostTurn >= c.turn - 1) { if (home != null && home.Tile.tileId != here) Go(a, home.Tile.tileId); return; }   // beaten: falls back to gather itself
+            if (a.lostTurn >= c.turn - 1)
+            {
+                // beaten: it falls back to gather itself, but not past the enemy that beat it; with no safe road it makes camp
+                if (home != null && home.Tile.tileId != here && Go(a, home.Tile.tileId)
+                    && !a.path.Any(t => AllArmies.Any(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(t, o.At) < 2.5f))) return;
+                a.path.Clear(); a.destination = -1;
+                if (!foesNear || Dist(here, AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f)).Select(o => o.At).DefaultIfEmpty(here).OrderBy(t => Dist(here, t)).First()) > 2.5f)
+                    a.SetStance(ArmyStance.Encamped);
+                return;
+            }
             var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f && o.foughtTurn < c.turn)
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
             if (hunt != null) { Go(a, hunt.At); return; }
@@ -347,12 +356,12 @@ namespace AgeOfMigrations
             var old = s.Faction;
             bool mine = old == c.ruled;
             a.path.Clear(); a.destination = -1; a.movesLeft = 0;
-            if (roll >= 1f && Siege.IsCamp(s)) { WorldComponent_Campaign.Bleed(a, Mathf.Clamp(0.35f / roll, 0.05f, 0.5f)); Siege.Raze(c, a, s, "overrun"); return; }
             if (roll >= 1f)
             {
                 WorldComponent_Campaign.Bleed(a, Mathf.Clamp(0.35f / roll, 0.05f, 0.5f));
                 if (mine) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
                 s.SetFaction(a.Faction);
+                Siege.Evict(c, s, old, a);
                 a.Tile = s.Tile; a.at = s.Tile.tileId;
                 Territory.Invalidate();
                 if (mine)

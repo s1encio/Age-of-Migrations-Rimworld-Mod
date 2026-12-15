@@ -196,7 +196,8 @@ namespace AgeOfMigrations
             if (army != null)
             {
                 // one battle a turn: an army that has fought already halts before the enemy
-                if (foughtTurn == c.turn || army.foughtTurn == c.turn)
+                // nor does a beaten army (of the others) throw itself at the enemy again while it falls back
+                if (foughtTurn == c.turn || army.foughtTurn == c.turn || (!mine && lostTurn >= c.turn - 1))
                 {
                     path.Clear(); destination = -1; movesLeft = 0;
                     if (mine) Messages.Message($"{Label} has fought this turn already: it halts before {army.Label}.", MessageTypeDefOf.RejectInput, false);

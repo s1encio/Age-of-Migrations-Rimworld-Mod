@@ -223,10 +223,8 @@ namespace AgeOfMigrations
                     a.rams = 0;
                     if (attackersWon)
                     {
-                        foreach (var d in p.defenders.Where(x => !x.Destroyed).ToList()) d.Destroy();   // trapped inside the walls
-                        Siege.Take(c, a, p.town, 0f, "stormed");
+                        Siege.Take(c, a, p.town, 0f, "stormed");      // the survivors inside fall back out of the town
                         text = $"{a.Label} has stormed {p.town.Name}.";
-                        if (p.town.Destroyed) text = $"{a.Label} has overrun the camp and burnt it.";
                     }
                     else
                     {
