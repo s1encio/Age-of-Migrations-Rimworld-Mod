@@ -20,7 +20,7 @@ namespace AgeOfMigrations
         // every step: the regions one of which is chosen for this campaign
         private static readonly Dictionary<string, string[][]> Plans = new Dictionary<string, string[][]>
         {
-            { "LR_Saxons", new[] { new[] { "Britannia" }, new[] { "Gallia" }, new[] { "Britannia" } } },
+            { "LR_Saxons", new[] { new[] { "Britannia" }, new[] { "Gallia" }, new[] { "Gallia", "Raetia" } } },
             { "LR_Franks", new[] { new[] { "Gallia" }, new[] { "Gallia", "Raetia" }, new[] { "Aquitania" } } },
             { "LR_Visigoths", new[] { new[] { "Moesia", "Thracia" }, new[] { "Macedonia", "Achaea" }, new[] { "Italia" }, new[] { "Aquitania" }, new[] { "Hispania" } } },
             { "LR_Ostrogoths", new[] { new[] { "Pannonia" }, new[] { "Dalmatia", "Moesia" }, new[] { "Italia" } } },
@@ -54,13 +54,51 @@ namespace AgeOfMigrations
         {
             Ensure(st);
             if (st.goals == null) return null;
+            int from = Origin(st.faction);
             foreach (var g in st.goals)
             {
                 var towns = In(g).ToList();
                 if (towns.Count == 0) continue;
+                if (from >= 0 && !towns.Any(s => Pathing.SameLand(from, s.Tile.tileId))) continue;   // over the sea: out of reach for now
                 if (towns.Count(s => s.Faction == st.faction) < towns.Count * 0.6f) return g;
             }
-            return null;
+            return Frontier(st.faction, from);
+        }
+
+        /// <summary>Where a people stands: its first town, or its first army.</summary>
+        private static int Origin(Faction f)
+        {
+            var t = Find.WorldObjects.Settlements.FirstOrDefault(s => s.Faction == f && !s.Destroyed);
+            if (t != null) return t.Tile.tileId;
+            var a = CampaignAI.AllArmies.FirstOrDefault(x => x.Faction == f);
+            return a != null ? a.At : -1;
+        }
+
+        private static readonly Dictionary<int, (int turn, string region)> frontier = new Dictionary<int, (int, string)>();
+
+        /// <summary>With its aims achieved (or out of reach), a people turns on the nearest foreign land it can walk to:
+        /// Rome on the barbarians at its borders, the barbarians on whatever lies next to them.</summary>
+        private static string Frontier(Faction f, int from)
+        {
+            if (f == null || from < 0) return null;
+            int turn = WorldComponent_Campaign.Get?.turn ?? 0;
+            if (frontier.TryGetValue(f.loadID, out var cached) && cached.turn == turn) return cached.region;
+            var mine = Find.WorldObjects.Settlements.Where(s => s.Faction == f && !s.Destroyed).Select(s => s.Tile.tileId).ToList();
+            if (mine.Count == 0) mine.Add(from);
+            var layer = Find.WorldGrid.Surface;
+            string best = null; float bd = float.MaxValue;
+            foreach (var s in Find.WorldObjects.Settlements)
+            {
+                if (s.Destroyed || s.Faction == null || s.Faction == f || s.Faction.IsPlayer || s.Faction.Hidden) continue;
+                if (IsRoman(f) && IsRoman(s.Faction)) continue;
+                int t = s.Tile.tileId;
+                if (!Pathing.SameLand(from, t)) continue;
+                var p = layer.GetTileCenter(t);
+                float d = mine.Min(m => (layer.GetTileCenter(m) - p).sqrMagnitude);
+                if (d < bd) { var r = RegionOf(s); if (r != null) { bd = d; best = r; } }
+            }
+            frontier[f.loadID] = (turn, best);
+            return best;
         }
 
         /// <summary>Once a turn: go to war with whoever holds the goal, if not at war already.</summary>

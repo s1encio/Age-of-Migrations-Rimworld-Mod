@@ -117,10 +117,11 @@ namespace AgeOfMigrations
                 NomadHordes.AITurn(c, f, st);                  // a people on the move: its hordes fill and grow
                 if (towns.Count == 0) continue;
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
-                st.gold += towns.Count * 18 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0) - mine.Sum(a => a.units.Count) * 4;
-                int cap = Mathf.Clamp(1 + towns.Count / 6, 1, 6);
+                st.gold += 80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0) - mine.Sum(a => a.units.Count) * 4;
+                int cap = Mathf.Clamp(2 + towns.Count / 5, 2, 7);
                 bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
-                if (mine.Count < cap && st.gold >= 700 && c.turn - st.lastRecruit >= 2 && (atWar || mine.Count == 0))
+                bool warlike = !(f.def.defName == "LR_WesternEmpire" || f.def.defName == "LR_EasternEmpire" || f.def.defName == "LR_Sassanids");
+                if (mine.Count < cap && st.gold >= 500 && c.turn - st.lastRecruit >= 2 && (atWar || warlike || mine.Count < 2))
                 {
                     // raise it where it is needed: the town nearest an enemy
                     var goal = AIGoals.Current(st);
@@ -162,8 +163,8 @@ namespace AgeOfMigrations
             {
                 float odds = Siege.Power(c, a) / Siege.Defence(c, a);
                 if (!Siege.CanAssault(c, a, out _)) { if (a.buildRams + a.rams < 2) a.buildRams = 2 - a.rams; return; }
-                if (odds >= 1.15f || (Siege.SuppliesLeft(c, a) <= 0 && odds >= 0.9f)) { Siege.Assault(c, a); return; }
-                if (odds < 0.45f && a.siegeTurns > 3) { Siege.Lift(a); }
+                if (odds >= 1.15f || (Siege.SuppliesLeft(c, a) <= 0 && odds >= 0.7f)) { Siege.Assault(c, a); return; }
+                if (odds < 0.3f && a.siegeTurns > 4) { Siege.Lift(a); }
                 else { if (a.onagers < 2 && a.buildOnagers == 0 && a.siegeTurns >= 1) a.buildOnagers = 1; return; }
             }
             float full = a.units.Sum(u => u.def.men * u.def.strength * 10f);
@@ -216,6 +217,8 @@ namespace AgeOfMigrations
             if (goal != null)
             {
                 var aim = AIGoals.In(goal).Where(s => s.Faction != f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
+                if (aim != null && aim.Faction.HostileTo(f) && Dist(here, aim.Tile.tileId) <= 4f
+                    && a.Strength / Mathf.Max(1f, Defence(c, aim)) >= 0.3f && Go(a, aim.Tile.tileId)) return;
                 if (aim != null && Dist(here, aim.Tile.tileId) > 4f)
                 {
                     var p = Pathing.FindPath(a.At, aim.Tile.tileId);

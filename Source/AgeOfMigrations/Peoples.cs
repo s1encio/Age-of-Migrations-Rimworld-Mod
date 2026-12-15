@@ -125,7 +125,7 @@ namespace AgeOfMigrations
         /// <summary>
         /// The lands of Rome and Persia as they stood in 395, painted whole. Each tile inside them goes to the nearest
         /// settlement within the same empire's borders, so a city that changes hands takes its own land with it.
-        /// Lands outside the empires (the barbarian north and east) are left unpainted.
+        /// Outside the empires, each town or camp of the settled peoples holds the land around it.
         /// </summary>
         private static void Recompute()
         {
@@ -145,11 +145,10 @@ namespace AgeOfMigrations
                 try { e = EmpireAt(Find.WorldGrid.LongLatOf(st.Tile)); } catch { }
                 seatEmp.Add(e < 0 ? -1 : SameEmpire(e));
             }
-            // towns taken from their first masters: outside the empires they paint the land around them in the captor's colours
-            var camp = WorldComponent_Campaign.Active ? WorldComponent_Campaign.Get : null;
-            var taken = new List<int>();
-            if (camp != null) for (int k = 0; k < seatList.Count; k++) if (seatEmp[k] < 0 && camp.Taken(seatList[k])) taken.Add(k);
-            float reach = Find.WorldGrid.AverageTileSize * 5.5f, reach2 = reach * reach;
+            // outside the empires every town and camp of the settled peoples (Franks, Saxons, Goths...) holds the land around it
+            var outside = new List<int>();
+            for (int k = 0; k < seatList.Count; k++) if (seatEmp[k] < 0) outside.Add(k);
+            float reach = Find.WorldGrid.AverageTileSize * 7f, reach2 = reach * reach;
             for (int i = 0; i < n; i++)
             {
                 var tile = layer[i];
@@ -158,17 +157,15 @@ namespace AgeOfMigrations
                 try { emp = EmpireAt(Find.WorldGrid.LongLatOf(new PlanetTile(i, layer))); } catch { continue; }
                 if (emp < 0)
                 {
-                    if (taken.Count == 0) continue;
+                    if (outside.Count == 0) continue;
                     var tc = layer.GetTileCenter(i);
                     float bd = reach2; int bk = -1;
-                    // the nearest town of any kind decides, so a taken town claims only its own surroundings
-                    for (int k = 0; k < seatList.Count; k++)
+                    foreach (int k in outside)
                     {
-                        if (seatEmp[k] >= 0) continue;
                         float d = (seatPos[k] - tc).sqrMagnitude;
                         if (d < bd) { bd = d; bk = k; }
                     }
-                    if (bk >= 0 && taken.Contains(bk)) { seatOf[i] = bk; owner[i] = seatList[bk].Faction; }
+                    if (bk >= 0) { seatOf[i] = bk; owner[i] = seatList[bk].Faction; }
                     continue;
                 }
                 int group = SameEmpire(emp);
@@ -182,6 +179,28 @@ namespace AgeOfMigrations
                 }
                 seatOf[i] = bi;
                 owner[i] = bi >= 0 ? seatList[bi].Faction : defaults[emp];
+            }
+            // the outlines of 395 are coarse: thin strips of coast and valley left between them and the sea or the
+            // mountains go to the land next to them (up to three tiles deep)
+            var nb = new List<PlanetTile>();
+            var front = new List<int>();
+            for (int i = 0; i < n; i++) if (owner[i] != null) front.Add(i);
+            for (int ring = 0; ring < 3 && front.Count > 0; ring++)
+            {
+                var next = new List<int>();
+                foreach (int i in front)
+                {
+                    layer.GetTileNeighbors(i, nb);
+                    foreach (var t in nb)
+                    {
+                        int j = t.tileId;
+                        if (j < 0 || j >= n || owner[j] != null) continue;
+                        var tj = layer[j];
+                        if (tj == null || tj.WaterCovered || tj.hilliness == Hilliness.Impassable) continue;
+                        owner[j] = owner[i]; seatOf[j] = seatOf[i]; next.Add(j);
+                    }
+                }
+                front = next;
             }
         }
 

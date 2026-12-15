@@ -373,6 +373,35 @@ namespace AgeOfMigrations
             return null;
         }
 
+        private static int[] land;
+        private static World landWorld;
+
+        /// <summary>True if one can walk from one tile to the other (the same landmass, no sea between).</summary>
+        public static bool SameLand(int a, int b)
+        {
+            var layer = Find.WorldGrid.Surface;
+            if (land == null || landWorld != Find.World || land.Length != layer.TilesCount)
+            {
+                landWorld = Find.World;
+                int n = layer.TilesCount; land = new int[n];
+                for (int i = 0; i < n; i++) land[i] = -1;
+                var nb = new List<PlanetTile>(); var stack = new Stack<int>(); int id = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    if (land[i] >= 0 || !Passable(layer, i)) continue;
+                    land[i] = id; stack.Push(i);
+                    while (stack.Count > 0)
+                    {
+                        int t = stack.Pop();
+                        layer.GetTileNeighbors(t, nb);
+                        foreach (var x in nb) { int j = x.tileId; if (j >= 0 && j < n && land[j] < 0 && Passable(layer, j)) { land[j] = id; stack.Push(j); } }
+                    }
+                    id++;
+                }
+            }
+            return a >= 0 && b >= 0 && a < land.Length && b < land.Length && land[a] >= 0 && land[a] == land[b];
+        }
+
         public static bool Passable(PlanetLayer layer, int id)
         {
             var t = layer[id];
