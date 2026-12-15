@@ -783,14 +783,14 @@
   <ThingDef ParentName="BuildingBase">
     <defName>LR_WallTower</defName>
     <label>wall tower</label>
-    <description>A square tower of whitewashed stone at the corner of a Roman town wall, roofed with red tiles. Archers in its windows shoot at any enemy who comes near.</description>
+    <description>A square stone tower at the corner of a Roman town wall, battlemented like the wall itself. Archers in its windows shoot at any enemy who comes near.</description>
     <category>Building</category>
     <thingClass>Building</thingClass>
     <graphicData>
       <texPath>Things/Building/LR/LR_WallTower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 4.4)</drawSize>
-      <drawOffset>(0, 0, 0.7)</drawOffset>
+      <drawSize>(3, 3.9)</drawSize>
+      <drawOffset>(0, 0, 0.45)</drawOffset>
       <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
     </graphicData>
     <size>(3, 3)</size>
@@ -810,14 +810,14 @@
   <ThingDef ParentName="BuildingBase">
     <defName>LR_PersianWallTower</defName>
     <label>wall tower</label>
-    <description>A square tower of baked brick at the corner of a Persian town wall, with a battlemented top. Archers on it shoot at any enemy who comes near.</description>
+    <description>A square tower of baked brick at the corner of a Persian town wall, battlemented like the wall itself. Archers on it shoot at any enemy who comes near.</description>
     <category>Building</category>
     <thingClass>Building</thingClass>
     <graphicData>
       <texPath>Things/Building/LR/LR_PersianWallTower</texPath>
       <graphicClass>Graphic_Single</graphicClass>
-      <drawSize>(3, 4.4)</drawSize>
-      <drawOffset>(0, 0, 0.7)</drawOffset>
+      <drawSize>(3, 3.9)</drawSize>
+      <drawOffset>(0, 0, 0.45)</drawOffset>
       <shadowData><volume>(2.8, 1.2, 2.8)</volume></shadowData>
     </graphicData>
     <size>(3, 3)</size>
