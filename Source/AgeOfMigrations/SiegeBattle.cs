@@ -203,7 +203,9 @@ namespace AgeOfMigrations
                 }
                 bz += depth + 2;
             }
-            map.mapDrawer.RegenerateEverythingNow();
+            // redraw on the main thread: built during the loading of the battle (another thread), new materials cannot be made
+            // and the towers would stay invisible
+            LongEventHandler.ExecuteWhenFinished(() => { try { if (map.mapDrawer != null) map.mapDrawer.RegenerateEverythingNow(); } catch (Exception e) { Log.Warning("[Age of Migrations] redraw: " + e.Message); } });
         }
 
         private static void House(Map map, Faction owner, int ax, int az, int bx, int bz, ThingDef stone, TerrainDef floor, ThingDef door, ThingDef wood, Rot4 face,
