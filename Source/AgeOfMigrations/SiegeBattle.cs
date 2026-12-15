@@ -75,7 +75,7 @@ namespace AgeOfMigrations
             return null;
         }
 
-        public static void Build(CustomBattle b, Map map, Faction owner, bool persian)
+        public static void Build(CustomBattle b, Map map, Faction owner, bool persian, bool camp = false)
         {
             int W = map.Size.x, H = map.Size.z;
             int x0 = Mathf.RoundToInt(W * 0.12f), x1 = W - 1 - x0;
@@ -98,6 +98,13 @@ namespace AgeOfMigrations
             var column = Def("Column");
             var door = ThingDefOf.Door;
             var wood = ThingDefOf.WoodLog;
+            if (camp)
+            {
+                // a camp of the migrating peoples: a palisade with a timber gate, log huts, beaten earth
+                wallDef = Def("LR_Palisade", "LR_CityWall"); gateDef = Def("LR_CampGate", "LR_RomanGate"); towerDef = null;
+                wallStone = houseStone = templeStone = wood;
+                walk = road = forumFloor = houseFloor = templeFloor = null; column = null;
+            }
 
             // clear the ground of the town and the field before its gate
             for (int x = x0 - 4; x <= x1 + 4; x++)

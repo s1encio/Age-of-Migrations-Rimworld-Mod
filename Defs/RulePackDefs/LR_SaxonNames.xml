@@ -38,12 +38,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionSaxon</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Saxon Host</li>
-      <li>r_name->Kingdom of the Cantware</li>
-      <li>r_name->Gewisse</li>
-      <li>r_name->Saxons of the Shore</li>
-      <li>r_name->Old Saxons</li>
-      <li>r_name->Host of [hist]</li>
+      <li>r_name->Saxons</li>
       <li>hist->Hengest</li><li>hist->Aelle</li><li>hist->Cerdic</li><li>hist->Icel</li><li>hist->Oisc</li><li>hist->Wuffa</li>
     </rulesStrings></rulePack>
   </RulePackDef>

@@ -30,11 +30,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionPersian</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Sassanid Empire</li>
-      <li>r_name->Eranshahr</li>
-      <li>r_name->Empire of the Iranians</li>
-      <li>r_name->House of Sasan</li>
-      <li>r_name->Kingdom of [king]</li>
+      <li>r_name->Sassanid Empire</li>
       <li>king->Yazdegerd</li><li>king->Bahram</li><li>king->Shapur</li><li>king->Ardashir</li><li>king->Peroz</li>
     </rulesStrings></rulePack>
   </RulePackDef>

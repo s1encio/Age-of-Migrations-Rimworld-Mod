@@ -38,7 +38,7 @@ namespace AgeOfMigrations
         public Hilliness? hills = Hilliness.SmallHills;
         public int mapSize = 200;
         public float scale = 1f;
-        public bool siege, persianTown;
+        public bool siege, persianTown, camp;
         public int rams = 2, onagers = 2;
         public IEnumerable<BattleSlot> Attackers => attackers.Where(s => s?.faction != null);
         public IEnumerable<BattleSlot> Defenders => defenders.Where(s => s?.faction != null);
@@ -626,7 +626,7 @@ namespace AgeOfMigrations
             if (siege)
             {
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
-                SiegeBattle.Build(this, map, owner, b.persianTown);
+                SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
             }
             int wallArchers = 0;
 

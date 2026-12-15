@@ -109,8 +109,8 @@ namespace AgeOfMigrations
         public int destination = -1;
         public Holding horde;                         // a migrating settlement, carried along
         public int movesLeft = -1;                    // tiles it may still walk this turn
-        private int animFrom = -1, animTo = -1;
-        private float animT;
+        internal int animFrom = -1, animTo = -1;
+        internal float animT;
         /// <summary>The tile the army stands on, kept by the army itself: the march never depends on the world's
         /// own bookkeeping of positions, which on some versions did not keep the new tile and snapped armies back.</summary>
         public int at = -1;
@@ -121,7 +121,7 @@ namespace AgeOfMigrations
         public General general;
         public General General => general ?? (general = General.Make(Faction));
         public Settlement siegeOf;
-        public int siegeTurns, rams, onagers, buildRams, buildOnagers, buildProgress, builtTurn = -1;
+        public int siegeTurns, rams, onagers, buildRams, buildOnagers, buildProgress, builtTurn = -1, foughtTurn = -1, lostTurn = -99;
         public float wallDamage;
 
         public bool IsHorde => horde != null;
@@ -195,6 +195,13 @@ namespace AgeOfMigrations
             }
             if (army != null)
             {
+                // one battle a turn: an army that has fought already halts before the enemy
+                if (foughtTurn == c.turn || army.foughtTurn == c.turn)
+                {
+                    path.Clear(); destination = -1; movesLeft = 0;
+                    if (mine) Messages.Message($"{Label} has fought this turn already: it halts before {army.Label}.", MessageTypeDefOf.RejectInput, false);
+                    return;
+                }
                 CampaignAI.Battle(c, this, army);
                 return;
             }
@@ -225,6 +232,7 @@ namespace AgeOfMigrations
             Scribe_References.Look(ref siegeOf, "siegeOf");
             Scribe_Values.Look(ref siegeTurns, "siegeTurns"); Scribe_Values.Look(ref rams, "rams"); Scribe_Values.Look(ref onagers, "onagers");
             Scribe_Values.Look(ref buildRams, "buildRams"); Scribe_Values.Look(ref buildOnagers, "buildOnagers"); Scribe_Values.Look(ref buildProgress, "buildProgress"); Scribe_Values.Look(ref builtTurn, "builtTurn", -1);
+            Scribe_Values.Look(ref foughtTurn, "foughtTurn", -1); Scribe_Values.Look(ref lostTurn, "lostTurn", -99);
             Scribe_Values.Look(ref wallDamage, "wallDamage");
             Scribe_Values.Look(ref stance, "stance");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -971,33 +979,61 @@ namespace AgeOfMigrations
         {
             if (Event.current.type != EventType.Repaint || c?.ruled == null) return;
             var layer = Find.WorldGrid.Surface;
-            var bright = new Color(1f, 0.85f, 0.35f, 0.95f);
-            var faint = new Color(1f, 0.85f, 0.35f, 0.45f);
-            var shadow = new Color(0f, 0f, 0f, 0.55f);
+            var bright = new Color(1f, 0.86f, 0.38f, 0.95f);
+            var faint = new Color(1f, 0.86f, 0.38f, 0.6f);
+            var shadow = new Color(0f, 0f, 0f, 0.6f);
             foreach (var a in c.Armies)
             {
                 if (a.path == null || a.path.Count == 0 || a.Destroyed) continue;
                 bool sel = Find.WorldSelector.IsSelected(a);
-                float w = sel ? 4f : 2.5f;
-                Vector3 prevW = a.DrawPos; Vector2 prev = GenWorldUI.WorldToUIPosition(prevW);
-                Vector2 last = prev, before = prev;
-                bool shown = false;
-                for (int i = 0; i < a.path.Count; i++)
+                float w = sel ? 4f : 3f;
+                // the road through the tile centres, smoothed so it does not zig-zag across the hexes
+                var raw = new List<Vector3> { a.DrawPos };
+                foreach (int t in a.path) raw.Add(layer.GetTileCenter(t));
+                var pts = new List<Vector3>(raw.Count);
+                for (int i = 0; i < raw.Count; i++)
                 {
-                    var pw = layer.GetTileCenter(a.path[i]);
-                    var p = GenWorldUI.WorldToUIPosition(pw);
-                    if (Visible(pw) && Visible(prevW))
-                    {
-                        var col = i < a.MovesLeft ? bright : faint;
-                        Widgets.DrawLine(prev + new Vector2(1.5f, 1.5f), p + new Vector2(1.5f, 1.5f), shadow, w + 1f);
-                        Widgets.DrawLine(prev, p, col, w);
-                        // a chevron every few steps, pointing the way
-                        if (i % 4 == 2 && i < a.path.Count - 2) Head(prev, p, col, sel ? 14f : 10f);
-                        shown = true;
-                    }
-                    before = prev; prev = p; prevW = pw; last = p;
+                    if (i == 0 || i == raw.Count - 1) { pts.Add(raw[i]); continue; }
+                    int lo = Mathf.Max(0, i - 2), hi = Mathf.Min(raw.Count - 1, i + 2);
+                    var sum = Vector3.zero; for (int k = lo; k <= hi; k++) sum += raw[k];
+                    pts.Add(sum / (hi - lo + 1));
                 }
-                if (shown && Visible(prevW)) Head(before, last, a.path.Count <= a.MovesLeft ? bright : faint, sel ? 26f : 18f);
+                int moves = a.MovesLeft;
+                var scr = pts.Select(p => GenWorldUI.WorldToUIPosition(p)).ToList();
+                var vis = pts.Select(Visible).ToList();
+                // shadow first, then the line, so the shadow never crosses over the gold
+                for (int pass = 0; pass < 2; pass++)
+                    for (int i = 1; i < scr.Count; i++)
+                    {
+                        if (!vis[i] || !vis[i - 1]) continue;
+                        if (pass == 0) Widgets.DrawLine(scr[i - 1] + new Vector2(1.5f, 2f), scr[i] + new Vector2(1.5f, 2f), shadow, w + 1.5f);
+                        else Widgets.DrawLine(scr[i - 1], scr[i], i <= moves ? bright : faint, w);
+                    }
+                // chevrons at even spacing along the road, pointing the way
+                float gap = sel ? 70f : 90f, run = gap * 0.5f;
+                for (int i = 1; i < scr.Count; i++)
+                {
+                    if (!vis[i] || !vis[i - 1]) continue;
+                    var d = scr[i] - scr[i - 1]; float len = d.magnitude;
+                    if (len < 0.01f) continue;
+                    float pos = 0f;
+                    while (run + (len - pos) >= gap)
+                    {
+                        pos += gap - run; run = 0f;
+                        if (i == scr.Count - 1 && len - pos < gap * 0.6f) break;   // not too near the arrowhead
+                        var at = scr[i - 1] + d / len * pos;
+                        Head(at - d / len, at + d / len * 5f, i <= moves ? bright : faint, sel ? 13f : 11f);
+                    }
+                    run += len - pos;
+                }
+                int n = scr.Count - 1;
+                if (n >= 1 && vis[n])
+                {
+                    // the arrowhead: pointing along the last stretch of the road
+                    int back = n; while (back > 0 && (scr[n] - scr[back]).magnitude < 12f) back--;
+                    var to = scr[n] + (scr[n] - scr[back]).normalized * (sel ? 10f : 8f);
+                    Head(scr[back], to, n <= moves ? bright : faint, sel ? 28f : 22f);
+                }
             }
             GUI.color = Color.white;
         }

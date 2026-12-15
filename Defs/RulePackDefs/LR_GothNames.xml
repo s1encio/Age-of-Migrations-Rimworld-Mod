@@ -38,12 +38,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionGoth</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Kingdom of the Visigoths</li>
-      <li>r_name->Tervingi</li>
-      <li>r_name->Kingdom of Tolosa</li>
-      <li>r_name->Regnum Visigothorum</li>
-      <li>r_name->Gothic Foederati</li>
-      <li>r_name->Host of [hist]</li>
+      <li>r_name->Visigoths</li>
       <li>hist->Alaric</li><li>hist->Athaulf</li><li>hist->Wallia</li><li>hist->Theodoric</li><li>hist->Euric</li><li>hist->Fritigern</li>
     </rulesStrings></rulePack>
   </RulePackDef>

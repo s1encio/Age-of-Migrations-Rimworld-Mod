@@ -184,7 +184,8 @@ namespace AgeOfMigrations
             }
             if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);   // chosen again below, for a long road
             // enemy armies in or near its lands, that it can beat
-            var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f)
+            if (a.lostTurn >= c.turn - 1) { if (home != null && home.Tile.tileId != here) Go(a, home.Tile.tileId); return; }   // beaten: falls back to gather itself
+            var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f && o.foughtTurn < c.turn)
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
             if (hunt != null) { Go(a, hunt.At); return; }
             // the enemy city it is most likely to take, near enough; cities in the people's goal count for much more, and are sought further afield
@@ -261,6 +262,42 @@ namespace AgeOfMigrations
         }
 
         /// <summary>An army with no men left is gone; a people on the move that has lost its last warriors is scattered, and gone for good too.</summary>
+        /// <summary>The beaten army falls back a few tiles, away from the victor and towards its own lands.</summary>
+        public static void Retreat(WorldComponent_Campaign c, WorldObject_Army lose, WorldObject_Army win)
+        {
+            if (lose == null || lose.Destroyed) return;
+            lose.lostTurn = c.turn;
+            lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
+            if (lose.stance == ArmyStance.Encamped) lose.SetStance(ArmyStance.Normal);
+            // inside its own town: the walls shelter it
+            if (Find.WorldObjects.Settlements.Any(s => s.Tile.tileId == lose.At && s.Faction == lose.Faction)) return;
+            var layer = Find.WorldGrid.Surface;
+            var from = win != null && !win.Destroyed ? layer.GetTileCenter(win.At) : layer.GetTileCenter(lose.At);
+            int cur = lose.At;
+            var nb = new List<PlanetTile>();
+            var visited = new HashSet<int> { cur };
+            for (int step = 0; step < 3; step++)
+            {
+                layer.GetTileNeighbors(cur, nb);
+                int best = -1; float bestScore = float.MinValue;
+                foreach (var n in nb)
+                {
+                    int id = n.tileId;
+                    if (visited.Contains(id) || !Pathing.Passable(layer, id)) continue;
+                    if (AllArmies.Any(o => o != lose && o.At == id && o.Faction != lose.Faction)) continue;
+                    if (Find.WorldObjects.Settlements.Any(s => s.Tile.tileId == id && s.Faction != lose.Faction)) continue;
+                    float score = (layer.GetTileCenter(id) - from).magnitude / layer.AverageTileSize;
+                    if (Territory.OwnerOf(new PlanetTile(id, layer)) == lose.Faction) score += 1.5f;
+                    if (score > bestScore) { bestScore = score; best = id; }
+                }
+                if (best < 0) break;
+                visited.Add(best); cur = best;
+            }
+            if (cur == lose.At) return;
+            lose.at = cur; lose.Tile = new PlanetTile(cur, layer);
+            lose.animFrom = lose.animTo = -1; lose.animT = 0f;
+        }
+
         public static void Scatter(WorldComponent_Campaign c, WorldObject_Army a)
         {
             if (a == null || a.Destroyed) return;
@@ -290,9 +327,11 @@ namespace AgeOfMigrations
             if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
+            att.foughtTurn = def.foughtTurn = c.turn;
             bool gone = lose.units.Count == 0;
             string where = def.Label;
             if (gone) Scatter(c, lose);
+            else Retreat(c, lose, win);
             bool mine = att.Faction == c.ruled || def.Faction == c.ruled;
             string text = $"{win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})" + (gone ? ", which was destroyed." : ", which fell back with heavy losses.");
             if (mine)

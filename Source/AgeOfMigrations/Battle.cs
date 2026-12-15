@@ -324,7 +324,7 @@ namespace AgeOfMigrations
 
         internal void Go(Pawn p, IntVec3 c, LocomotionUrgency speed)
         {
-            if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c) return;
+            if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c && p.CurJob.locomotionUrgency == speed) return;   // the same order at another pace is a new order
             var job = JobMaker.MakeJob(JobDefOf.Goto, c);
             job.locomotionUrgency = speed;
             Take(p, job);

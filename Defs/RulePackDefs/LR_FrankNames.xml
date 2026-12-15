@@ -36,11 +36,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionFrank</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Salian Franks</li>
-      <li>r_name->Ripuarian Franks</li>
-      <li>r_name->Kingdom of the Franks</li>
-      <li>r_name->Sicambri</li>
-      <li>r_name->Host of [hist]</li>
+      <li>r_name->Franks</li>
       <li>hist->Merovech</li><li>hist->Childeric</li><li>hist->Chlodio</li><li>hist->Pharamond</li><li>hist->Marcomer</li><li>hist->Ragnachar</li>
     </rulesStrings></rulePack>
   </RulePackDef>

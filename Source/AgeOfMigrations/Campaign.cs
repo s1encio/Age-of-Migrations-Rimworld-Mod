@@ -775,8 +775,25 @@ namespace AgeOfMigrations
         private static World repaintedFor;
 
         /// <summary>Colours chosen for the map, applied to worlds made before they were chosen: Persia gold, the Huns brown.</summary>
+        /// <summary>Every people goes by its plain name, in old saves too.</summary>
+        public static readonly Dictionary<string, string> PlainNames = new Dictionary<string, string>
+        {
+            { "LR_WesternEmpire", "Western Roman Empire" }, { "LR_PlayerRomans", "Western Roman Empire" },
+            { "LR_EasternEmpire", "Eastern Roman Empire" }, { "LR_PlayerEastRomans", "Eastern Roman Empire" },
+            { "LR_Sassanids", "Sassanid Empire" }, { "LR_PlayerPersians", "Sassanid Empire" },
+            { "LR_Franks", "Franks" }, { "LR_PlayerFranks", "Franks" },
+            { "LR_Saxons", "Saxons" }, { "LR_PlayerSaxons", "Saxons" },
+            { "LR_Vandals", "Vandals" }, { "LR_PlayerBarbarians", "Vandals" },
+            { "LR_Visigoths", "Visigoths" }, { "LR_PlayerVisigoths", "Visigoths" },
+            { "LR_Ostrogoths", "Ostrogoths" }, { "LR_PlayerOstrogoths", "Ostrogoths" },
+            { "LR_Huns", "Huns" }, { "LR_PlayerHuns", "Huns" },
+            { "LR_PlayerFreemen", "Free Romans" },
+        };
+
         private static void FixColours()
         {
+            foreach (var f in Find.FactionManager.AllFactionsListForReading)
+                if (f?.def != null && PlainNames.TryGetValue(f.def.defName, out string nm) && f.Name != nm) f.Name = nm;
             foreach (var f in Find.FactionManager.AllFactionsListForReading)
             {
                 if (f.def.defName == "LR_Sassanids") f.color = new Color(0.95f, 0.8f, 0.18f);

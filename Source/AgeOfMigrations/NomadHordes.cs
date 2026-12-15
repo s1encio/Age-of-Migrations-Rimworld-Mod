@@ -81,7 +81,6 @@ namespace AgeOfMigrations
             foreach (var a in CampaignAI.AllArmies.Where(x => x.Faction == f && x.IsHorde).ToList())
             {
                 st.gold += 40 + a.horde.level * 10;
-                foreach (var u in a.units) if (u.men < u.def.men) u.men = Mathf.Min(u.def.men, u.men + Mathf.Max(1, Mathf.CeilToInt(u.def.men * 0.15f)));
                 if (a.units.Count < WorldObject_Army.MaxUnits && st.gold >= 260)
                 {
                     var pool = c.UnitsFor(f).Where(u => u.requiresTech.NullOrEmpty() && u.barracksTier <= 1).ToList();

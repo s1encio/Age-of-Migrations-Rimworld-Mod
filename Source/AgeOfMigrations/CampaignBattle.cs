@@ -103,7 +103,9 @@ namespace AgeOfMigrations
             var b = new BattleSetup { scale = 1f, mapSize = p.Assault ? 250 : 200 };
             if (p.Assault)
             {
-                b.siege = Siege.Walled(c, p.town);
+                // the assault is always fought at the town itself: its walls, or the palisade of a camp
+                b.siege = true;
+                b.camp = !Siege.Walled(c, p.town);
                 b.persianTown = WorldComponent_Campaign.CultureOf(p.town.Faction?.def) == "Persian";
                 b.rams = Mathf.Min(4, a.rams); b.onagers = Mathf.Min(4, a.onagers);
             }
@@ -234,11 +236,14 @@ namespace AgeOfMigrations
                 }
                 else
                 {
-                    foreach (var l in losers.Where(x => !x.Destroyed))
+                    foreach (var x in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed)) x.foughtTurn = c.turn;
+                    var victor = winners.FirstOrDefault(x => !x.Destroyed);
+                    foreach (var l in losers.Where(x => !x.Destroyed).ToList())
                     {
                         if (l.siegeOf != null) Siege.Lift(l);
                         l.path.Clear(); l.destination = -1; l.movesLeft = 0;
                         if (l.units.Count == 0) CampaignAI.Scatter(c, l);
+                        else CampaignAI.Retreat(c, l, victor);
                     }
                     var win = winners.FirstOrDefault(); var lose = losers.FirstOrDefault();
                     text = $"{win?.Label} ({win?.Faction?.Name}) defeated {lose?.Label} ({lose?.Faction?.Name}).";

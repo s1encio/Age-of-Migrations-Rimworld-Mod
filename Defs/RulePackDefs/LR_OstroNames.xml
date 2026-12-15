@@ -36,11 +36,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionOstro</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Ostrogoths</li>
-      <li>r_name->Greutungi</li>
-      <li>r_name->House of the Amals</li>
-      <li>r_name->Goths of Pannonia</li>
-      <li>r_name->Host of [hist]</li>
+      <li>r_name->Ostrogoths</li>
       <li>hist->Ermanaric</li><li>hist->Valamir</li><li>hist->Theodemir</li><li>hist->Vidimir</li><li>hist->Hunimund</li><li>hist->Vithimiris</li>
     </rulesStrings></rulePack>
   </RulePackDef>

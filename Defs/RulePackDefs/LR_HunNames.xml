@@ -42,11 +42,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionHun</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Hunnic Empire</li>
-      <li>r_name->Horde of [hist]</li>
-      <li>r_name->Royal Scythians</li>
-      <li>r_name->Huns of Pannonia</li>
-      <li>r_name->[tribe] Huns</li>
+      <li>r_name->Huns</li>
       <li>hist->Attila</li><li>hist->Bleda</li><li>hist->Rugila</li><li>hist->Uldin</li><li>hist->Balamber</li><li>hist->Mundzuk</li>
       <li>tribe->Akatzir</li><li>tribe->Kutrigur</li><li>tribe->Utigur</li><li>tribe->Onogur</li><li>tribe->Saragur</li><li>tribe->Sabir</li><li>tribe->Amilzur</li><li>tribe->Itimar</li><li>tribe->Tonosur</li><li>tribe->Bassik</li><li>tribe->Kidar</li><li>tribe->Sadag</li>
     </rulesStrings></rulePack>

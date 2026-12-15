@@ -33,25 +33,13 @@
   <RulePackDef>
     <defName>LR_NamerFactionWest</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Western Roman Empire</li>
-      <li>r_name->Pars Occidentis</li>
-      <li>r_name->Praetorian Prefecture of Gaul</li>
-      <li>r_name->Praetorian Prefecture of Italy</li>
-      <li>r_name->Diocese of Hispania</li>
-      <li>r_name->Diocese of Africa</li>
-      <li>r_name->Imperium Occidentale</li>
+      <li>r_name->Western Roman Empire</li>
     </rulesStrings></rulePack>
   </RulePackDef>
   <RulePackDef>
     <defName>LR_NamerFactionEast</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Eastern Roman Empire</li>
-      <li>r_name->Pars Orientis</li>
-      <li>r_name->Praetorian Prefecture of the East</li>
-      <li>r_name->Praetorian Prefecture of Illyricum</li>
-      <li>r_name->Diocese of Thrace</li>
-      <li>r_name->Diocese of Egypt</li>
-      <li>r_name->Imperium Orientale</li>
+      <li>r_name->Eastern Roman Empire</li>
     </rulesStrings></rulePack>
   </RulePackDef>
   <RulePackDef>

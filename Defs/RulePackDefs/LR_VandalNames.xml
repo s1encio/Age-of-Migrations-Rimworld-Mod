@@ -45,12 +45,7 @@
   <RulePackDef>
     <defName>LR_NamerFactionVandal</defName>
     <rulePack><rulesStrings>
-      <li>r_name(p=3)->Kingdom of the Vandals</li>
-      <li>r_name->Hasding Vandals</li>
-      <li>r_name->Siling Vandals</li>
-      <li>r_name->Vandals and Alans</li>
-      <li>r_name->Regnum Vandalorum et Alanorum</li>
-      <li>r_name->Host of [hist]</li>
+      <li>r_name->Vandals</li>
       <li>hist->Gaiseric</li><li>hist->Gunderic</li><li>hist->Godigisel</li><li>hist->Huneric</li><li>hist->Thrasamund</li>
     </rulesStrings></rulePack>
   </RulePackDef>
