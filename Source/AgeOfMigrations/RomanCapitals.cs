@@ -145,7 +145,9 @@ namespace AgeOfMigrations
     public static class Patch_Settlement_SetFaction
     {
         private static readonly FieldInfo cached = AccessTools.Field(typeof(Settlement), "cachedMat");
-        private static readonly MethodInfo allDirty = AccessTools.GetDeclaredMethods(typeof(WorldRenderer)).FirstOrDefault(m => m.Name == "SetAllLayersDirty" && m.GetParameters().Length == 0);
+        // only the layer that draws the world objects is redrawn (redrawing every layer of the world rebuilds the whole
+        // planet: the "generating" screen)
+        private static List<MethodInfo> objectLayers;
 
         public static void Postfix(WorldObject __instance)
         {
@@ -153,8 +155,17 @@ namespace AgeOfMigrations
             try
             {
                 cached?.SetValue(s, null);
-                if (Find.World?.renderer != null) allDirty?.Invoke(Find.World.renderer, null);
                 Territory.Invalidate();
+                var surface = Find.WorldGrid?.Surface;
+                if (surface == null || Current.ProgramState != ProgramState.Playing) return;
+                if (objectLayers == null)
+                {
+                    var setDirty = AccessTools.GetDeclaredMethods(surface.GetType()).Concat(AccessTools.GetDeclaredMethods(typeof(PlanetLayer)))
+                        .FirstOrDefault(m => m.Name == "SetDirty" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
+                    objectLayers = setDirty == null ? new List<MethodInfo>() : GenTypes.AllSubclassesNonAbstract(typeof(WorldDrawLayer))
+                        .Where(t => t.Name.Contains("WorldObjects")).Select(t => setDirty.MakeGenericMethod(t)).ToList();
+                }
+                foreach (var m in objectLayers) m.Invoke(surface, null);
             }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] icon refresh: " + e.Message, 77921); }
         }

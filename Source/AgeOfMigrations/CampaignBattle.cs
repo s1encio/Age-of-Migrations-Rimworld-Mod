@@ -20,6 +20,7 @@ namespace AgeOfMigrations
         public WorldObject_Army attacker;
         public List<WorldObject_Army> defenders = new List<WorldObject_Army>();
         public Settlement town;                     // an assault on this town
+        public Dictionary<WorldObject_Army, int> menBefore = new Dictionary<WorldObject_Army, int>();   // the men each army took into the battle
         public Holding garrison;                    // your garrison fights in it
         public BattleSetup setup;
         public List<(BattleSlot slot, WorldObject_Army army, Holding holding)> slots = new List<(BattleSlot, WorldObject_Army, Holding)>();
@@ -100,6 +101,7 @@ namespace AgeOfMigrations
         {
             var c = WorldComponent_Campaign.Get;
             var a = p.attacker;
+            foreach (var x in p.defenders.Concat(new[] { a }).Where(x => x != null)) p.menBefore[x] = x.units.Sum(u => u.men);
             var b = new BattleSetup { scale = 1f, mapSize = p.Assault ? 250 : 200 };
             if (p.Assault)
             {
@@ -242,6 +244,8 @@ namespace AgeOfMigrations
                     {
                         if (l.siegeOf != null) Siege.Lift(l);
                         l.path.Clear(); l.destination = -1; l.movesLeft = 0;
+                        // fewer than three in ten of the men it brought: the army is broken and gone
+                        if (p.menBefore.TryGetValue(l, out int before) && l.units.Sum(u => u.men) < before * 0.3f) l.units.Clear();
                         if (l.units.Count == 0) CampaignAI.Scatter(c, l);
                         else CampaignAI.Retreat(c, l, victor);
                     }

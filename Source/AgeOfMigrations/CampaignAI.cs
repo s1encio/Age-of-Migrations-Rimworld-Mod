@@ -125,7 +125,9 @@ namespace AgeOfMigrations
                 // how many armies a people can keep in the field: more with more towns and barracks, more in war
                 bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
                 bool warlike = !(f.def.defName == "LR_WesternEmpire" || f.def.defName == "LR_EasternEmpire" || f.def.defName == "LR_Sassanids");
-                int cap = Mathf.Clamp(3 + towns.Count / 3 + barracks / 3 + (atWar ? 1 : 0), 3, 12);
+                // no limit on armies: gold and upkeep are the only bounds. 'want' is how many it aims to keep in peacetime,
+                // so that it spends on its towns rather than on ever more armies when all is quiet
+                int want = 3 + towns.Count / 3 + barracks / 3;
                 // first, the armies already in the field are brought up to strength: new battalions join those near home
                 foreach (var a in mine.Where(x => x.units.Count < WorldObject_Army.MaxUnits && x.siegeOf == null).OrderBy(x => x.units.Count))
                 {
@@ -142,7 +144,7 @@ namespace AgeOfMigrations
                         st.gold -= 100;
                     }
                 }
-                if (mine.Count < cap && st.gold >= 400 && c.turn - st.lastRecruit >= 2 && (atWar || warlike || mine.Count < 3))
+                if (st.gold >= 400 && c.turn - st.lastRecruit >= 1 && (atWar || mine.Count < want || (warlike && st.gold >= 900)))
                 {
                     // raise it where it is needed: the town nearest an enemy
                     var goal = AIGoals.Current(st);
@@ -158,7 +160,7 @@ namespace AgeOfMigrations
                             Messages.Message($"The {f.Name} raise a new army at {home.Name}.", raised, MessageTypeDefOf.NeutralEvent, false);
                     }
                 }
-                try { AITowns.Turn(c, f, st, towns, atWar, AllArmies.Count(a => a.Faction == f), cap); }
+                try { AITowns.Turn(c, f, st, towns, atWar, AllArmies.Count(a => a.Faction == f), atWar ? int.MaxValue : want); }
                 catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI building: " + e, 77603); }
                 if (st.gold < -500) { var weakest = mine.OrderBy(a => a.Strength).FirstOrDefault(); if (weakest != null) { weakest.Destroy(); st.gold += 300; } }
             }
@@ -383,10 +385,12 @@ namespace AgeOfMigrations
         /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
         public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
         {
+            int attBefore = att.units.Sum(u => u.men), defBefore = def.units.Sum(u => u.men);
             if (CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
             float home = Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f;
             float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * def.StanceDefence * Rand.Range(0.8f, 1.2f);
             var win = sa >= sd ? att : def; var lose = win == att ? def : att;
+            int loseBefore = lose == att ? attBefore : defBefore;
             float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
             WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.General.LossFactor);
             WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.General.LossFactor);
@@ -394,6 +398,7 @@ namespace AgeOfMigrations
             if (win.Faction == c.ruled) { c.treasury += win.General.Plunder; c.Book(win.General.Plunder, "Plunder after the battle"); }
             if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
+            if (lose.units.Sum(u => u.men) < loseBefore * 0.3f) lose.units.Clear();     // too few left to hold together: the army is gone
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
             att.foughtTurn = def.foughtTurn = c.turn;
             bool gone = lose.units.Count == 0;
