@@ -153,12 +153,44 @@ namespace AgeOfMigrations
     // =====================================================================================================================
     public static class Siege
     {
+        public const int MaxRams = 2, MaxOnagers = 4;
+        public const int Starving = 5;       // turns from the end of the food to the end of the garrison
+
+        /// <summary>How many turns a besieged town has food for (3, more with granaries).</summary>
         public static int Supplies(WorldComponent_Campaign c, Settlement s)
         {
-            int n = GameComponent_RomanCapitals.IsCapital(s, out _) ? 10 : SettlementKinds.TryGet(s, out bool camp, out _) && camp ? 3 : 6;
+            int n = 3;
             var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
-            if (h != null) n += h.Built.Count(b => b.chain == "Granary") * 2 + h.level / 2;
+            if (h != null) n += h.Built.Count(b => b.chain == "Granary");
             return n;
+        }
+
+        /// <summary>The whole life of a besieged town: food, then hunger until the last of its defenders is gone (8 turns).</summary>
+        public static int Life(WorldComponent_Campaign c, Settlement s) => Supplies(c, s) + Starving;
+
+        public static int TurnsBesieged(Settlement s) =>
+            CampaignAI.AllArmies.Where(a => a.siegeOf == s && !a.Destroyed).Select(a => a.siegeTurns).DefaultIfEmpty(0).Max();
+
+        /// <summary>How much of its strength a town has left under siege: all of it while the food lasts, then less every
+        /// turn, nothing at the end.</summary>
+        public static float Hunger(WorldComponent_Campaign c, Settlement s)
+        {
+            if (s == null) return 1f;
+            int t = TurnsBesieged(s), food = Supplies(c, s);
+            if (t <= food) return 1f;
+            return Mathf.Clamp01(1f - (t - food) / (float)Starving);
+        }
+
+        public static bool CanAnnex(WorldComponent_Campaign c, WorldObject_Army a) => a.siegeOf != null && a.siegeTurns >= Life(c, a.siegeOf);
+
+        /// <summary>The garrison has died out: the besiegers march in without a fight.</summary>
+        public static void Annex(WorldComponent_Campaign c, WorldObject_Army a)
+        {
+            var s = a.siegeOf;
+            if (s == null) return;
+            foreach (var d in CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && !x.Destroyed).ToList())
+            { d.units.Clear(); CampaignAI.Scatter(c, d); }
+            Take(c, a, s, 0f, "annexed after its garrison starved");
         }
 
         public static bool Walled(WorldComponent_Campaign c, Settlement s)
@@ -177,8 +209,7 @@ namespace AgeOfMigrations
         public static float Defence(WorldComponent_Campaign c, WorldObject_Army a)
         {
             if (a.siegeOf == null) return 1f;
-            float d = CampaignAI.Defence(c, a.siegeOf) * (1f - a.wallDamage);
-            if (SuppliesLeft(c, a) <= 0) d *= 0.6f;
+            float d = CampaignAI.Defence(c, a.siegeOf) * (1f - a.wallDamage);     // hunger is counted in CampaignAI.Defence
             return Mathf.Max(1f, d);
         }
 
@@ -196,9 +227,9 @@ namespace AgeOfMigrations
             a.siegeOf = s; a.siegeTurns = 0; a.wallDamage = 0f; a.buildProgress = 0;
             a.path.Clear(); a.destination = -1; a.movesLeft = 0;
             if (a.Faction == c.ruled)
-                Messages.Message($"{a.Label} lays siege to {s.Name}. Build rams or onagers to assault, or starve them out ({Supplies(c, s)} turns of food).", MessageTypeDefOf.NeutralEvent, false);
+                Messages.Message($"{a.Label} lays siege to {s.Name}. Build rams or onagers to assault, or starve them out: food for {Supplies(c, s)} turns, then hunger; after {Life(c, s)} turns the garrison is gone and you can annex the town.", MessageTypeDefOf.NeutralEvent, false);
             else if (s.Faction == c.ruled)
-                Find.LetterStack.ReceiveLetter("Siege of " + s.Name, $"{a.Label} of the {a.Faction.Name} has laid siege to {s.Name}. The town has food for {Supplies(c, s)} turns. Send an army to break the siege.", LetterDefOf.ThreatBig, s);
+                Find.LetterStack.ReceiveLetter("Siege of " + s.Name, $"{a.Label} of the {a.Faction.Name} has laid siege to {s.Name}. The town has food for {Supplies(c, s)} turns; then its garrison starves, and after {Life(c, s)} turns the town falls. Send an army to break the siege.", LetterDefOf.ThreatBig, s);
         }
 
         public static void Lift(WorldObject_Army a) { a.siegeOf = null; a.siegeTurns = 0; a.wallDamage = 0f; a.buildRams = a.buildOnagers = 0; a.buildProgress = 0; }
@@ -306,17 +337,29 @@ namespace AgeOfMigrations
                     else if (a.buildOnagers > 0) { a.buildOnagers--; a.onagers++; }
                     else break;
                 }
+                a.buildRams = Mathf.Min(a.buildRams, Mathf.Max(0, MaxRams - a.rams));
+                a.buildOnagers = Mathf.Min(a.buildOnagers, Mathf.Max(0, MaxOnagers - a.onagers));
                 a.buildProgress = 0;
                 if (a.onagers > 0) a.wallDamage = Mathf.Min(0.6f, a.wallDamage + 0.07f * a.onagers);
-                int left = SuppliesLeft(c, a);
-                if (s.Faction == c.ruled)
+                int left = SuppliesLeft(c, a), life = Life(c, s) - a.siegeTurns;
+                // the food is gone: the garrison and the armies shut in with it waste away, a fifth of their first strength a turn
+                if (left < 0)
                 {
-                    var h = c.HoldingOf(s);
-                    if (left <= 0 && h != null) foreach (var u in h.garrison) u.men = Mathf.Max(1, u.men - Mathf.CeilToInt(u.men * 0.12f));
-                    report.Add(left > 0 ? $"{s.Name} is besieged: food for {left} more turn(s)." : $"{s.Name} is starving!");
+                    var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
+                    if (h != null) foreach (var u in h.garrison) u.men = Mathf.Max(0, u.men - Mathf.CeilToInt(u.def.men / (float)Starving));
+                    if (h != null) h.garrison.RemoveAll(u => u.men <= 0);
+                    foreach (var d in CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && !x.Destroyed).ToList())
+                    {
+                        foreach (var u in d.units) u.men = Mathf.Max(0, u.men - Mathf.CeilToInt(u.def.men / (float)Starving));
+                        d.units.RemoveAll(u => u.men <= 0);
+                        if (d.units.Count == 0) CampaignAI.Scatter(c, d);
+                    }
                 }
-                else if (a.Faction == c.ruled) report.Add(left > 0 ? $"Siege of {s.Name}: they have food for {left} more turn(s)." : $"{s.Name} is starving.");
-                if (left <= -2) Take(c, a, s, 0f, "starved into surrender");
+                string state = left > 0 ? $"food for {left} more turn(s)" : life > 0 ? $"starving: the garrison will be gone in {life} turn(s)" : "the garrison is gone";
+                if (s.Faction == c.ruled) report.Add($"{s.Name} is besieged: {state}.");
+                else if (a.Faction == c.ruled) report.Add(life > 0 ? $"Siege of {s.Name}: {state}." : $"Siege of {s.Name}: the garrison is gone. You can annex the town.");
+                // the end: the besiegers of the AI march in; you choose when to annex
+                if (life <= 0 && a.Faction != c.ruled) Annex(c, a);
             }
         }
     }
@@ -345,8 +388,9 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small; GUI.color = Bronze;
             int left = Siege.SuppliesLeft(c, a);
             float pow = Siege.Power(c, a), def = Siege.Defence(c, a);
+            int life = Siege.Life(c, s) - a.siegeTurns;
             Widgets.Label(new Rect(inner.x, inner.y + 28f, 520f, 22f),
-                $"Turn {a.siegeTurns}   ·   " + (left > 0 ? $"their food lasts {left} more turn(s)" : left > -2 ? "they are starving" : "they will surrender") +
+                $"Turn {a.siegeTurns}   ·   " + (left > 0 ? $"their food lasts {left} more turn(s)" : life > 0 ? $"starving: garrison gone in {life} turn(s)" : "the garrison is gone") +
                 $"   ·   walls {Mathf.RoundToInt(a.wallDamage * 100)}% broken   ·   {(Siege.Walled(c, s) ? "walled" : "no walls")}");
             GUI.color = Color.white;
             float odds = pow / def;
@@ -370,8 +414,8 @@ namespace AgeOfMigrations
                 TooltipHandler.TipRegion(er, tip);
                 x += 74f;
             }
-            Equip(RamTex, "Rams", a.rams, a.buildRams, "Rams break the gates: +20% assault strength each (up to three). Spent in the assault.", ref ex);
-            Equip(OnagerTex, "Onagers", a.onagers, a.buildOnagers, "Onagers batter the walls every turn (−7% defence each) and shoot in battle (+8% strength each). They stay with the army.", ref ex);
+            Equip(RamTex, "Rams", a.rams, a.buildRams, $"Rams break the gates: +20% assault strength each. At most {Siege.MaxRams}. Spent in the assault.", ref ex);
+            Equip(OnagerTex, "Onagers", a.onagers, a.buildOnagers, $"Onagers batter the walls every turn (−7% defence each) and shoot in battle (+8% strength each). At most {Siege.MaxOnagers}. They stay with the army.", ref ex);
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
             int per = a.General.BuildPoints;
             bool canBuild = a.builtTurn != c.turn;
@@ -383,15 +427,25 @@ namespace AgeOfMigrations
             if (!mine) return;
             float bx = inner.xMax - 360f, by = inner.yMax - 30f;
             var rr = new Rect(bx, by, 84f, 30f); var orr = new Rect(bx + 90f, by, 96f, 30f);
-            if (Widgets.ButtonText(rr, "+ Ram", true, true, canBuild) && canBuild)
+            bool ramOk = canBuild && a.rams < Siege.MaxRams, onaOk = canBuild && a.onagers < Siege.MaxOnagers;
+            if (Widgets.ButtonText(rr, "+ Ram", true, true, ramOk) && ramOk)
             { a.rams++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds a battering ram.", MessageTypeDefOf.SilentInput, false); }
-            if (Widgets.ButtonText(orr, "+ Onager", true, true, canBuild) && canBuild)
+            if (Widgets.ButtonText(orr, "+ Onager", true, true, onaOk) && onaOk)
             { a.onagers++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds an onager.", MessageTypeDefOf.SilentInput, false); }
-            if (!canBuild) { TooltipHandler.TipRegion(rr, "One engine a turn: build another next turn."); TooltipHandler.TipRegion(orr, "One engine a turn: build another next turn."); }
-            bool can = Siege.CanAssault(c, a, out string why);
+            TooltipHandler.TipRegion(rr, a.rams >= Siege.MaxRams ? $"At most {Siege.MaxRams} rams." : !canBuild ? "One engine a turn: build another next turn." : "Build a battering ram.");
+            TooltipHandler.TipRegion(orr, a.onagers >= Siege.MaxOnagers ? $"At most {Siege.MaxOnagers} onagers." : !canBuild ? "One engine a turn: build another next turn." : "Build an onager.");
             var ar = new Rect(bx + 192f, by, 84f, 30f);
-            if (Widgets.ButtonText(ar, "Assault", true, true, can) && can) Siege.Assault(c, a);
-            TooltipHandler.TipRegion(ar, can ? "Storm the town now." : why);
+            if (Siege.CanAnnex(c, a))
+            {
+                if (Widgets.ButtonText(ar, "Annex")) Siege.Annex(c, a);
+                TooltipHandler.TipRegion(ar, "The garrison has starved: march in without a fight.");
+            }
+            else
+            {
+                bool can = Siege.CanAssault(c, a, out string why);
+                if (Widgets.ButtonText(ar, "Assault", true, true, can) && can) Siege.Assault(c, a);
+                TooltipHandler.TipRegion(ar, can ? "Storm the town now, or keep the siege and starve them out." : why);
+            }
             if (Widgets.ButtonText(new Rect(bx + 282f, by, 78f, 30f), "Lift")) Siege.Lift(a);
         }
     }

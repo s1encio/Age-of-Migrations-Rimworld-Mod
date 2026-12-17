@@ -323,9 +323,9 @@ namespace AgeOfMigrations
                             ("Constantinopolis (capital)", (Action)(() => { setup.persianTown = false; setup.capital = "East"; })),
                             ("Ctesiphon (capital)", (Action)(() => { setup.persianTown = true; setup.capital = "Persian"; })) });
                 Choice(new Rect(inner.x + 2 * (w4 + 8f), by - 62f, w4, 54f), "Battering rams", setup.rams == 0 ? "None" : setup.rams + (setup.rams == 1 ? " ram" : " rams"),
-                    Enumerable.Range(0, 5).Select(n => (n == 0 ? "None" : n + (n == 1 ? " ram" : " rams"), (Action)(() => setup.rams = n))));
+                    Enumerable.Range(0, Siege.MaxRams + 1).Select(n => (n == 0 ? "None" : n + (n == 1 ? " ram" : " rams"), (Action)(() => setup.rams = n))));
                 Choice(new Rect(inner.x + 3 * (w4 + 8f), by - 62f, w4, 54f), "Onagers", setup.onagers == 0 ? "None" : setup.onagers + (setup.onagers == 1 ? " onager" : " onagers"),
-                    Enumerable.Range(0, 5).Select(n => (n == 0 ? "None" : n + (n == 1 ? " onager" : " onagers"), (Action)(() => setup.onagers = n))));
+                    Enumerable.Range(0, Siege.MaxOnagers + 1).Select(n => (n == 0 ? "None" : n + (n == 1 ? " onager" : " onagers"), (Action)(() => setup.onagers = n))));
             }
             GUI.color = Bronze; Widgets.DrawLineHorizontal(inner.x, by - 8f, inner.width); GUI.color = Color.white;
             Choice(new Rect(inner.x, by, w4, 54f), "Battlefield", Biomes.First(b => b.def == setup.biome).label,
@@ -429,6 +429,13 @@ namespace AgeOfMigrations
         public int nextId, startTick;
         public bool siege;
         public int wallZ, gateX, breachX, townX0, townX1, townZ1;
+        // a siege is won by the attackers when they hold the heart of the town long enough, or destroy the garrison;
+        // by the defenders when the time runs out and they still have an army
+        public IntVec3 zone = IntVec3.Invalid;
+        public int capture;
+        public const int SiegeLimit = 36000, CaptureNeed = 2700;
+        public const float ZoneRadius = 6.9f;
+        public int TimeLeft => Mathf.Max(0, SiegeLimit - (Tick - startTick));
         public bool persianTown;
         public Building gate;
         public List<Onager> onagers = new List<Onager>();
@@ -490,6 +497,7 @@ namespace AgeOfMigrations
             Scribe_References.Look(ref gate, "gate");
             Scribe_Collections.Look(ref onagers, "onagers", LookMode.Deep);
             Scribe_Collections.Look(ref rams, "rams", LookMode.Deep);
+            Scribe_Values.Look(ref zone, "zone", IntVec3.Invalid); Scribe_Values.Look(ref capture, "capture");
             Scribe_Values.Look(ref townX0, "townX0"); Scribe_Values.Look(ref townX1, "townX1"); Scribe_Values.Look(ref townZ1, "townZ1");
             Scribe_Values.Look(ref persianTown, "persianTown");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -572,7 +580,7 @@ namespace AgeOfMigrations
         public void BeginCampaign(BattleSetup b, Map map)
         {
             units = new List<BattleUnit>(); nextId = 0; over = false; won = false; lookup = null;
-            onagers = new List<Onager>(); rams = new List<SiegeRam>(); shots = new List<Shot>(); gate = null; siege = false;
+            onagers = new List<Onager>(); rams = new List<SiegeRam>(); shots = new List<Shot>(); gate = null; siege = false; zone = IntVec3.Invalid; capture = 0;
             try { Begin(b, map); }
             catch (Exception e) { Log.Error("[Age of Migrations] setting up the campaign battle failed: " + e); }
         }
@@ -635,6 +643,18 @@ namespace AgeOfMigrations
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
                 if (b.capital == null || !SiegeBattle.BuildCapital(this, map, owner, b.capital))
                     SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
+                // the heart of the town: the open square nearest its middle
+                capture = 0;
+                var heart = new IntVec3((townX0 + townX1) / 2, 0, (wallZ + townZ1) / 2);
+                zone = IntVec3.Invalid;
+                for (int i = 0; i < GenRadial.NumCellsInRadius(30f); i++)
+                {
+                    var c = heart + GenRadial.RadialPattern[i];
+                    if (!c.InBounds(map) || !c.Standable(map)) continue;
+                    int open = GenRadial.RadialCellsAround(c, 3f, true).Count(x => x.InBounds(map) && x.Standable(map));
+                    if (open >= 24) { zone = c; break; }
+                }
+                if (!zone.IsValid) zone = heart;
             }
             int wallArchers = 0, wallFoot = 0, wallReserve = 0;
 
@@ -806,8 +826,8 @@ namespace AgeOfMigrations
             if (playerPawns.Count > 0) CameraJumper.TryJump(playerPawns[0]);
             Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
             if (siege) Messages.Message(playerAttacks
-                    ? "The town lies behind its walls to the north. Select an infantry unit and right-click a battering ram to put them to it, then right-click the enemy (or the gate) to push it to the gate. Onagers shoot at will; select one and right-click the wall or an enemy unit to give it a mark."
-                    : "You hold the town. Your archers stand on the wall walk; keep your foot back from the gate and meet the enemy where he breaks in.", MessageTypeDefOf.NeutralEvent, false);
+                    ? "The town lies behind its walls to the north. Take the square in its heart (the golden ring) and hold it with no defender in it, or destroy the garrison, before the time runs out. Put infantry to a battering ram by right-clicking it, then right-click the gate to push it there. Onagers shoot at will; select one and right-click the wall or an enemy to give it a mark."
+                    : "You hold the town. Keep the enemy out of the square in its heart (the golden ring) until the time runs out, and keep your army alive. Your archers stand on the wall walk; your foot stands to the walls and the gate.", MessageTypeDefOf.NeutralEvent, false);
             else Messages.Message("Your army stands on the " + (playerAttacks ? "western" : "eastern") + " edge of the field. Click a unit (or its card) to select it, "
                 + "right-click the ground to march there in formation, right-click an enemy to attack it. Space pauses.", MessageTypeDefOf.NeutralEvent, false);
         }
@@ -829,10 +849,45 @@ namespace AgeOfMigrations
                 if (siege) SiegeBattle.Tick(this, map);
             }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle: " + e, 77311); }
-            if (over || t % 60 != 30 || t - startTick < 120) return;
+            if (over || t - startTick < 120) return;
+            if (siege && zone.IsValid && t % 30 == 0) SiegeClock(map);
+            if (over || t % 60 != 30) return;
             bool weBroken = units.Where(u => u.side == PlayerSide).All(u => u.Broken);
             bool theyBroken = units.Where(u => u.side != PlayerSide).All(u => u.Broken);
             if (weBroken || theyBroken) Finish(!weBroken);
+        }
+
+        /// <summary>The attackers in the heart of the town, with no defender among them, take it bit by bit; the defenders
+        /// win it back faster. When the time is up, a garrison that still stands has held the town.</summary>
+        private void SiegeClock(Map map)
+        {
+            int att = 0, def = 0;
+            foreach (var u in units)
+            {
+                if (u.Gone || u.routing || u.IsEngine) continue;
+                foreach (var p in u.Alive)
+                    if (p.Spawned && p.Position.InHorDistOf(zone, ZoneRadius)) { if (u.side == 0) att++; else def++; }
+            }
+            if (att > 0 && def == 0) capture = Mathf.Min(CaptureNeed, capture + 30);
+            else if (def > 0 && att == 0) capture = Mathf.Max(0, capture - 60);
+            if (capture >= CaptureNeed)
+            {
+                Messages.Message("The attackers hold the heart of the town: it has fallen.", MessageTypeDefOf.NeutralEvent, false);
+                Finish(playerAttacks);
+                return;
+            }
+            if (TimeLeft <= 0 && units.Any(u => u.side == 1 && !u.Gone))
+            {
+                Messages.Message("The time is up and the garrison still stands: the town has held.", MessageTypeDefOf.NeutralEvent, false);
+                Finish(!playerAttacks);
+            }
+        }
+
+        public override void GameComponentUpdate()
+        {
+            if (!active || !siege || !zone.IsValid || Find.CurrentMap == null || WorldRendererUtility.WorldRendered) return;
+            var col = capture > 0 ? Color.Lerp(new Color(1f, 0.85f, 0.35f), new Color(0.95f, 0.35f, 0.25f), capture / (float)CaptureNeed) : new Color(1f, 0.85f, 0.35f);
+            GenDraw.DrawFieldEdges(GenRadial.RadialCellsAround(zone, ZoneRadius, true).Where(c => c.InBounds(Find.CurrentMap)).ToList(), col);
         }
     }
 

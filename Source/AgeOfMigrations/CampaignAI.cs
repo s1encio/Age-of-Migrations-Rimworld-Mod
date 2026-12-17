@@ -56,7 +56,7 @@ namespace AgeOfMigrations
             float d = WorldComponent_Campaign.DefenseOf(s);
             var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
             if (h != null) d += h.Defense * 60f + h.garrison.Sum(u => u.Strength);
-            return d;
+            return d * Siege.Hunger(c, s);      // a starving town has fewer men to man its walls
         }
 
         // ---------------------------------------------------------------- at the start of a campaign
@@ -146,6 +146,7 @@ namespace AgeOfMigrations
         {
             foreach (var a in AllArmies.Where(x => x.Faction == f).ToList())
             {
+                if (a.Destroyed) continue;          // merged into another army this turn
                 a.movesLeft = a.Speed;
                 float refill = a.stance == ArmyStance.Encamped ? 0.25f : Territory.OwnerOf(a.AtTile) == a.Faction ? 0.15f : 0f;
                 if (refill > 0f)
@@ -162,10 +163,18 @@ namespace AgeOfMigrations
             if (a.siegeOf != null)
             {
                 float odds = Siege.Power(c, a) / Siege.Defence(c, a);
-                if (!Siege.CanAssault(c, a, out _)) { if (a.buildRams + a.rams < 2) a.buildRams = 2 - a.rams; return; }
-                if (odds >= 1.15f || (Siege.SuppliesLeft(c, a) <= 0 && odds >= 0.7f)) { Siege.Assault(c, a); return; }
-                if (odds < 0.3f && a.siegeTurns > 4) { Siege.Lift(a); }
-                else { if (a.onagers < 2 && a.buildOnagers == 0 && a.siegeTurns >= 1) a.buildOnagers = 1; return; }
+                if (Siege.CanAnnex(c, a)) { Siege.Annex(c, a); return; }
+                // a relieving army close by and stronger than the besiegers: give up the siege and meet it or fall back
+                var relief = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && o.siegeOf == null && Dist(here, o.At) < 6f).OrderBy(o => Dist(here, o.At)).FirstOrDefault();
+                if (relief != null && relief.Strength > a.Strength * 1.2f) { Siege.Lift(a); }
+                else
+                {
+                    if (a.rams + a.buildRams < Siege.MaxRams) a.buildRams = Siege.MaxRams - a.rams;
+                    else if (a.onagers + a.buildOnagers < Siege.MaxOnagers && a.siegeTurns >= 1) a.buildOnagers++;
+                    // storm when the odds are good; otherwise let hunger do the work
+                    if (Siege.CanAssault(c, a, out _) && (odds >= 1.25f || (Siege.SuppliesLeft(c, a) <= 0 && odds >= 0.9f))) { Siege.Assault(c, a); return; }
+                    return;
+                }
             }
             float full = a.units.Sum(u => u.def.men * u.def.strength * 10f);
             bool bled = a.Strength < full * 0.45f;
@@ -195,6 +204,22 @@ namespace AgeOfMigrations
                     a.SetStance(ArmyStance.Encamped);
                 return;
             }
+            // two weak armies of the people close together join into one
+            if (a.units.Count < WorldObject_Army.MaxUnits)
+            {
+                var mate = AllArmies.FirstOrDefault(o => o != a && o.Faction == f && !o.Destroyed && o.siegeOf == null && Dist(here, o.At) < 1.6f
+                                                        && a.units.Count + o.units.Count <= WorldObject_Army.MaxUnits && o.foughtTurn < c.turn);
+                if (mate != null)
+                {
+                    a.units.AddRange(mate.units); mate.units.Clear(); mate.Destroy();
+                    return;
+                }
+            }
+            // a town of the people under siege nearby: march to raise the siege, if strong enough
+            var besieger = AllArmies.Where(o => o.siegeOf != null && o.siegeOf.Faction == f && o.Faction.HostileTo(f) && Dist(here, o.At) < 30f
+                                                && a.Strength >= o.Strength * 0.8f)
+                                    .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
+            if (besieger != null && Go(a, besieger.At)) { a.SetStance(Dist(here, besieger.At) > 12f && !foesNear ? ArmyStance.ForcedMarch : ArmyStance.Normal); return; }
             var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f && o.foughtTurn < c.turn)
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
             if (hunt != null) { Go(a, hunt.At); return; }
@@ -203,7 +228,9 @@ namespace AgeOfMigrations
             var goal = AIGoals.Current(st);
             var targets = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f) && !s.Destroyed)
                 .Select(s => (s, d: Dist(here, s.Tile.tileId), inGoal: goal != null && AIGoals.RegionOf(s) == goal)).Where(x => x.d < (x.inGoal ? 70f : 28f))
-                .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)))).Where(x => x.odds > (x.inGoal ? 0.45f : 0.8f))
+                .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)
+                        + AllArmies.Where(o => o.Faction == x.s.Faction && Dist(x.s.Tile.tileId, o.At) < 4f).Sum(o => o.Strength) * 0.8f)))
+                .Where(x => x.odds > (x.inGoal ? 0.45f : 0.8f))
                 .OrderBy(x => x.d / Mathf.Min(2f, x.odds) * (x.inGoal ? 0.3f : 1f)).Take(3).ToList();
             foreach (var t in targets)
                 if (Go(a, t.s.Tile.tileId))

@@ -655,6 +655,14 @@ namespace AgeOfMigrations
                 if (IsMissile) { skirmish = false; if (order != 0) Halt(); return; }
                 var inside = foes.Where(u => u.Center.z > b.wallZ - 1f || (!SiegeBattle.Walled(b, map) && (u.Center - new Vector3(b.gateX, 0f, b.wallZ)).magnitude < 14f))
                     .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+                // the heart of the town first: whoever stands in it or makes for it is driven out
+                if (b.zone.IsValid)
+                {
+                    var zc = b.zone.ToVector3Shifted();
+                    var taker = foes.Where(u => (u.Center - zc).magnitude < CustomBattle.ZoneRadius * 3f).OrderBy(u => (u.Center - zc).sqrMagnitude).FirstOrDefault();
+                    if (taker != null && (IsCavalry || (taker.Center - c).magnitude < 45f || b.capture > 0))
+                    { if (target != taker.id || order != 2) OrderAttack(taker); return; }
+                }
                 if (inside != null && (IsCavalry || (inside.Center - c).magnitude < 40f)) { if (target != inside.id || order != 2) OrderAttack(inside); return; }
                 // where the enemy is about to come through: the gate under the ram, or the wall that is giving way
                 IntVec3 post = anchor;
@@ -673,17 +681,50 @@ namespace AgeOfMigrations
 
             if (defending && !b.siege)
             {
-                // the defender holds his ground until the attacker comes on; only if the attacker will not come does he go out
-                float mine = b.units.Where(u => u.side == side && !u.Broken).Sum(u => u.AliveCount);
-                float theirs = foes.Sum(u => u.AliveCount);
-                bool goOut = b.Tick - b.startTick > 7200 || mine > theirs * 1.8f;
-                if (!goOut) { HoldGround(b, map, foes, nearest, d); return; }
+                // the defender holds his ground and meets the attacker there: it is for the attacker to come on
+                HoldGround(b, map, foes, nearest, d);
+                return;
+            }
+            // the attacker in a siege: once the way into the town is open, the foot makes for its heart
+            if (b.siege && !IsMissile && !IsCavalry && b.zone.IsValid && (!SiegeBattle.GateStands(b) || !SiegeBattle.Walled(b, map)) && !Engaged(b))
+            {
+                var zc = b.zone.ToVector3Shifted();
+                var guard = foes.Where(u => (u.Center - zc).magnitude < CustomBattle.ZoneRadius * 2.5f).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+                if (guard != null) { if (target != guard.id || order != 2) OrderAttack(guard); return; }
+                if (d > 10f)
+                {
+                    if (order != 1 || (dest - b.zone).LengthHorizontal > 3f) { run = true; OrderMove(b.zone, new Vector2(zc.x - c.x, zc.z - c.z), map); }
+                    return;
+                }
             }
             if (IsMissile)
             {
+                // shoot at what is not already locked in a fight with our own men, so as not to hit them
                 skirmish = true;
-                if (target != nearest.id || order != 2) OrderAttack(nearest);
+                var mark = foes.Where(u => !u.Engaged(b) && (u.Center - c).magnitude < Range * 1.3f).OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault() ?? nearest;
+                if (target != mark.id || order != 2) OrderAttack(mark);
                 return;
+            }
+            // the foot of the attacker goes forward as one line: a battalion far ahead of the others waits for them
+            if (!b.siege && !IsCavalry && !general && !Engaged(b) && d > 16f)
+            {
+                var line = b.units.Where(u => u.side == side && u != this && !u.Broken && !u.IsMissile && !u.IsCavalry && !u.IsEngine && !u.general).ToList();
+                if (line.Count > 0)
+                {
+                    float behind = line.Average(u => (u.Center - nearest.Center).magnitude);
+                    if (d < behind - 12f) { if (order != 0) Halt(); Face(nearest); return; }
+                }
+            }
+            if (IsCavalry && !Engaged(b))
+            {
+                // the horse waits on a flank until the foot is at grips, unless there are archers to ride down
+                bool footIn = b.units.Any(u => u.side == side && !u.IsCavalry && !u.IsMissile && !u.IsEngine && u.Engaged(b));
+                bool archersNear = foes.Any(u => u.IsMissile && (u.Center - c).magnitude < 40f);
+                if (!footIn && !archersNear && d > 18f && b.units.Any(u => u.side == side && !u.IsCavalry && !u.IsMissile && !u.IsEngine && !u.Broken))
+                {
+                    if (order == 2) Halt();
+                    return;
+                }
             }
             if (IsCavalry)
             {
@@ -708,7 +749,13 @@ namespace AgeOfMigrations
                     return;
                 }
             }
-            if (target != nearest.id || order != 2) OrderAttack(nearest);
+            // the foot: help where our men are already fighting (to take the enemy in the flank) if it is not much further
+            // than the nearest enemy; otherwise the nearest
+            var help = Engaged(b) ? null : foes.Where(u => !u.IsCavalry && u.Engaged(b) && (u.Center - c).magnitude < d + 10f
+                                                       && b.units.Count(fr => fr.side == side && fr != this && fr.target == u.id && !fr.Broken) < 2)
+                                              .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
+            var mark2 = help ?? nearest;
+            if (target != mark2.id || order != 2) OrderAttack(mark2);
         }
 
         /// <summary>A defending battalion: keep the line, shoot what comes into range, meet whoever closes, the horse falls on
@@ -1063,9 +1110,22 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.MiddleLeft; Widgets.Label(new Rect(bar.x, bar.yMax, 200f, 22f), $"{menOurs} men");
             Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(new Rect(bar.xMax - 200f, bar.yMax, 200f, 22f), $"{menTheirs} men");
-            int secs = Mathf.Max(0, (b.Tick - b.startTick) / 60);
-            Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
-            Widgets.Label(new Rect(bar.x, bar.yMax, bar.width, 22f), $"{secs / 60}:{secs % 60:00}");
+            int secs = b.siege ? b.TimeLeft / 60 : Mathf.Max(0, (b.Tick - b.startTick) / 60);
+            Text.Anchor = TextAnchor.MiddleCenter; GUI.color = b.siege && secs < 60 ? new Color(1f, 0.5f, 0.4f) : Bronze;
+            Widgets.Label(new Rect(bar.x, bar.yMax, bar.width, 22f), b.siege ? $"{secs / 60}:{secs % 60:00} left" : $"{secs / 60}:{secs % 60:00}");
+            if (b.siege && b.zone.IsValid)
+            {
+                // who holds the heart of the town
+                var zr = new Rect(r.x + 150f, r.yMax + 2f, W - 300f, 20f);
+                Widgets.DrawBoxSolid(zr, new Color(0f, 0f, 0f, 0.6f));
+                float f = b.capture / (float)CustomBattle.CaptureNeed;
+                GUI.DrawTexture(new Rect(zr.x + 2f, zr.y + 2f, (zr.width - 4f) * f, zr.height - 4f), b.playerAttacks ? Green : Red);
+                GUI.color = Bronze; Widgets.DrawBox(zr, 1);
+                Text.Font = GameFont.Tiny; GUI.color = Color.white;
+                Widgets.Label(zr, f <= 0f ? "The heart of the town is held by its defenders" : $"The attackers are taking the heart of the town: {Mathf.RoundToInt(f * 100)}%");
+                Text.Font = GameFont.Small;
+                TooltipHandler.TipRegion(zr, "Attackers standing in the golden ring with no defender in it take the town bit by bit. Defenders in the ring win it back. If the time runs out while the garrison still stands, the town has held.");
+            }
             Widgets.Label(new Rect(bar.x, r.y + 1f, bar.width, 22f), b.playerAttacks ? "You are attacking" : "You are defending");
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
             TooltipHandler.TipRegion(bar, "The balance of power: the strength and spirit of the units still fighting on each side.");

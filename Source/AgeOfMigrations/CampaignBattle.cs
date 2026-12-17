@@ -107,7 +107,9 @@ namespace AgeOfMigrations
                 b.siege = true;
                 b.camp = !Siege.Walled(c, p.town);
                 b.persianTown = WorldComponent_Campaign.CultureOf(p.town.Faction?.def) == "Persian";
-                b.rams = Mathf.Min(4, a.rams); b.onagers = Mathf.Min(4, a.onagers);
+                b.rams = Mathf.Min(Siege.MaxRams, a.rams); b.onagers = Mathf.Min(Siege.MaxOnagers, a.onagers);
+                // the storming of a capital is fought in the capital itself
+                if (GameComponent_RomanCapitals.IsCapital(p.town, out string cap)) { b.capital = cap; b.mapSize = 300; }
             }
             // the attacking army
             AddSlot(c, p, b.attackers, a.Faction, a, null, a.units);
