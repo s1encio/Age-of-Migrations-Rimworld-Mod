@@ -77,7 +77,7 @@ namespace AgeOfMigrations
             if (Glow != null)
             {
                 float fl = 0.6f + 0.22f * (Mathf.PerlinNoise(t * 0.9f, 0.3f) - 0.5f) + 0.12f * (Mathf.PerlinNoise(t * 2.3f, 4.1f) - 0.5f);
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fl) * 0.55f);
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fl) * 0.3f);
                 GUI.DrawTexture(R(760f, 180f, 1180f, 640f), Glow);
                 GUI.color = Color.white;
             }
@@ -104,7 +104,7 @@ namespace AgeOfMigrations
                     float life = 5f + (float)rnd.NextDouble() * 7f;
                     sparks.Add(new Spark
                     {
-                        x = 960f + (float)rnd.NextDouble() * 840f, y = 470f + (float)rnd.NextDouble() * 160f,
+                        x = 1000f + (float)rnd.NextDouble() * 820f, y = 540f + (float)rnd.NextDouble() * 110f,
                         vx = -6f - (float)rnd.NextDouble() * 22f, vy = -18f - (float)rnd.NextDouble() * 34f,
                         life = sparks.Count < want / 2 && lastT == t && dt == 0f ? (float)rnd.NextDouble() * life : 0f, max = life,
                         size = 2f + (float)rnd.NextDouble() * 4f,
@@ -147,6 +147,16 @@ namespace AgeOfMigrations
             GUI.DrawTexture(logo, Logo, ScaleMode.ScaleToFit);
 
             if (main == null) return;
+            // Load game: vanilla only offers it once it has looked for save files; offer it always, after the campaign
+            if (!main.Any(o => o?.label == "LoadGame".Translate()))
+            {
+                int at = Mathf.Min(main.Count, Mathf.Max(0, main.FindIndex(o => o?.label == "Custom battle") + 1));
+                if (at == 0) at = Mathf.Min(1, main.Count);
+                main.Insert(at, new ListableOption("LoadGame".Translate(), () =>
+                {
+                    Find.WindowStack.Add(new Dialog_SaveFileList_Load());
+                }));
+            }
             float y = logo.yMax + Mathf.Max(30f, sh * 0.06f);
             float rowH = Mathf.Clamp(sh * 0.052f, 40f, 58f);
             string now = null;

@@ -113,7 +113,50 @@ namespace AgeOfMigrations
         public static void Postfix(Settlement __instance, ref Material __result)
         {
             if (GameComponent_RomanCapitals.IsCapital(__instance, out _))
+            {
                 __result = CapitalGraphics.MaterialFor(__instance.Faction) ?? __result;
+                return;
+            }
+            // always the present master's icon in the present master's colours (the game keeps the first one it made,
+            // so a captured town would go on in the colours of its old master)
+            var f = __instance.Faction;
+            string path = f?.def?.settlementTexturePath;
+            if (!path.NullOrEmpty())
+                __result = MaterialPool.MatFrom(path, ShaderDatabase.WorldOverlayTransparentLit, f.Color, WorldMaterials.WorldObjectRenderQueue);
+        }
+    }
+
+    /// <summary>The icon seen from afar, in the present master's colour.</summary>
+    [HarmonyPatch]
+    public static class Patch_Settlement_ExpandingIconColor
+    {
+        private static MethodBase TargetMethod() =>
+            AccessTools.DeclaredPropertyGetter(typeof(Settlement), "ExpandingIconColor") ?? AccessTools.PropertyGetter(typeof(WorldObject), "ExpandingIconColor");
+        private static bool Prepare() => TargetMethod() != null;
+
+        public static void Postfix(WorldObject __instance, ref Color __result)
+        {
+            if (__instance is Settlement s && s.Faction != null) __result = s.Faction.Color;
+        }
+    }
+
+    /// <summary>A town changing hands forgets the icon it had and is drawn again.</summary>
+    [HarmonyPatch(typeof(WorldObject), nameof(WorldObject.SetFaction))]
+    public static class Patch_Settlement_SetFaction
+    {
+        private static readonly FieldInfo cached = AccessTools.Field(typeof(Settlement), "cachedMat");
+        private static readonly MethodInfo allDirty = AccessTools.GetDeclaredMethods(typeof(WorldRenderer)).FirstOrDefault(m => m.Name == "SetAllLayersDirty" && m.GetParameters().Length == 0);
+
+        public static void Postfix(WorldObject __instance)
+        {
+            if (!(__instance is Settlement s)) return;
+            try
+            {
+                cached?.SetValue(s, null);
+                if (Find.World?.renderer != null) allDirty?.Invoke(Find.World.renderer, null);
+                Territory.Invalidate();
+            }
+            catch (Exception e) { Log.ErrorOnce("[Age of Migrations] icon refresh: " + e.Message, 77921); }
         }
     }
 
