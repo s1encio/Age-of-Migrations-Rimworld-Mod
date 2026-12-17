@@ -129,7 +129,7 @@ namespace AgeOfMigrations
             Stat(Icons.Income, "Income this turn", (net >= 0 ? "+" : "") + net, net >= 0 ? Good : Bad, "What the treasury gains at the end of this turn: all income less all expenses.");
             Stat(Icons.Food, "Food", (c.FoodSurplus >= 0 ? "+" : "") + c.FoodSurplus, c.FoodSurplus >= 0 ? Good : Bad, "The food your lands grow beyond what they eat.");
             Stat(Icons.Manpower, "Manpower", $"{c.manpower}  (+{c.ManpowerPerTurn})", Color.white, "Men ready to be recruited, and how many more come of age each turn.");
-            Stat(Icons.Research, "Research", "+" + c.ResearchPerTurn, Color.white, "Research points a turn.");
+            Stat(Icons.Research, "Learning", c.ResearchPerTurn.ToString(), Color.white, "Learning of the realm (libraries, great towns, technologies): the more, the fewer turns each technology takes.");
 
             // income and expenses
             float top = 96f, colW = (inRect.width - 20f) / 2f, colH = 330f;

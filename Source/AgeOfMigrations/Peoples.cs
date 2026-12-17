@@ -58,10 +58,15 @@ namespace AgeOfMigrations
         public static void RefreshIfChanged()
         {
             if (Find.World == null || Find.WorldGrid == null) return;
-            if (world == Find.World && Signature() == signature) return;
             Owners();
+            // the lands may have been worked out again by someone else (an army asking whose land it stands on during
+            // the AI's turn): repaint whenever they changed since the last painting
+            if (!repaint) return;
+            repaint = false;
             Find.WorldGrid.Surface?.SetDirty<WorldDrawLayer_Borders>();
         }
+
+        private static bool repaint;
 
         public static Faction[] Owners()
         {
@@ -70,6 +75,7 @@ namespace AgeOfMigrations
             if (world == Find.World && sig == signature && owner.Length == Find.WorldGrid.Surface.TilesCount) return owner;
             world = Find.World; signature = sig;
             Recompute();
+            repaint = true;
             return owner;
         }
 

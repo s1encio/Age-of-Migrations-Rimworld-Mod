@@ -240,9 +240,14 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref treaties, "treaties", LookMode.Deep);
             Scribe_Collections.Look(ref ai, "ai", LookMode.Deep);
             Scribe_Collections.Look(ref founders, "founders", LookMode.Value, LookMode.Value);
+            Scribe_Collections.Look(ref aiTowns, "aiTowns", LookMode.Deep);
+            Scribe_Values.Look(ref researchInTurns, "researchInTurns");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 if (founders == null) founders = new Dictionary<int, int>();
+                if (aiTowns == null) aiTowns = new List<AITown>();
+                aiTowns.RemoveAll(t => t?.settlement == null);
+                if (!researchInTurns) { researchProgress = 0; researchInTurns = true; }   // research used to be counted in points
                 if (edicts == null) edicts = new Dictionary<string, int>();
                 if (treaties == null) treaties = new List<Treaty>();
                 if (ai == null) ai = new List<AIState>();
@@ -256,6 +261,8 @@ namespace AgeOfMigrations
         }
 
         public bool startArmiesGiven;
+        public List<AITown> aiTowns = new List<AITown>();
+        public bool researchInTurns = true;
 
         /// <summary>Your own armies to begin with, as the others have.</summary>
         public void GiveStartingArmies(Faction f)
@@ -308,6 +315,8 @@ namespace AgeOfMigrations
         public void SyncHoldings(bool initial = false)
         {
             if (ruled == null) return;
+            foreach (var lost in holdings.Where(h => h.settlement != null && !h.settlement.Destroyed && h.settlement.Faction != ruled).ToList())
+                AITowns.FromHolding(this, lost);                       // what you built stays with the town
             holdings.RemoveAll(h => h.settlement == null || h.settlement.Destroyed || h.settlement.Faction != ruled);
             foreach (var s in Find.WorldObjects.Settlements)
             {
@@ -319,7 +328,14 @@ namespace AgeOfMigrations
                 int lo = Holding.PopulationFor[level], hi = level >= Holding.MaxLevel ? lo * 2 : Holding.PopulationFor[level + 1];
                 var h = new Holding { settlement = s, level = level, population = camp ? 250 + (int)(hash % 200) : lo + (int)((hash >> 3) % (uint)Mathf.Max(1, (hi - lo) * 8 / 10)) + 200 };
                 h.EnsureSlots();
-                if (!camp && Provinces.Civilised(s)) StarterBuildings(h, capital, hash);
+                var taken = aiTowns.FirstOrDefault(t => t.settlement == s);
+                if (taken != null)
+                {
+                    // a town taken from the AI: what its masters built is yours now
+                    for (int i = 0; i < h.SlotCount && i < taken.slots.Count; i++) h.slots[i] = taken.slots[i];
+                    aiTowns.Remove(taken);
+                }
+                else if (!camp && Provinces.Civilised(s)) StarterBuildings(h, capital, hash);
                 if (initial && level >= 3)
                 {
                     var units = UnitsFor(ruled).Where(u => u.barracksTier == 1 && u.requiresTech.NullOrEmpty()).ToList();
@@ -333,7 +349,7 @@ namespace AgeOfMigrations
         }
 
         /// <summary>The towns of Rome and Persia stand already built up; not every one, and the greater ones more so.</summary>
-        private static void StarterBuildings(Holding h, bool capital, uint hash)
+        internal static void StarterBuildings(Holding h, bool capital, uint hash)
         {
             ProvinceBuildingDef B(string n) => DefDatabase<ProvinceBuildingDef>.GetNamedSilentFail(n);
             bool Roll(int bit, int pct) => ((hash >> bit) % 100) < pct;
@@ -392,6 +408,16 @@ namespace AgeOfMigrations
                              + (ruled != null ? Diplomacy.TradeIncome(this) + Diplomacy.Tribute(this) : 0);
         public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
         public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
+        /// <summary>Research is counted in turns: a technology takes a number of turns set by how hard it is
+        /// (a 50-point technology two turns, the hardest ten), fewer with libraries and learned men in the realm.</summary>
+        public int TurnsFor(CampaignTechDef t)
+        {
+            if (t == null) return 1;
+            int baseTurns = Mathf.Clamp(Mathf.CeilToInt(t.cost / 30f), 1, 10);
+            float speed = Mathf.Clamp(8f / (4f + ResearchPerTurn), 0.4f, 1f);     // 4 points a turn: as written; 16: less than half
+            return Mathf.Max(1, Mathf.CeilToInt(baseTurns * speed));
+        }
+
         public int ResearchPerTurn => Mathf.RoundToInt((4 + holdings.Sum(h => h.Research) + holdings.Count(h => h.level >= 4) * 2) * (1f + TechResearchPct));
 
         // ------------------------------------------------------------- research
@@ -645,8 +671,8 @@ namespace AgeOfMigrations
             manpower += ManpowerPerTurn;
             if (researching != null)
             {
-                researchProgress += ResearchPerTurn;
-                if (researchProgress >= researching.cost)
+                researchProgress++;                       // turns spent on it
+                if (researchProgress >= TurnsFor(researching))
                 {
                     known.Add(researching);
                     report.Add($"Research complete: {researching.LabelCap}. {researching.Effects()}");

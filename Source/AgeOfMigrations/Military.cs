@@ -529,13 +529,15 @@ namespace AgeOfMigrations
             Widgets.Label(new Rect(0f, 0f, inRect.width, 36f), "TECHNOLOGY");
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleLeft; GUI.color = Color.white;
             GUI.DrawTexture(new Rect(8f, 4f, 28f, 28f), Icons.Research);
-            Widgets.Label(new Rect(42f, 4f, 420f, 28f), $"+{c.ResearchPerTurn} research a turn   ·   {techs.Count(c.known.Contains)}/{techs.Count} known");
+            Widgets.Label(new Rect(42f, 4f, 420f, 28f), $"Learning {c.ResearchPerTurn} (more is faster)   ·   {techs.Count(c.known.Contains)}/{techs.Count} known");
             var cur = new Rect(inRect.width - 470f, 8f, 420f, 22f);
             if (c.researching != null)
             {
-                Widgets.FillableBar(cur, (float)c.researchProgress / Mathf.Max(1, c.researching.cost), BarTex, BaseContent.BlackTex, false);
+                int tt = c.TurnsFor(c.researching);
+                Widgets.FillableBar(cur, (float)c.researchProgress / Mathf.Max(1, tt), BarTex, BaseContent.BlackTex, false);
                 Text.Anchor = TextAnchor.MiddleCenter;
-                Widgets.Label(cur, $"{c.researching.LabelCap}: {c.researchProgress}/{c.researching.cost}");
+                int rem = Mathf.Max(1, tt - c.researchProgress);
+                Widgets.Label(cur, $"{c.researching.LabelCap}: {rem} turn{(rem == 1 ? "" : "s")} to go");
             }
             else { Text.Anchor = TextAnchor.MiddleRight; GUI.color = Bronze; Widgets.Label(cur, "Choose something to study."); }
             Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white;
@@ -626,7 +628,7 @@ namespace AgeOfMigrations
                 if (done && t.tier > 0)
                     GUI.DrawTexture(new Rect(r.xMax - 15f, r.yMax - 15f, 16f, 16f), Widgets.CheckboxOnTex);
                 if (now)
-                    Widgets.FillableBar(new Rect(r.x + 4f, r.yMax + 1f, r.width - 8f, 4f), (float)c.researchProgress / Mathf.Max(1, t.cost), BarTex, BaseContent.BlackTex, false);
+                    Widgets.FillableBar(new Rect(r.x + 4f, r.yMax + 1f, r.width - 8f, 4f), (float)c.researchProgress / Mathf.Max(1, c.TurnsFor(t)), BarTex, BaseContent.BlackTex, false);
                 if (labels && t.tier > 0 && t.tier < 5)
                 {
                     Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
@@ -663,9 +665,8 @@ namespace AgeOfMigrations
             if (c.known.Contains(t)) sb.Append("Known.");
             else
             {
-                int rpt = Mathf.Max(1, c.ResearchPerTurn);
-                int left = t.cost - (c.researching == t ? c.researchProgress : 0);
-                sb.Append($"Cost {t.cost} research, about {Mathf.CeilToInt((float)left / rpt)} turns.");
+                int total = c.TurnsFor(t), left = Mathf.Max(1, total - (c.researching == t ? c.researchProgress : 0));
+                sb.Append(c.researching == t ? $"Takes {total} turns: {left} to go." : $"Takes {total} turn{(total == 1 ? "" : "s")}.");
                 var missing = t.prerequisites.Where(p => !c.known.Contains(p)).ToList();
                 if (missing.Count > 0) sb.Append("\nNeeds first: " + string.Join(", ", missing.Select(p => p.label)));
                 else if (c.researching != t) sb.Append("\nClick to study this next.");

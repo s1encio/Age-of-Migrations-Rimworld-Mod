@@ -162,6 +162,7 @@ namespace AgeOfMigrations
             int n = 3;
             var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
             if (h != null) n += h.Built.Count(b => b.chain == "Granary");
+            else n += AITowns.Of(c, s)?.Granaries ?? 0;
             return n;
         }
 
@@ -198,6 +199,7 @@ namespace AgeOfMigrations
             var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
             if (h != null && h.Built.Any(b => b.chain == "Walls")) return true;
             if (GameComponent_RomanCapitals.IsCapital(s, out _)) return true;
+            if (h == null && AITowns.Of(c, s)?.HasWalls == true) return true;
             return !(SettlementKinds.TryGet(s, out bool camp, out _) && camp);
         }
 

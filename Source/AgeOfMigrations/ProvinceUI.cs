@@ -354,9 +354,31 @@ namespace AgeOfMigrations
                 GUI.color = f.HostileTo(c.ruled) ? new Color(0.95f, 0.45f, 0.35f) : new Color(0.7f, 0.85f, 0.6f);
                 Widgets.Label(new Rect(body.x, body.y + 120f, body.width, 22f), f.HostileTo(c.ruled) ? "At war with you" : "At peace with you");
                 GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                // what its masters have built there
+                var town = AITowns.Of(c, s);
+                if (town != null)
+                {
+                    float x = body.x + 6f, y = body.y + 148f, sz = Mathf.Min(34f, (body.width - 12f) / 6f - 4f);
+                    foreach (var b in town.Built)
+                    {
+                        var br = new Rect(x, y, sz, sz);
+                        GUI.DrawTexture(br, b.Icon);
+                        TooltipHandler.TipRegion(br, b.LabelFor(WorldComponent_Campaign.CultureOf(f.def)) + (b.tier > 1 ? $" (tier {b.tier})" : ""));
+                        x += sz + 4f;
+                        if (x + sz > body.xMax) { x = body.x + 6f; y += sz + 4f; }
+                    }
+                    if (town.building != null)
+                    {
+                        Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
+                        Widgets.Label(new Rect(body.x + 6f, y + sz + 4f, body.width - 12f, 20f), $"Building: {town.building.LabelFor(WorldComponent_Campaign.CultureOf(f.def))}");
+                        GUI.color = Color.white; Text.Font = GameFont.Small;
+                    }
+                }
             }
             if (Mouse.IsOver(col)) Widgets.DrawHighlight(col);
-            TooltipHandler.TipRegion(col, $"{s.Name} is held by the {f?.Name}. Take it to complete the province.\nClick to look at it on the map.");
+            var aiT = AITowns.Of(c, s, false);
+            string built = aiT == null ? "" : "\nBuilt: " + (aiT.Built.Any() ? string.Join(", ", aiT.Built.Select(b => b.LabelFor(WorldComponent_Campaign.CultureOf(f?.def)))) : "nothing yet");
+            TooltipHandler.TipRegion(col, $"{s.Name} is held by the {f?.Name}. Take it to complete the province; what they built there becomes yours.{built}\nClick to look at it on the map.");
             if (Widgets.ButtonInvisible(col)) CameraJumper.TryJump(s);
         }
 

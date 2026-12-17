@@ -56,6 +56,7 @@ namespace AgeOfMigrations
             float d = WorldComponent_Campaign.DefenseOf(s);
             var h = s.Faction == c.ruled ? c.HoldingOf(s) : null;
             if (h != null) d += h.Defense * 60f + h.garrison.Sum(u => u.Strength);
+            else d += (AITowns.Of(c, s)?.Defense ?? 0) * 60f;      // the walls and barracks the AI has built
             return d * Siege.Hunger(c, s);      // a starving town has fewer men to man its walls
         }
 
@@ -117,8 +118,11 @@ namespace AgeOfMigrations
                 NomadHordes.AITurn(c, f, st);                  // a people on the move: its hordes fill and grow
                 if (towns.Count == 0) continue;
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
-                st.gold += 80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0) - mine.Sum(a => a.units.Count) * 4;
-                int cap = Mathf.Clamp(2 + towns.Count / 5, 2, 7);
+                st.gold += 80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0)
+                         + Mathf.RoundToInt(AITowns.GoldOf(c, f) * 0.6f)              // markets, workshops, farms
+                         - mine.Sum(a => a.units.Count) * 4;
+                int barracks = AITowns.BarracksOf(c, f);
+                int cap = Mathf.Clamp(2 + towns.Count / 5 + barracks / 4, 2, 8);
                 bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
                 bool warlike = !(f.def.defName == "LR_WesternEmpire" || f.def.defName == "LR_EasternEmpire" || f.def.defName == "LR_Sassanids");
                 if (mine.Count < cap && st.gold >= 500 && c.turn - st.lastRecruit >= 2 && (atWar || warlike || mine.Count < 2))
@@ -131,6 +135,8 @@ namespace AgeOfMigrations
                     int n = Mathf.Clamp(st.gold / 120, 4, WorldObject_Army.MaxUnits);
                     if (Raise(c, f, home, n) != null) { st.gold -= n * 100; st.lastRecruit = c.turn; }
                 }
+                try { AITowns.Turn(c, f, st, towns, atWar, AllArmies.Count(a => a.Faction == f), cap); }
+                catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI building: " + e, 77603); }
                 if (st.gold < -500) { var weakest = mine.OrderBy(a => a.Strength).FirstOrDefault(); if (weakest != null) { weakest.Destroy(); st.gold += 300; } }
             }
             // each people pursues its aims: war on whoever holds what it wants
