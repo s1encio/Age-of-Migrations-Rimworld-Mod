@@ -36,10 +36,9 @@ namespace AgeOfMigrations
 
         private static bool Counts(Settlement s)
         {
+            // every town and camp claims its land for whoever holds it, the migrating peoples included (their own
+            // camps are hordes on the move, not settlements: whatever settlement they hold, they have taken)
             if (s?.Faction == null || s.Faction.IsPlayer || s.Faction.Hidden || !s.Tile.Valid || s.Tile.Layer == null || !s.Tile.Layer.IsRootSurface) return false;
-            // in the campaign, the camps of migrating peoples claim no land: only towns they have taken do
-            if (WorldComponent_Campaign.Active && WorldComponent_Campaign.Nomads.Contains(s.Faction.def.defName)
-                && !GameComponent_RomanCapitals.IsCapital(s, out _) && SettlementKinds.TryGet(s, out bool camp, out _) && camp) return false;
             return true;
         }
 
