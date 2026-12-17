@@ -104,8 +104,8 @@ namespace AgeOfMigrations
             }
 
             // 2. what can be spent: an army comes first when the people needs one
-            bool needArmy = armies < cap && (atWar || armies < 2);
-            int reserve = needArmy ? 900 : atWar ? 500 : 250;
+            bool needArmy = armies < cap;
+            int reserve = needArmy ? (atWar ? 1100 : 700) : atWar ? 500 : 300;
             int spend = st.gold - reserve;
             if (spend <= 0) return;
             spend = Mathf.Min(spend, Mathf.RoundToInt(st.gold * (atWar ? 0.35f : 0.55f)));

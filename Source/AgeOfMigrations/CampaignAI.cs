@@ -120,20 +120,43 @@ namespace AgeOfMigrations
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
                 st.gold += 80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0)
                          + Mathf.RoundToInt(AITowns.GoldOf(c, f) * 0.6f)              // markets, workshops, farms
-                         - mine.Sum(a => a.units.Count) * 4;
+                         - mine.Sum(a => a.units.Count) * 3;
                 int barracks = AITowns.BarracksOf(c, f);
-                int cap = Mathf.Clamp(2 + towns.Count / 5 + barracks / 4, 2, 8);
+                // how many armies a people can keep in the field: more with more towns and barracks, more in war
                 bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
                 bool warlike = !(f.def.defName == "LR_WesternEmpire" || f.def.defName == "LR_EasternEmpire" || f.def.defName == "LR_Sassanids");
-                if (mine.Count < cap && st.gold >= 500 && c.turn - st.lastRecruit >= 2 && (atWar || warlike || mine.Count < 2))
+                int cap = Mathf.Clamp(3 + towns.Count / 3 + barracks / 3 + (atWar ? 1 : 0), 3, 12);
+                // first, the armies already in the field are brought up to strength: new battalions join those near home
+                foreach (var a in mine.Where(x => x.units.Count < WorldObject_Army.MaxUnits && x.siegeOf == null).OrderBy(x => x.units.Count))
+                {
+                    if (st.gold < 350) break;
+                    if (!towns.Any(t => Dist(t.Tile.tileId, a.At) < 8f)) continue;     // only within reach of its own towns
+                    int add = Mathf.Min(WorldObject_Army.MaxUnits - a.units.Count, Mathf.Max(1, (st.gold - 250) / 110), 3);
+                    var pool = c.UnitsFor(f).Where(u => u.requiresTech.NullOrEmpty() || u.barracksTier <= 1 + barracks / 4).ToList();
+                    if (pool.Count == 0) break;
+                    for (int i = 0; i < add; i++)
+                    {
+                        int role = a.units.Count(u => ArmyPanel.Role(u.def) == 2) < a.units.Count / 2 ? 2 : Rand.Element(1, 2, 3);
+                        var u = pool.Where(x => ArmyPanel.Role(x) == role).RandomElementWithFallback(pool.RandomElement());
+                        a.units.Add(new ArmyUnit { def = u, men = u.men });
+                        st.gold -= 100;
+                    }
+                }
+                if (mine.Count < cap && st.gold >= 400 && c.turn - st.lastRecruit >= 2 && (atWar || warlike || mine.Count < 3))
                 {
                     // raise it where it is needed: the town nearest an enemy
                     var goal = AIGoals.Current(st);
                     var enemies = goal != null ? AIGoals.In(goal).Where(s => s.Faction != f).ToList() : new List<Settlement>();
                     if (enemies.Count == 0) enemies = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f)).ToList();
                     var home = enemies.Count > 0 ? towns.OrderBy(t => enemies.Min(e => Dist(t.Tile.tileId, e.Tile.tileId))).First() : towns.RandomElement();
-                    int n = Mathf.Clamp(st.gold / 120, 4, WorldObject_Army.MaxUnits);
-                    if (Raise(c, f, home, n) != null) { st.gold -= n * 100; st.lastRecruit = c.turn; }
+                    int n = Mathf.Clamp(st.gold / 110, 4, WorldObject_Army.MaxUnits);
+                    var raised = Raise(c, f, home, n);
+                    if (raised != null)
+                    {
+                        st.gold -= n * 90; st.lastRecruit = c.turn;
+                        if (c.spectator || f.HostileTo(c.ruled))
+                            Messages.Message($"The {f.Name} raise a new army at {home.Name}.", raised, MessageTypeDefOf.NeutralEvent, false);
+                    }
                 }
                 try { AITowns.Turn(c, f, st, towns, atWar, AllArmies.Count(a => a.Faction == f), cap); }
                 catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI building: " + e, 77603); }
