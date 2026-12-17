@@ -94,6 +94,22 @@ namespace AgeOfMigrations
                 float x0 = r.x + Cap + 12f, slot = (W - 2 * Cap - 24f) / 5f;
                 const float rowH = 34f;
                 var camp = WorldComponent_Campaign.Get;
+                if (camp?.ruled != null && camp.spectator)
+                {
+                    // the spectator: no accounts, only the year and the pace of the seasons
+                    Slot(new Rect(x0, 2f, slot * 2f, rowH), null, "Spectator", new Color(0.95f, 0.85f, 0.6f),
+                        "You rule no people. Every people of the age plays its own turns; you watch.");
+                    var ar = new Rect(x0 + 2 * slot + 6f, 5f, slot * 2f - 12f, rowH - 6f);
+                    if (Widgets.ButtonText(ar, camp.autoTurns ? "Auto: on" : "Auto: off")) camp.autoTurns = !camp.autoTurns;
+                    TooltipHandler.TipRegion(ar, "On: the seasons go by on their own, one turn after another. Off: press End Turn for each.");
+                    Slot(new Rect(x0 + 4 * slot, 2f, slot, rowH), Icons.Year, camp.Year + " AD", Color.white,
+                        $"{camp.Season} of the year {camp.Year}. Turn {camp.turn + 1}.");
+                    BlockClicks(r);
+                    if (AoMMod.Settings?.showBottomBar ?? true) BottomBar();
+                    if (AoMMod.Settings?.showMinimap ?? true) Minimap.Draw();
+                    CampaignUI.OnGUI();
+                    return;
+                }
                 if (camp?.ruled != null)
                 {
                     // the realm's accounts, per turn

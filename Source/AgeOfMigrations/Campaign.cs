@@ -222,6 +222,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref lastIncome, "lastIncome");
             Scribe_Collections.Look(ref ledger, "ledger", LookMode.Value);
             Scribe_Values.Look(ref startArmiesGiven, "startArmiesGiven");
+            Scribe_Values.Look(ref spectator, "spectator"); Scribe_Values.Look(ref autoTurns, "autoTurns");
             Scribe_Collections.Look(ref treasuryHistory, "treasuryHistory", LookMode.Value);
             Scribe_Collections.Look(ref incomeHistory, "incomeHistory", LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
@@ -701,6 +702,11 @@ namespace AgeOfMigrations
         public static string pendingFaction;
         public bool cleaned = true;
 
+        /// <summary>Spectator: you rule nothing; every people plays its own turns, and you watch the age unfold.</summary>
+        public bool spectator, autoTurns;
+        public const string Spectator = "Spectator";
+        private float autoAt;
+
         public override void WorldComponentUpdate()
         {
             if (ruled != null && CampaignUI.visiting == null)
@@ -708,6 +714,13 @@ namespace AgeOfMigrations
                 // a campaign begun before you were given armies at the start
                 if (!startArmiesGiven) { if (!Armies.Any(a => !a.IsHorde)) GiveStartingArmies(ruled); else startArmiesGiven = true; }
                 CampaignBattle.Update();
+                // watching: the turns go by on their own, a moment after each other
+                if (spectator && autoTurns && !TurnCycle.Running && !CampaignBattle.Busy && Find.WindowStack.WindowsForcePausingGame == false)
+                {
+                    if (autoAt <= 0f) autoAt = Time.realtimeSinceStartup + 2.5f;
+                    else if (Time.realtimeSinceStartup >= autoAt) { autoAt = 0f; EndTurn(); }
+                }
+                else autoAt = 0f;
                 if (TurnCycle.Running) TurnCycle.Update(this);
                 else if (!CampaignBattle.Busy) foreach (var a in CampaignAI.AllArmies.Where(x => x.Faction == ruled).ToList()) a.UpdateMarch(this);
             }
@@ -717,8 +730,10 @@ namespace AgeOfMigrations
             pendingFaction = null;
             try
             {
-                var f = Find.FactionManager.AllFactions.FirstOrDefault(x => x.def.defName == def && !x.defeated);
+                bool watch = def == Spectator;
+                var f = watch ? Faction.OfPlayer : Find.FactionManager.AllFactions.FirstOrDefault(x => x.def.defName == def && !x.defeated);
                 if (f == null) { Log.Error("[Age of Migrations] campaign faction not found: " + def); return; }
+                spectator = watch;
                 ruled = f;
                 Find.GameEnder.gameEnding = false;
                 // the colony the game always starts with is not part of a campaign
@@ -731,6 +746,17 @@ namespace AgeOfMigrations
                     if (parent != null && !parent.Destroyed) parent.Destroy();
                 }
                 Begin(f);
+                if (spectator)
+                {
+                    Find.LetterStack.ReceiveLetter("Spectator", "You rule no people: every people of the age plays its own turns, and you watch from above. " +
+                        "Press End Turn (bottom right) to let a season pass, or turn on Auto in the top bar to let the seasons go by on their own. " +
+                        "Space skips the marches you are watching. Any town can be visited.", LetterDefOf.NeutralEvent);
+                    CameraJumper.TryShowWorld();
+                    var rome = Find.WorldObjects.Settlements.FirstOrDefault(s => GameComponent_RomanCapitals.IsCapital(s, out _));
+                    if (rome != null) CameraJumper.TryJump(rome);
+                    Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                    return;
+                }
                 Find.LetterStack.ReceiveLetter(f.Name, $"You rule the {f.def.label}: {holdings.Count} settlements look to you. " +
                     "Select one of them on the map to see its buildings and build more. Press End Turn (bottom right) to let a season pass: " +
                     "taxes are gathered, buildings are finished and your settlements grow.", LetterDefOf.PositiveEvent);

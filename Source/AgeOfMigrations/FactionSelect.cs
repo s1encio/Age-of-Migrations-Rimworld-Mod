@@ -94,12 +94,11 @@ namespace AgeOfMigrations
                 "The King of Kings rules Eranshahr from Ctesiphon, the old rival of Rome. Armoured cavalry, war elephants and the sacred fire: " +
                 "an ancient empire at the height of its power.",
                 "Persian research tree", "Armoured cavalry and war elephants", "Zoroastrian faith and fire temples", "Rome to the west, the steppe to the north"),
-            new CampaignEntry("Freemen", "LR_ScenarioFreeman", null, "Lone freeman", 5,
-                "No lord, no king, no people. One free man or woman against the age of migrations. Start wherever you like.",
-                "Roman research tree", "Belong to no faction", "A knife and the clothes on your back"),
-            new CampaignEntry("Freemen", "LR_ScenarioFreemen", null, "Three freemen", 4,
-                "Three free people who owe nothing to anyone join together to start a farm of their own. Start wherever you like.",
-                "Roman research tree", "Belong to no faction", "A few tools and supplies"),
+            new CampaignEntry("Spectator", "LR_ScenarioFreeman", WorldComponent_Campaign.Spectator, "Spectator", 0,
+                "Rule no one and watch the age of migrations unfold. Every people, the two empires and Persia among them, plays its own turns: " +
+                "the Goths march, the Huns raid, Rome holds or falls. See every army and every battle; visit any town; let the seasons pass " +
+                "one by one, or on their own.",
+                "Every people is played by the AI", "You see the whole world", "End Turn, or let the turns go by on their own"),
         };
 
         private static readonly (string label, string def)[] Difficulties =
@@ -142,7 +141,8 @@ namespace AgeOfMigrations
             e.faction != null && Colors.TryGetValue(e.faction, out var c) ? Color.Lerp(c, Color.white, 0.25f) : new Color(0.85f, 0.8f, 0.7f);
 
         private static FactionDef Def(CampaignEntry e) =>
-            e.faction != null ? DefDatabase<FactionDef>.GetNamedSilentFail(e.faction) : DefDatabase<FactionDef>.GetNamedSilentFail("LR_PlayerFreemen");
+            e.faction == WorldComponent_Campaign.Spectator ? null
+            : e.faction != null ? DefDatabase<FactionDef>.GetNamedSilentFail(e.faction) : DefDatabase<FactionDef>.GetNamedSilentFail("LR_PlayerFreemen");
 
         internal static void Panel(Rect r)
         {

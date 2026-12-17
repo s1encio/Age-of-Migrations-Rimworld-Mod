@@ -65,6 +65,7 @@ namespace AgeOfMigrations
         /// <summary>Whether you can see this army: near one of your towns or your armies.</summary>
         private static bool Seen(WorldComponent_Campaign c, WorldObject_Army a)
         {
+            if (c.spectator) return true;          // the spectator sees everything
             var grid = Find.WorldGrid;
             foreach (var h in c.holdings) if (h.settlement != null && grid.ApproxDistanceInTiles(a.AtTile, h.settlement.Tile) < SeeRange) return true;
             foreach (var m in c.Armies) if (grid.ApproxDistanceInTiles(a.AtTile, m.AtTile) < SeeRange) return true;
