@@ -650,11 +650,23 @@ namespace AgeOfMigrations
             if (general && b.units.Any(u => u.side == side && !u.Gone && (u.morale < 35f || u.routing) && (u.Center - c).magnitude < 30f)) Rally(b);
             if (b.siege && defending)
             {
-                // the garrison: archers keep the wall, the foot waits inside for whoever breaks in
+                // the garrison: archers keep the wall; the foot stands to the inside of the wall and the gate, closes on
+                // the breach or the gate when the enemy is at it, and falls on whoever gets in
                 if (IsMissile) { skirmish = false; if (order != 0) Halt(); return; }
                 var inside = foes.Where(u => u.Center.z > b.wallZ - 1f || (!SiegeBattle.Walled(b, map) && (u.Center - new Vector3(b.gateX, 0f, b.wallZ)).magnitude < 14f))
                     .OrderBy(u => (u.Center - c).sqrMagnitude).FirstOrDefault();
-                if (inside != null) { if (target != inside.id || order != 2) OrderAttack(inside); }
+                if (inside != null && (IsCavalry || (inside.Center - c).magnitude < 40f)) { if (target != inside.id || order != 2) OrderAttack(inside); return; }
+                // where the enemy is about to come through: the gate under the ram, or the wall that is giving way
+                IntVec3 post = anchor;
+                bool gateThreat = !SiegeBattle.GateStands(b) || b.rams.Any(r => (new Vector3(r.pos.x, 0f, r.pos.z) - new Vector3(b.gateX, 0f, b.wallZ)).magnitude < 12f);
+                bool breachThreat = !SiegeBattle.Walled(b, map);
+                if (!IsCavalry && anchor.IsValid)
+                {
+                    if (breachThreat && Mathf.Abs(anchor.x - b.breachX) < 18) post = new IntVec3(b.breachX, 0, b.wallZ + 4);
+                    else if (gateThreat && Mathf.Abs(anchor.x - b.gateX) < 18) post = new IntVec3(b.gateX, 0, b.wallZ + 5);
+                }
+                if (post.IsValid && (post - Center.ToIntVec3()).LengthHorizontal > 4f && (order != 1 || (dest - post).LengthHorizontal > 3f))
+                    OrderMove(post.ClampInsideMap(map), new Vector2(0f, -1f), map);
                 else if (order == 2) Halt();
                 return;
             }

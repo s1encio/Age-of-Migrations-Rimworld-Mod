@@ -39,6 +39,7 @@ namespace AgeOfMigrations
         public int mapSize = 200;
         public float scale = 1f;
         public bool siege, persianTown, camp;
+        public string capital;              // a siege of a capital: "West" (Roma), "East" (Constantinopolis), "Persian" (Ctesiphon)
         public int rams = 2, onagers = 2;
         public IEnumerable<BattleSlot> Attackers => attackers.Where(s => s?.faction != null);
         public IEnumerable<BattleSlot> Defenders => defenders.Where(s => s?.faction != null);
@@ -313,8 +314,14 @@ namespace AgeOfMigrations
                 new[] { ("Field battle", (Action)(() => setup.siege = false)), ("Siege of a walled town", (Action)(() => setup.siege = true)) });
             if (setup.siege)
             {
-                Choice(new Rect(inner.x + (w4 + 8f), by - 62f, w4, 54f), "Town", setup.persianTown ? "Persian city" : "Roman city",
-                    new[] { ("Roman city", (Action)(() => setup.persianTown = false)), ("Persian city", (Action)(() => setup.persianTown = true)) });
+                string town = setup.capital == "West" ? "Roma (capital)" : setup.capital == "East" ? "Constantinopolis (capital)"
+                    : setup.capital == "Persian" ? "Ctesiphon (capital)" : setup.persianTown ? "Persian city" : "Roman city";
+                Choice(new Rect(inner.x + (w4 + 8f), by - 62f, w4, 54f), "Town", town,
+                    new[] { ("Roman city", (Action)(() => { setup.persianTown = false; setup.capital = null; })),
+                            ("Persian city", (Action)(() => { setup.persianTown = true; setup.capital = null; })),
+                            ("Roma (capital)", (Action)(() => { setup.persianTown = false; setup.capital = "West"; })),
+                            ("Constantinopolis (capital)", (Action)(() => { setup.persianTown = false; setup.capital = "East"; })),
+                            ("Ctesiphon (capital)", (Action)(() => { setup.persianTown = true; setup.capital = "Persian"; })) });
                 Choice(new Rect(inner.x + 2 * (w4 + 8f), by - 62f, w4, 54f), "Battering rams", setup.rams == 0 ? "None" : setup.rams + (setup.rams == 1 ? " ram" : " rams"),
                     Enumerable.Range(0, 5).Select(n => (n == 0 ? "None" : n + (n == 1 ? " ram" : " rams"), (Action)(() => setup.rams = n))));
                 Choice(new Rect(inner.x + 3 * (w4 + 8f), by - 62f, w4, 54f), "Onagers", setup.onagers == 0 ? "None" : setup.onagers + (setup.onagers == 1 ? " onager" : " onagers"),
@@ -397,7 +404,7 @@ namespace AgeOfMigrations
                             MemoryUtility.UnloadUnusedUnityAssets();
                             var init = Find.GameInitData;
                             init.startingTile = CustomBattle.FindTile(b);
-                            init.mapSize = b.mapSize;
+                            init.mapSize = b.siege && b.capital != null ? Mathf.Max(b.mapSize, 300) : b.mapSize;   // a capital needs room
                             var ideo = Find.FactionManager.FirstFactionOfDef(b.Player.faction)?.ideos?.PrimaryIdeo;
                             if (ModsConfig.IdeologyActive && ideo != null && Faction.OfPlayer?.ideos != null) Faction.OfPlayer.ideos.SetPrimary(ideo);
                             Find.Scenario.PostIdeoChosen();
@@ -626,9 +633,10 @@ namespace AgeOfMigrations
             if (siege)
             {
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
-                SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
+                if (b.capital == null || !SiegeBattle.BuildCapital(this, map, owner, b.capital))
+                    SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
             }
-            int wallArchers = 0;
+            int wallArchers = 0, wallFoot = 0, wallReserve = 0;
 
             // the armies: attackers on the west edge, defenders on the east, each faction in its own stretch of the line
             // (in a siege: attackers on the south edge, defenders inside the walls to the north)
@@ -666,12 +674,19 @@ namespace AgeOfMigrations
                                 centre = new IntVec3(Mathf.Clamp(gateX + dx, 4, map.Size.x - 5), 0, wallZ + 1);
                                 onWall = true;
                             }
+                            else if (def.kind == "Cavalry")
+                            {
+                                // the horse waits in reserve behind the gate, to ride at whoever breaks in
+                                int n = wallReserve++;
+                                centre = new IntVec3(Mathf.Clamp(gateX + (n % 2 == 0 ? -1 : 1) * (n / 2) * 8, townX0 + 6, townX1 - 6), 0, Mathf.Min(wallZ + 14, townZ1 - 6));
+                            }
                             else
                             {
-                                // the garrison musters in the forum and along the street from the gate
-                                int mid = (wallZ + townZ1) / 2;
-                                centre = new IntVec3(Mathf.Clamp(gateX + (along - map.Size.x / 2) / 3, townX0 + 6, townX1 - 6), 0,
-                                    def.kind == "Cavalry" ? mid + 2 : Mathf.Clamp(mid - 6 + (u % 2) * 4, wallZ + 6, townZ1 - 6));
+                                // the foot stands to the walls: the first battalion right behind the gate, the others along the
+                                // inside of the wall on either side of it
+                                int n = wallFoot++;
+                                int dx = n == 0 ? 0 : ((n + 1) / 2) * 11 * (n % 2 == 1 ? -1 : 1);
+                                centre = new IntVec3(Mathf.Clamp(gateX + dx, townX0 + 6, townX1 - 6), 0, wallZ + (n == 0 ? 5 : 4));
                             }
                         }
                         int men = slot.men != null && u < slot.men.Count ? slot.men[u] : Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));

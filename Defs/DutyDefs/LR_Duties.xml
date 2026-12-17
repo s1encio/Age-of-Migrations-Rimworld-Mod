@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- The people of a town go about the whole town; they fight whoever comes at them, wherever they are. -->
+  <DutyDef>
+    <defName>LR_TownLife</defName>
+    <alwaysShowWeapon>false</alwaysShowWeapon>
+    <thinkNode Class="ThinkNode_Priority">
+      <subNodes>
+        <li Class="JobGiver_AIFightEnemies">
+          <targetAcquireRadius>28</targetAcquireRadius>
+          <targetKeepRadius>40</targetKeepRadius>
+          <needLOSToAcquireNonPawnTargets>true</needLOSToAcquireNonPawnTargets>
+        </li>
+        <li Class="AgeOfMigrations.JobGiver_TownStroll" />
+        <li Class="JobGiver_WanderAnywhere">
+          <wanderRadius>10</wanderRadius>
+        </li>
+      </subNodes>
+    </thinkNode>
+  </DutyDef>
+</Defs>

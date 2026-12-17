@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
+using HarmonyLib;
 using UnityEngine;
 using Verse;
 using Verse.AI;
@@ -73,6 +74,53 @@ namespace AgeOfMigrations
         {
             foreach (var n in names) { var d = DefDatabase<TerrainDef>.GetNamedSilentFail(n); if (d != null) return d; }
             return null;
+        }
+
+        /// <summary>The siege of a capital: the real city (the layout the campaign uses) stands in the north of the field,
+        /// and the siege is fought at its southern gate.</summary>
+        public static bool BuildCapital(CustomBattle b, Map map, Faction owner, string side)
+        {
+            try
+            {
+                var layoutType = AccessTools.TypeByName("KCSG.StructureLayoutDef");
+                var layout = layoutType == null ? null : GenDefDatabase.GetDefSilentFail(layoutType, $"LR_{side}_Capital", false);
+                if (layout == null) { Log.Warning("[Age of Migrations] capital layout not found: " + side); return false; }
+                var sizes = Traverse.Create(layout).Field("sizes").GetValue<IntVec2>();
+                int W = map.Size.x, H = map.Size.z;
+                if (sizes.x > W - 4 || sizes.z > H - 70) { Log.Warning("[Age of Migrations] the map is too small for the capital"); return false; }
+                var rect = CellRect.CenteredOn(new IntVec3(W / 2, 0, H - 3 - sizes.z / 2), sizes.x, sizes.z).ClipInsideMap(map);
+                foreach (var c in rect.ExpandedBy(4).ClipInsideMap(map)) Clear(c, map);
+                var before = new HashSet<Pawn>(map.mapPawns.AllPawnsSpawned);
+                AccessTools.Method(AccessTools.TypeByName("KCSG.LayoutUtils"), "CleanRect", new[] { layoutType, typeof(Map), typeof(CellRect), typeof(bool) })
+                    ?.Invoke(null, new object[] { layout, map, rect, false });
+                AccessTools.Method(AccessTools.TypeByName("KCSG.LayoutUtils"), "Generate", new[] { layoutType, typeof(CellRect), typeof(Map), typeof(Faction), typeof(bool) })
+                    ?.Invoke(null, new object[] { layout, rect, map, owner, false });
+                // the layout's townsfolk and guards: the battle brings its own garrison
+                foreach (var p in map.mapPawns.AllPawnsSpawned.ToList())
+                    if (!before.Contains(p) && p.RaceProps.Humanlike) p.Destroy();
+
+                // the southern gate, and the wall it stands in
+                var gate = rect.Cells.SelectMany(c => c.GetThingList(map)).OfType<Building_RomanGate>().Distinct()
+                    .OrderBy(g => g.Position.z).ThenBy(g => Math.Abs(g.Position.x - W / 2)).FirstOrDefault();
+                if (gate == null) { Log.Warning("[Age of Migrations] the capital has no gate to the south"); return false; }
+                b.gate = gate; b.gateX = gate.Position.x; b.wallZ = gate.Position.z;
+                b.townX0 = rect.minX; b.townX1 = rect.maxX; b.townZ1 = rect.maxZ; b.persianTown = side == "Persian";
+                bool Wall(int x) { var c = new IntVec3(x, 0, b.wallZ); return c.InBounds(map) && c.GetEdifice(map) is Building w && IsFortification(w) && !(w is Building_RomanGate); }
+                var breaches = Enumerable.Range(14, 10).SelectMany(d => new[] { b.gateX + d, b.gateX - d }).Where(x => Wall(x) && Wall(x - 1) && Wall(x + 1)).ToList();
+                b.breachX = breaches.Count > 0 ? breaches.RandomElement() : b.gateX + 16;
+                // clear the field before the gate
+                for (int z = 0; z < b.wallZ; z++)
+                    for (int x = b.gateX - 6; x <= b.gateX + 6; x++)
+                    {
+                        var c = new IntVec3(x, 0, z);
+                        if (!c.InBounds(map)) continue;
+                        foreach (var t in c.GetThingList(map).ToList()) if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) t.Destroy(DestroyMode.Vanish);
+                    }
+                LongEventHandler.ExecuteWhenFinished(() => { try { map.mapDrawer?.RegenerateEverythingNow(); } catch (Exception e) { Log.Warning("[Age of Migrations] redraw: " + e.Message); } });
+                Log.Message($"[Age of Migrations] siege of the capital ({side}): gate at {b.gateX},{b.wallZ}.");
+                return true;
+            }
+            catch (Exception e) { Log.Warning("[Age of Migrations] building the capital failed: " + e); return false; }
         }
 
         public static void Build(CustomBattle b, Map map, Faction owner, bool persian, bool camp = false)
