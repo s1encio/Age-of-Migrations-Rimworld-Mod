@@ -715,7 +715,7 @@ namespace AgeOfMigrations
                 if (!startArmiesGiven) { if (!Armies.Any(a => !a.IsHorde)) GiveStartingArmies(ruled); else startArmiesGiven = true; }
                 CampaignBattle.Update();
                 // watching: the turns go by on their own, a moment after each other
-                if (spectator && autoTurns && !TurnCycle.Running && !CampaignBattle.Busy && Find.WindowStack.WindowsForcePausingGame == false)
+                if (spectator && autoTurns && !TurnCycle.Running && !CampaignBattle.Busy && !Find.WindowStack.Windows.Any(w => w.forcePause))
                 {
                     if (autoAt <= 0f) autoAt = Time.realtimeSinceStartup + 2.5f;
                     else if (Time.realtimeSinceStartup >= autoAt) { autoAt = 0f; EndTurn(); }
