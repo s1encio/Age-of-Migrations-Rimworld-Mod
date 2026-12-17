@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.Sound;
+
+namespace AgeOfMigrations
+{
+    /// <summary>
+    /// The campaign debug menu: for testing. Open with the "Debug" button at the top left of the campaign map
+    /// (always in the spectator campaign; in a normal campaign when RimWorld's development mode is on).
+    /// It works on what is selected on the world map: an army or a settlement.
+    /// </summary>
+    public class Dialog_CampaignDebug : Window
+    {
+        private Vector2 scroll;
+        public override Vector2 InitialSize => new Vector2(760f, 640f);
+
+        public Dialog_CampaignDebug()
+        {
+            doCloseX = true; draggable = true; preventCameraMotion = false; absorbInputAroundWindow = false;
+            closeOnClickedOutside = false; forcePause = false; onlyOneOfTypeAllowed = true;
+        }
+
+        public static bool Allowed(WorldComponent_Campaign c) => c?.ruled != null && (c.spectator || Prefs.DevMode);
+
+        private static WorldComponent_Campaign C => WorldComponent_Campaign.Get;
+        private static WorldObject_Army SelArmy => Find.WorldSelector.SingleSelectedObject as WorldObject_Army;
+        private static Settlement SelTown => Find.WorldSelector.SingleSelectedObject as Settlement;
+
+        private static IEnumerable<Faction> Peoples => Find.FactionManager.AllFactionsListForReading
+            .Where(f => !f.IsPlayer && !f.Hidden && !f.defeated && (CampaignAI.SettlementsOf(f).Any() || CampaignAI.AllArmies.Any(a => a.Faction == f)))
+            .OrderBy(f => f.Name);
+
+        private static void PickFaction(string title, Action<Faction> act, IEnumerable<Faction> from = null)
+        {
+            var opts = (from ?? Peoples).Select(f => new FloatMenuOption(f.Name, () => act(f), f.def.FactionIcon, f.Color)).ToList();
+            if (opts.Count == 0) { Messages.Message("No people to choose.", MessageTypeDefOf.RejectInput, false); return; }
+            Find.WindowStack.Add(new FloatMenu(opts, title));
+        }
+
+        private static void Done(string what) { Messages.Message("[Debug] " + what, MessageTypeDefOf.SilentInput, false); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+
+        private static Settlement HomeOf(Faction f, Settlement near = null)
+        {
+            var towns = CampaignAI.SettlementsOf(f).ToList();
+            if (towns.Count == 0) return null;
+            if (near == null) return towns.OrderByDescending(s => GameComponent_RomanCapitals.IsCapital(s, out _) ? 1 : 0).First();
+            return towns.OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Tile, near.Tile)).First();
+        }
+
+        public override void DoWindowContents(Rect inRect)
+        {
+            var c = C;
+            if (c == null) { Close(); return; }
+            Text.Font = GameFont.Medium;
+            Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), "Campaign debug");
+            Text.Font = GameFont.Small;
+            var sel = Find.WorldSelector.SingleSelectedObject;
+            GUI.color = new Color(0.8f, 0.75f, 0.65f);
+            Widgets.Label(new Rect(0f, 34f, inRect.width, 24f),
+                $"Turn {c.turn + 1}, {c.Season} {c.Year} AD   ·   " + (c.spectator ? "Spectating" : "Ruling the " + c.ruled.Name) +
+                "   ·   Selected: " + (sel == null ? "nothing (click an army or a town on the map)" : sel.LabelCap));
+            GUI.color = Color.white;
+
+            var outer = new Rect(0f, 64f, inRect.width, inRect.height - 64f);
+            float colW = (outer.width - 30f) / 2f;
+            var view = new Rect(0f, 0f, outer.width - 16f, 760f);
+            Widgets.BeginScrollView(outer, ref scroll, view);
+            var left = new Listing_Standard(); left.Begin(new Rect(0f, 0f, colW, view.height));
+            var right = new Listing_Standard(); right.Begin(new Rect(colW + 14f, 0f, colW, view.height));
+
+            // ---------------------------------------------------------------- turns
+            left.Label("<b>Turns</b>");
+            if (left.ButtonText("End the turn now")) { if (!TurnCycle.Running) c.EndTurn(); }
+            if (left.ButtonText("Run 5 turns, fast")) { c.debugTurns = 5; Done("running 5 turns"); }
+            if (left.ButtonText("Run 20 turns, fast")) { c.debugTurns = 20; Done("running 20 turns"); }
+            if (c.debugTurns > 0 && left.ButtonText($"Stop ({c.debugTurns} turns left)")) { c.debugTurns = 0; TurnCycle.debugFast = false; }
+            left.CheckboxLabeled("Fast marches (do not show the AI moving)", ref TurnCycle.debugFast);
+            if (c.spectator) left.CheckboxLabeled("Turns go by on their own (Auto)", ref c.autoTurns);
+            left.Gap(8f);
+
+            // ---------------------------------------------------------------- who you are
+            left.Label("<b>Control</b>");
+            if (left.ButtonText("Take control of a people...")) PickFaction("Rule which people?", f => { TakeControl(c, f); Done("you rule the " + f.Name); });
+            if (!c.spectator && left.ButtonText("Back to spectating")) { TakeControl(c, null); Done("spectating"); }
+            if (!c.spectator && left.ButtonText("+10,000 gold, +1,000 manpower")) { c.treasury += 10000; c.manpower += 1000; Done("gold and manpower"); }
+            if (!c.spectator && left.ButtonText("Learn every technology"))
+            {
+                foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading) if (!c.known.Contains(t)) c.known.Add(t);
+                c.researching = null; Done("all technologies known");
+            }
+            left.Gap(8f);
+
+            // ---------------------------------------------------------------- peoples
+            left.Label("<b>Peoples</b>");
+            if (left.ButtonText("Give a people 5,000 gold...")) PickFaction("Gold for whom?", f => { CampaignAI.State(c, f).gold += 5000; Done($"5,000 gold to the {f.Name}"); });
+            if (left.ButtonText("Raise an army for a people...")) PickFaction("An army for whom?", f =>
+            {
+                var home = SelTown != null && SelTown.Faction == f ? SelTown : HomeOf(f, SelTown);
+                if (home == null) { Messages.Message($"The {f.Name} have no town to raise an army in.", MessageTypeDefOf.RejectInput, false); return; }
+                var a = CampaignAI.Raise(c, f, home, WorldObject_Army.MaxUnits);
+                if (a != null) { Find.WorldSelector.ClearSelection(); Find.WorldSelector.Select(a); Done($"army raised at {home.Name}"); }
+            });
+            if (left.ButtonText("Declare war: A on B...")) PickFaction("Who declares war?", a => PickFaction($"The {a.Name} declare war on...", b =>
+            {
+                if (b == c.ruled && !c.spectator) Diplomacy.DeclareWar(a); else if (a == c.ruled && !c.spectator) Diplomacy.DeclareWar(b);
+                else WorldComponent_Campaign.DeclareWar(a, b);
+                Done($"war: {a.Name} and {b.Name}");
+            }, Peoples.Where(x => x != a).Concat(c.spectator ? Enumerable.Empty<Faction>() : new[] { c.ruled }).Distinct()),
+                Peoples.Concat(c.spectator ? Enumerable.Empty<Faction>() : new[] { c.ruled }).Distinct());
+            if (left.ButtonText("Make peace: A with B...")) PickFaction("Who makes peace?", a => PickFaction($"The {a.Name} make peace with...", b =>
+            {
+                if (!c.spectator && (a == c.ruled || b == c.ruled)) Diplomacy.MakePeace(a == c.ruled ? b : a);
+                else { a.TryAffectGoodwillWith(b, 200, false, false); }
+                Done($"peace: {a.Name} and {b.Name}");
+            }, Peoples.Where(x => x != a && x.HostileTo(a)).Concat(!c.spectator && c.ruled.HostileTo(a) ? new[] { c.ruled } : Enumerable.Empty<Faction>())),
+                Peoples.Concat(c.spectator ? Enumerable.Empty<Faction>() : new[] { c.ruled }).Distinct());
+            if (left.ButtonText("Forget every people's aims (new goals)")) { foreach (var st in c.ai) st.goals = null; Done("aims redrawn"); }
+
+            // ---------------------------------------------------------------- the selected army
+            right.Label("<b>Selected army</b>");
+            var army = SelArmy;
+            if (army == null) { GUI.color = Color.gray; right.Label("Select an army on the map."); GUI.color = Color.white; }
+            else
+            {
+                if (right.ButtonText("Fill every battalion")) { foreach (var u in army.units) u.men = u.def.men; Done("battalions filled"); }
+                if (right.ButtonText($"Siege engines: {Siege.MaxRams} rams, {Siege.MaxOnagers} onagers")) { army.rams = Siege.MaxRams; army.onagers = Siege.MaxOnagers; Done("engines"); }
+                if (right.ButtonText("Full moves this turn")) { army.movesLeft = -1; army.foughtTurn = -1; army.lostTurn = -99; Done("moves restored"); }
+                if (right.ButtonText("Lose half its men")) { WorldComponent_Campaign.Bleed(army, 0.5f); Done("half lost"); }
+                if (right.ButtonText("Fight the nearest enemy army (auto-resolve)"))
+                {
+                    var foe = CampaignAI.AllArmies.Where(o => o.Faction != army.Faction && o.Faction.HostileTo(army.Faction) && !o.Destroyed)
+                        .OrderBy(o => Find.WorldGrid.ApproxDistanceInTiles(o.AtTile, army.AtTile)).FirstOrDefault();
+                    if (foe == null) Messages.Message("No enemy army.", MessageTypeDefOf.RejectInput, false);
+                    else { army.foughtTurn = foe.foughtTurn = -1; CampaignBattle.resolving = true; try { CampaignAI.Battle(c, army, foe); } finally { CampaignBattle.resolving = false; } Done("battle fought"); }
+                }
+                if (army.siegeOf == null && right.ButtonText("Besiege the nearest enemy town"))
+                {
+                    var town = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != army.Faction && s.Faction.HostileTo(army.Faction))
+                        .OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Tile, army.AtTile)).FirstOrDefault();
+                    if (town == null) Messages.Message("No enemy town.", MessageTypeDefOf.RejectInput, false);
+                    else
+                    {
+                        // set the army down beside the town
+                        var nb = new List<PlanetTile>(); Find.WorldGrid.Surface.GetTileNeighbors(town.Tile.tileId, nb);
+                        var spot = nb.FirstOrDefault(t => Pathing.Passable(Find.WorldGrid.Surface, t.tileId));
+                        if (spot.Valid) { army.at = spot.tileId; army.Tile = spot; army.path.Clear(); army.destination = -1; }
+                        Siege.Begin(c, army, town); Done("siege of " + town.Name);
+                    }
+                }
+                if (army.siegeOf != null)
+                {
+                    var s = army.siegeOf;
+                    if (right.ButtonText("Siege: one more turn")) { army.siegeTurns++; Done($"siege turn {army.siegeTurns}"); }
+                    if (right.ButtonText("Siege: the food is gone")) { army.siegeTurns = Siege.Supplies(c, s) + 1; Done("starving"); }
+                    if (right.ButtonText("Siege: the garrison is gone (annex)")) { army.siegeTurns = Siege.Life(c, s); Done("ready to annex"); }
+                    if (right.ButtonText("Assault now")) Siege.Assault(c, army);
+                }
+                if (right.ButtonText("Destroy this army")) { army.units.Clear(); CampaignAI.Scatter(c, army); Done("destroyed"); }
+            }
+            right.Gap(8f);
+
+            // ---------------------------------------------------------------- the selected settlement
+            right.Label("<b>Selected settlement</b>");
+            var town2 = SelTown;
+            if (town2 == null) { GUI.color = Color.gray; right.Label("Select a town or camp on the map."); GUI.color = Color.white; }
+            else
+            {
+                if (right.ButtonText("Give it to a people...")) PickFaction($"{town2.Name} goes to...", f =>
+                {
+                    town2.SetFaction(f); Territory.Invalidate(); c.SyncHoldings(); Done($"{town2.Name} now belongs to the {f.Name}");
+                }, Peoples.Concat(c.spectator ? Enumerable.Empty<Faction>() : new[] { c.ruled }).Distinct());
+                if (town2.Faction != null && right.ButtonText($"Raise an army here for the {town2.Faction.Name}"))
+                {
+                    var a = CampaignAI.Raise(c, town2.Faction, town2, WorldObject_Army.MaxUnits);
+                    if (a != null) { Find.WorldSelector.ClearSelection(); Find.WorldSelector.Select(a); Done("army raised"); }
+                }
+                if (right.ButtonText("Visit it")) { Find.WindowStack.TryRemove(this); CampaignUI.VisitTown(town2); }
+            }
+            right.Gap(8f);
+
+            // ---------------------------------------------------------------- the map
+            right.Label("<b>Map</b>");
+            if (right.ButtonText("Repaint the territories")) { Territory.Invalidate(); Territory.RefreshIfChanged(); Done("repainted"); }
+
+            left.End(); right.End();
+            Widgets.EndScrollView();
+        }
+
+        /// <summary>Rule another people (or nobody, to spectate again), keeping the campaign as it stands.</summary>
+        public static void TakeControl(WorldComponent_Campaign c, Faction f)
+        {
+            var me = Faction.OfPlayer;
+            c.ruled = f ?? me;
+            c.spectator = f == null;
+            c.holdings.Clear();
+            c.SyncHoldings(true);
+            c.startArmiesGiven = true;
+            if (f != null && me != null && f != me)
+            {
+                me.TryAffectGoodwillWith(f, 200, false, false);
+                foreach (var other in Find.FactionManager.AllFactions)
+                {
+                    if (other == me || other == f || other.Hidden || other.def.permanentEnemy) continue;
+                    int delta = f.GoodwillWith(other) - me.GoodwillWith(other);
+                    if (delta != 0) me.TryAffectGoodwillWith(other, delta, false, false);
+                }
+            }
+            Territory.Invalidate();
+        }
+    }
+}

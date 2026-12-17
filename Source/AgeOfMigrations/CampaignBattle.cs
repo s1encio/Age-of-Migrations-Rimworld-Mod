@@ -32,7 +32,7 @@ namespace AgeOfMigrations
     {
         public static PendingBattle current;
         private static readonly Queue<PendingBattle> queue = new Queue<PendingBattle>();
-        private static bool resolving;
+        internal static bool resolving;
         public static bool Busy => current != null || queue.Count > 0;
         public static bool Fighting => current?.map != null;
 

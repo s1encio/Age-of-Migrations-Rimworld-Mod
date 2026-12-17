@@ -704,6 +704,7 @@ namespace AgeOfMigrations
 
         /// <summary>Spectator: you rule nothing; every people plays its own turns, and you watch the age unfold.</summary>
         public bool spectator, autoTurns;
+        public int debugTurns;              // the debug menu: turns still to run, fast
         public const string Spectator = "Spectator";
         private float autoAt;
 
@@ -715,10 +716,16 @@ namespace AgeOfMigrations
                 if (!startArmiesGiven) { if (!Armies.Any(a => !a.IsHorde)) GiveStartingArmies(ruled); else startArmiesGiven = true; }
                 CampaignBattle.Update();
                 // watching: the turns go by on their own, a moment after each other
-                if (spectator && autoTurns && !TurnCycle.Running && !CampaignBattle.Busy && !Find.WindowStack.Windows.Any(w => w.forcePause))
+                if (((spectator && autoTurns) || debugTurns > 0) && !TurnCycle.Running && !CampaignBattle.Busy && !Find.WindowStack.Windows.Any(w => w.forcePause))
                 {
-                    if (autoAt <= 0f) autoAt = Time.realtimeSinceStartup + 2.5f;
-                    else if (Time.realtimeSinceStartup >= autoAt) { autoAt = 0f; EndTurn(); }
+                    if (debugTurns > 0) TurnCycle.debugFast = true;
+                    if (autoAt <= 0f) autoAt = Time.realtimeSinceStartup + (debugTurns > 0 ? 0.3f : 2.5f);
+                    else if (Time.realtimeSinceStartup >= autoAt)
+                    {
+                        autoAt = 0f;
+                        if (debugTurns > 0 && --debugTurns == 0) TurnCycle.debugFast = false;
+                        EndTurn();
+                    }
                 }
                 else autoAt = 0f;
                 if (TurnCycle.Running) TurnCycle.Update(this);
@@ -843,6 +850,12 @@ namespace AgeOfMigrations
         {
             var c = WorldComponent_Campaign.Get;
             if (c?.ruled == null) return;
+            if (visiting == null && Dialog_CampaignDebug.Allowed(c))
+            {
+                var dr = new Rect(12f, 12f, 86f, 30f);
+                if (Widgets.ButtonText(dr, "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
+                TooltipHandler.TipRegion(dr, "The campaign debug menu, for testing: armies, sieges, wars, turns, control of any people.");
+            }
             if (visiting != null)
             {
                 if (visiting.Disposed || !Find.Maps.Contains(visiting)) { visiting = null; return; }
