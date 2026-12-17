@@ -16,9 +16,10 @@ namespace AgeOfMigrations
     [HarmonyPatch(typeof(Faction), nameof(Faction.TryAffectGoodwillWith))]
     public static class Patch_NoGoodwillLossInBattle
     {
-        public static bool Prefix(int goodwillChange, ref bool __result)
+        public static bool Prefix(object[] __args, ref bool __result)
         {
-            if (goodwillChange >= 0 || !CustomBattle.Active) return true;
+            int change = __args.OfType<int>().FirstOrDefault();
+            if (change >= 0 || !CustomBattle.Active) return true;
             __result = false;
             return false;
         }
@@ -28,7 +29,12 @@ namespace AgeOfMigrations
     [HarmonyPatch(typeof(Faction), nameof(Faction.Notify_MemberTookDamage))]
     public static class Patch_AccidentalHarm
     {
-        public static bool Prefix(Faction __instance, Pawn member, DamageInfo dinfo) => !FriendlyFire.Forgiven(__instance, member, dinfo);
+        public static bool Prefix(Faction __instance, object[] __args)
+        {
+            var member = __args.OfType<Pawn>().FirstOrDefault();
+            var dinfo = __args.OfType<DamageInfo>().Cast<DamageInfo?>().FirstOrDefault();
+            return member == null || dinfo == null || !FriendlyFire.Forgiven(__instance, member, dinfo.Value);
+        }
     }
 
     /// <summary>Killed by accident: no offence taken either.</summary>
