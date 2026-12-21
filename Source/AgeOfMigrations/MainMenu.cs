@@ -18,6 +18,10 @@ namespace AgeOfMigrations
         private static readonly Texture2D Logo = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuLogo", false);
         private static readonly Texture2D Shade = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuShade", false);
         private static readonly Texture2D Hover = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuHover", false);
+        private static readonly Texture2D Plaque = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuButton", false);
+        private static readonly Texture2D PlaqueLit = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuButtonHover", false);
+        private static readonly Texture2D SmokeLow = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeLow", false);
+        private static readonly Texture2D SmokeHigh = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeHigh", false);
         private static readonly Dictionary<string, Texture2D> Labels = new Dictionary<string, Texture2D>();
         private static readonly Color Bone = new Color(0.86f, 0.82f, 0.74f), GoldC = new Color(1f, 0.82f, 0.45f);
 
@@ -73,26 +77,26 @@ namespace AgeOfMigrations
             Rect R(float x, float y, float w, float h) => new Rect(ox + x * sc, oy + y * sc, w * sc, h * sc);
             float t = Time.realtimeSinceStartup;
             if (Event.current.type != EventType.Repaint) return;
-            // the glow over the town, flickering
+            // the fire beyond the hills, breathing
             if (Glow != null)
             {
-                float fl = 0.6f + 0.22f * (Mathf.PerlinNoise(t * 0.9f, 0.3f) - 0.5f) + 0.12f * (Mathf.PerlinNoise(t * 2.3f, 4.1f) - 0.5f);
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fl) * 0.3f);
-                GUI.DrawTexture(R(760f, 180f, 1180f, 640f), Glow);
+                float fl = 0.6f + 0.25f * (Mathf.PerlinNoise(t * 0.7f, 0.3f) - 0.5f) + 0.12f * (Mathf.PerlinNoise(t * 2.1f, 4.1f) - 0.5f);
+                GUI.color = new Color(1f, 0.85f, 0.75f, Mathf.Clamp01(fl) * 0.45f);
+                GUI.DrawTexture(R(380f, 640f, 1600f, 560f), Glow);
                 GUI.color = Color.white;
             }
-            // the flames and the smoke: a loop of frames
-            if (fire == null)
+            // smoke drifting west over the sky, two layers at two speeds; each texture loops sideways
+            void Drift(Texture2D tex, float y, float hgt, float speed, float alpha)
             {
-                fire = new Texture2D[FireFrames];
-                for (int i = 0; i < FireFrames; i++) fire[i] = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuFire_" + i, false);
+                if (tex == null) return;
+                float tw = hgt * tex.width / tex.height;
+                float off = (t * speed) % tw;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                for (float x = -off; x < 1920f; x += tw) GUI.DrawTexture(R(x, y, tw + 1f, hgt), tex);
+                GUI.color = Color.white;
             }
-            float ft = t * 4f;
-            int f0 = (int)ft % FireFrames, f1 = (f0 + 1) % FireFrames;
-            float mix = ft - Mathf.Floor(ft);
-            var fr = R(760f, 100f, 1120f, 620f);
-            if (fire[f0] != null) GUI.DrawTexture(fr, fire[f0]);
-            if (fire[f1] != null) { GUI.color = new Color(1f, 1f, 1f, mix); GUI.DrawTexture(fr, fire[f1]); GUI.color = Color.white; }
+            Drift(SmokeHigh, 180f, 600f, 7f, 0.85f);
+            Drift(SmokeLow, 420f, 620f, 15f, 0.95f);
             // embers, rising from the town and drifting off on the wind
             float dt = lastT < 0f ? 0f : Mathf.Min(0.1f, t - lastT);
             lastT = t;
@@ -104,7 +108,7 @@ namespace AgeOfMigrations
                     float life = 5f + (float)rnd.NextDouble() * 7f;
                     sparks.Add(new Spark
                     {
-                        x = 1000f + (float)rnd.NextDouble() * 820f, y = 540f + (float)rnd.NextDouble() * 110f,
+                        x = 700f + (float)rnd.NextDouble() * 1220f, y = 930f + (float)rnd.NextDouble() * 60f,
                         vx = -6f - (float)rnd.NextDouble() * 22f, vy = -18f - (float)rnd.NextDouble() * 34f,
                         life = sparks.Count < want / 2 && lastT == t && dt == 0f ? (float)rnd.NextDouble() * life : 0f, max = life,
                         size = 2f + (float)rnd.NextDouble() * 4f,
@@ -140,10 +144,8 @@ namespace AgeOfMigrations
             finally { capturing = false; }
 
             float sw = UI.screenWidth, sh = UI.screenHeight;
-            if (Shade != null) GUI.DrawTexture(new Rect(0f, 0f, Mathf.Min(760f, sw * 0.5f), sh), Shade);
-
-            float lw = Mathf.Min(620f, sw * 0.42f), lh = lw * 300f / 1100f;
-            var logo = new Rect(40f, Mathf.Max(30f, sh * 0.07f), lw, lh);
+            float lw = Mathf.Min(720f, sw * 0.44f), lh = lw * 300f / 1100f;
+            var logo = new Rect(Mathf.Max(30f, sw * 0.03f), Mathf.Max(24f, sh * 0.06f), lw, lh);
             GUI.DrawTexture(logo, Logo, ScaleMode.ScaleToFit);
 
             if (main == null) return;
@@ -157,33 +159,31 @@ namespace AgeOfMigrations
                     Find.WindowStack.Add(new Dialog_SaveFileList_Load());
                 }));
             }
-            float y = logo.yMax + Mathf.Max(30f, sh * 0.06f);
-            float rowH = Mathf.Clamp(sh * 0.052f, 40f, 58f);
+            float rowH = Mathf.Clamp(sh * 0.056f, 44f, 62f), rowW = rowH * 840f / 112f;
+            float y = logo.yMax + Mathf.Max(36f, sh * 0.08f);
             string now = null;
             foreach (var o in main)
             {
                 if (o?.label == null) continue;
                 string key = KeyFor(o.label);
                 if (key == "-") continue;
-                var row = new Rect(40f, y, Mathf.Min(520f, sw * 0.36f), rowH);
+                var row = new Rect(logo.center.x - rowW / 2f, y, rowW, rowH);
                 bool over = Mouse.IsOver(row);
-                if (over)
-                {
-                    now = o.label;
-                    if (Hover != null) GUI.DrawTexture(row, Hover);
-                    Widgets.DrawBoxSolid(new Rect(row.x, row.y + 4f, 4f, row.height - 8f), new Color(0.9f, 0.7f, 0.35f));
-                }
+                if (over) now = o.label;
+                var plate = over && PlaqueLit != null ? PlaqueLit : Plaque;
+                if (plate != null) GUI.DrawTexture(row, plate);
+                else if (over && Hover != null) GUI.DrawTexture(row, Hover);
                 var tex = key != null ? LabelTex(key) : null;
                 GUI.color = over ? GoldC : Bone;
                 if (tex != null)
                 {
-                    float th = rowH * 0.8f, tw = th * tex.width / tex.height;
-                    GUI.DrawTexture(new Rect(row.x + 24f, row.y + (rowH - th) / 2f, tw, th), tex);
+                    float th = rowH * 0.4f, tw = th * tex.width / tex.height;
+                    GUI.DrawTexture(new Rect(row.center.x - tw / 2f, row.center.y - th / 2f + 1f, tw, th), tex);
                 }
                 else
                 {
-                    Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleLeft;
-                    Widgets.Label(new Rect(row.x + 26f, row.y, row.width - 30f, row.height), o.label.ToUpper());
+                    Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
+                    Widgets.Label(row, o.label.ToUpper());
                     Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
                 }
                 GUI.color = Color.white;
@@ -192,7 +192,7 @@ namespace AgeOfMigrations
                     SoundDefOf.Click.PlayOneShotOnCamera();
                     o.action?.Invoke();
                 }
-                y += rowH + 6f;
+                y += rowH + 8f;
             }
             if (now != null && now != hovered) SoundDefOf.Mouseover_Standard.PlayOneShotOnCamera();
             hovered = now;
