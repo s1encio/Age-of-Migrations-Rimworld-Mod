@@ -20,7 +20,7 @@ namespace AgeOfMigrations
         private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
         private static readonly Texture2D SlotTex = ContentFinder<Texture2D>.Get("UI/LR_ProvSlot", false);
         private static readonly Texture2D BarTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f), Parch = new Color(0.93f, 0.86f, 0.7f);
+        private static readonly Color Bronze = UIStyle.Accent, Parch = new Color(0.93f, 0.86f, 0.7f);
         private static readonly Color Banner = new Color(0.42f, 0.12f, 0.1f), BannerOff = new Color(0.22f, 0.2f, 0.18f);
 
         // the open building menu, and what the mouse is over (for the info panel)
@@ -81,7 +81,7 @@ namespace AgeOfMigrations
             {
                 var br = new Rect(bx, by, w, 30f); bx += w + 8f;
                 TooltipHandler.TipRegion(br, tip);
-                return Widgets.ButtonText(br, label);
+                return UIStyle.Button(br, label);
             }
             int g = sel.garrison.Count;
             if (Btn(g > 0 ? $"Troops ({g})" : "Troops", "Recruit battalions here and raise them into armies.")) Find.WindowStack.Add(new Dialog_Military(sel));
@@ -95,13 +95,13 @@ namespace AgeOfMigrations
             var current = prov != null && c.edicts.TryGetValue(prov, out int ei) && ei >= 0 && ei < Provinces.Edicts.Length ? Provinces.Edicts[ei] : null;
             if (whole)
             {
-                if (Widgets.ButtonText(er, current != null ? "Edict: " + current.name : "Proclaim an edict")) EdictMenu(c, prov);
+                if (UIStyle.Button(er, current != null ? "Edict: " + current.name : "Proclaim an edict")) EdictMenu(c, prov);
                 TooltipHandler.TipRegion(er, current != null ? $"{current.name}: {current.desc}\n{current.Effects()}\n\nClick to change." : "You hold the whole province: proclaim an edict over it.");
             }
             else
             {
                 GUI.color = new Color(1f, 1f, 1f, 0.45f);
-                Widgets.ButtonText(er, "Edicts (whole province)", true, false, false);
+                UIStyle.Button(er, "Edicts (whole province)", true, false, false);
                 GUI.color = Color.white;
                 TooltipHandler.TipRegion(er, "Edicts can be proclaimed only in a province whose every settlement you hold.");
             }

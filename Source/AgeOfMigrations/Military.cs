@@ -43,12 +43,12 @@ namespace AgeOfMigrations
             if (goldPct != 0) p.Add($"{goldPct:+0%;-0%} gold");
             if (foodPct != 0) p.Add($"{foodPct:+0%;-0%} food");
             if (manpowerPct != 0) p.Add($"{manpowerPct:+0%;-0%} manpower");
-            if (strengthPct != 0) p.Add($"{strengthPct:+0%;-0%} army strength");
+            if (strengthPct != 0) p.Add($"{strengthPct:+0%;-0%} army strength (in auto-resolve, and sharper soldiers on the battlefield)");
             if (upkeepPct != 0) p.Add($"{upkeepPct:+0%;-0%} army upkeep");
-            if (siegePct != 0) p.Add($"{siegePct:+0%;-0%} strength when storming towns");
-            if (lossesPct != 0) p.Add($"{lossesPct:+0%;-0%} losses in battle");
+            if (siegePct != 0) p.Add($"{siegePct:+0%;-0%} strength when storming towns (with both siege studies, one more engine built a turn)");
+            if (lossesPct != 0) p.Add($"{lossesPct:+0%;-0%} losses in battle (some of the fallen come back after a fight)");
             if (researchPct != 0) p.Add($"{researchPct:+0%;-0%} research");
-            if (moveBonus != 0) p.Add($"{moveBonus:+#;-#} army movement");
+            if (moveBonus != 0) p.Add($"{moveBonus * 10:+#;-#}% army movement");
             if (order != 0) p.Add($"{order:+#;-#} public order everywhere");
             if (growth != 0) p.Add($"{growth:+#;-#} growth everywhere");
             return string.Join(", ", p);
@@ -127,12 +127,14 @@ namespace AgeOfMigrations
         public bool IsHorde => horde != null;
         public int Men => units.Sum(u => u.men);
         private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
-        public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
+        public float Strength => units.Sum(u => u.Strength) * (1f + Techs.Strength(Faction)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
         /// <summary>A horde lives off the land and its own herds: it costs only two fifths of what an army in pay costs.</summary>
         public int Upkeep => (IsHorde ? Mathf.RoundToInt(units.Sum(u => u.def.upkeep) * WorldComponent_Campaign.HordeUpkeepShare) : units.Sum(u => u.def.upkeep)) + onagers * 3;
         /// <summary>What a horde takes from the land it crosses each turn: forage, plunder, tribute from villages.</summary>
         public int Forage => !IsHorde ? 0 : Territory.OwnerOf(AtTile) == Faction ? 20 : 55;
-        public int BaseSpeed => (IsHorde ? 25 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 45 : 30) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
+        /// <summary>The share of its losses that stick: the general's skill, and its people's camps and physicians.</summary>
+        public float LossFactor => General.LossFactor * Mathf.Max(0.5f, 1f + Techs.Losses(Faction));
+        public int BaseSpeed => (IsHorde ? 25 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 45 : 30) + Techs.Move(Faction) * 3 + General.Move;
         public int Speed => stance == ArmyStance.ForcedMarch ? Mathf.RoundToInt(BaseSpeed * 1.5f) : BaseSpeed;
         public int MovesLeft => stance == ArmyStance.Encamped ? 0 : movesLeft < 0 ? Speed : movesLeft;
 
@@ -429,6 +431,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var c = WorldComponent_Campaign.Get;
             bool camp = h.settlement == null;
             if (c == null || (camp ? NomadHordes.ArmyOf(h) == null : h.settlement.Destroyed)) { Close(); return; }
@@ -437,7 +440,7 @@ namespace AgeOfMigrations
             Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), $"{h.Name}: recruitment");
             Text.Font = GameFont.Small;
             var barracks = h.Built.FirstOrDefault(b => b.chain == "Barracks");
-            GUI.color = new Color(0.82f, 0.64f, 0.32f);
+            GUI.color = UIStyle.Accent;
             Widgets.Label(new Rect(0f, 34f, inRect.width, 24f),
                 barracks == null ? "Build barracks in this settlement to recruit troops." : $"{barracks.LabelFor(culture)} (tier {barracks.tier}). Treasury {c.treasury} gold, manpower {c.manpower}.");
             GUI.color = Color.white;
@@ -459,8 +462,8 @@ namespace AgeOfMigrations
                 Text.Font = GameFont.Small;
                 string why = c.CanRecruit(h, u);
                 var br = new Rect(row.xMax - 104f, row.y + 12f, 96f, 32f);
-                if (why == null) { if (Widgets.ButtonText(br, "Recruit")) c.Recruit(h, u); }
-                else { GUI.color = Color.gray; Widgets.ButtonText(br, "Recruit", true, true, false); GUI.color = Color.white; TooltipHandler.TipRegion(br, why); }
+                if (why == null) { if (UIStyle.Button(br, "Recruit")) c.Recruit(h, u); }
+                else { GUI.color = Color.gray; UIStyle.Button(br, "Recruit", true, true, false); GUI.color = Color.white; TooltipHandler.TipRegion(br, why); }
                 TooltipHandler.TipRegion(row, u.description);
                 uy += 62f;
             }
@@ -476,7 +479,7 @@ namespace AgeOfMigrations
             {
                 var q = h.recruiting[i];
                 Widgets.Label(new Rect(right.x, ry, right.width - 30f, 24f), $"  {q.def.label} ({q.turns} turn{(q.turns == 1 ? "" : "s")})");
-                if (Widgets.ButtonText(new Rect(right.xMax - 26f, ry, 24f, 22f), "×")) { c.CancelRecruit(h, i); break; }
+                if (UIStyle.Button(new Rect(right.xMax - 26f, ry, 24f, 22f), "×")) { c.CancelRecruit(h, i); break; }
                 ry += 24f;
             }
             ry += 10f;
@@ -489,7 +492,7 @@ namespace AgeOfMigrations
             }
             ry += 10f;
             if (camp) { GUI.color = Color.gray; Widgets.Label(new Rect(right.x, ry, right.width, 44f), "The trained warriors join the horde when there is room in it."); GUI.color = Color.white; }
-            else if (h.garrison.Count > 0 && Widgets.ButtonText(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
+            else if (h.garrison.Count > 0 && UIStyle.Button(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
             {
                 var army = c.RaiseArmy(h);
                 Close();
@@ -508,9 +511,9 @@ namespace AgeOfMigrations
         private static readonly Texture2D RibbonMil = ContentFinder<Texture2D>.Get("UI/LR_RibbonMilitary", false);
         private static readonly Texture2D RibbonCiv = ContentFinder<Texture2D>.Get("UI/LR_RibbonCivic", false);
         private static readonly Texture2D BarTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.68f, 0.3f));
-        private static readonly Color Ink = new Color(0.22f, 0.17f, 0.11f);
+        private static readonly Color Ink = new Color(0.84f, 0.8f, 0.72f);
         private static readonly Color GoldTint = new Color(1f, 0.82f, 0.42f);
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly string[] Numerals = { "", "I", "II", "III", "IV" };
 
         public Dialog_CampaignResearch()
@@ -522,6 +525,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var c = WorldComponent_Campaign.Get;
             if (c == null) { Close(); return; }
             string culture = c.Culture;
@@ -554,9 +558,7 @@ namespace AgeOfMigrations
 
         private void DrawBand(WorldComponent_Campaign c, List<CampaignTechDef> techs, Rect band, string title, Texture2D ribbon)
         {
-            if (BandTex != null) GUI.DrawTexture(band, BandTex, ScaleMode.StretchToFill);
-            else Widgets.DrawBoxSolid(band, new Color(0.62f, 0.55f, 0.42f));
-            GUI.color = new Color(0.15f, 0.12f, 0.09f); Widgets.DrawBox(band, 2); GUI.color = Color.white;
+            UIStyle.Panel(band, false);
 
             var content = new Rect(band.x + 10f, band.y + 30f, band.width - 20f, band.height - 38f);
             const float side = 96f, gap = 14f;
@@ -572,7 +574,7 @@ namespace AgeOfMigrations
                 if (TierTex != null) GUI.DrawTexture(pr, TierTex, ScaleMode.StretchToFill);
                 else { Widgets.DrawBoxSolid(pr, new Color(0.86f, 0.8f, 0.68f)); Widgets.DrawBox(pr, 2); }
                 var nr = new Rect(pr.x + 8f, pr.y + 7f, 34f, 22f);
-                Widgets.DrawBoxSolid(nr, new Color(0.45f, 0.12f, 0.1f));
+                Widgets.DrawBoxSolid(nr, new Color(0.5f, 0.18f, 0.12f, 0.85f));
                 Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(1f, 0.9f, 0.7f);
                 Widgets.Label(nr, Numerals[i]);
                 GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
@@ -597,7 +599,7 @@ namespace AgeOfMigrations
                     Vector2 a = Pos(p), b = Pos(t);
                     float x0 = a.x + Size(p) / 2f, x1 = b.x - Size(t) / 2f - 2f;
                     bool lit = c.known.Contains(p);
-                    var col = lit ? new Color(0.55f, 0.38f, 0.12f) : new Color(Ink.r, Ink.g, Ink.b, 0.75f);
+                    var col = lit ? new Color(0.84f, 0.47f, 0.24f, 0.9f) : new Color(Ink.r, Ink.g, Ink.b, 0.22f);
                     if (Mathf.Abs(a.y - b.y) < 1f) Widgets.DrawLine(new Vector2(x0, a.y), new Vector2(x1, b.y), col, 2f);
                     else
                     {
@@ -635,7 +637,7 @@ namespace AgeOfMigrations
                 if (labels && t.tier > 0 && t.tier < 5)
                 {
                     Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
-                    GUI.color = done ? new Color(0.45f, 0.3f, 0.05f) : avail || now ? Ink : new Color(Ink.r, Ink.g, Ink.b, 0.55f);
+                    GUI.color = done ? new Color(0.95f, 0.78f, 0.5f) : avail || now ? Ink : new Color(Ink.r, Ink.g, Ink.b, 0.45f);
                     float lw = pw * 0.46f;
                     Widgets.Label(new Rect(ctr.x - lw / 2f, r.yMax + (now ? 4f : 1f), lw, 18f), t.LabelCap.Resolve().Truncate(lw));
                     GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
@@ -715,7 +717,7 @@ namespace AgeOfMigrations
             { "Missile", ContentFinder<Texture2D>.Get("UI/LR_Unit_Missile", false) },
             { "Cavalry", ContentFinder<Texture2D>.Get("UI/LR_Unit_Cavalry", false) },
         };
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly Texture2D BarFull = SolidColorMaterials.NewSolidColorTexture(new Color(0.55f, 0.78f, 0.4f));
         private static readonly Texture2D BarMove = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.7f, 0.35f));
         private static readonly Dictionary<string, Texture2D> Sym = new Dictionary<string, Texture2D>
@@ -885,8 +887,8 @@ namespace AgeOfMigrations
                 var br = new Rect(bx, by, bw, 28f);
                 bx += bw + 6f;
                 TooltipHandler.TipRegion(br, tip);
-                if (!enabled) { GUI.color = Color.gray; Widgets.ButtonText(br, label, true, true, false); GUI.color = Color.white; return false; }
-                return Widgets.ButtonText(br, label);
+                if (!enabled) { GUI.color = Color.gray; UIStyle.Button(br, label, true, true, false); GUI.color = Color.white; return false; }
+                return UIStyle.Button(br, label);
             }
             if (h != null && !a.IsHorde)
             {
@@ -949,7 +951,7 @@ namespace AgeOfMigrations
                 if (on) { Widgets.DrawBoxSolid(br, new Color(0.55f, 0.4f, 0.16f, 0.9f)); GUI.color = new Color(1f, 0.85f, 0.4f); Widgets.DrawBox(br, 2); GUI.color = Color.white; }
                 Text.Anchor = TextAnchor.MiddleCenter;
                 if (on) Widgets.Label(br, WorldObject_Army.StanceLabel(s));
-                else if (Widgets.ButtonText(br, WorldObject_Army.StanceLabel(s))) { a.SetStance(s); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                else if (UIStyle.Button(br, WorldObject_Army.StanceLabel(s))) { a.SetStance(s); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
                 Text.Anchor = TextAnchor.UpperLeft;
                 TooltipHandler.TipRegion(br, tip);
                 x += 138f;
@@ -966,9 +968,10 @@ namespace AgeOfMigrations
         public override Vector2 InitialSize => new Vector2(400f, 150f);
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             Widgets.Label(new Rect(0f, 0f, inRect.width, 26f), "Name of the army:");
             name = Widgets.TextField(new Rect(0f, 30f, inRect.width, 32f), name);
-            if (Widgets.ButtonText(new Rect(inRect.width - 120f, inRect.height - 34f, 120f, 34f), "OK") || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return))
+            if (UIStyle.Button(new Rect(inRect.width - 120f, inRect.height - 34f, 120f, 34f), "OK") || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return))
             {
                 if (!name.NullOrEmpty()) army.name = name;
                 Close();

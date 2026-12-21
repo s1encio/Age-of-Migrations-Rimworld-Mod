@@ -125,7 +125,7 @@ namespace AgeOfMigrations
         public override Vector2 InitialSize => new Vector2(UI.screenWidth, UI.screenHeight);
         protected override float Margin => 0f;
 
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly Color Ink = new Color(0.08f, 0.06f, 0.05f, 0.82f);
 
         internal static readonly Dictionary<string, Color> Colors = new Dictionary<string, Color>
@@ -144,15 +144,7 @@ namespace AgeOfMigrations
             e.faction == WorldComponent_Campaign.Spectator ? null
             : e.faction != null ? DefDatabase<FactionDef>.GetNamedSilentFail(e.faction) : DefDatabase<FactionDef>.GetNamedSilentFail("LR_PlayerFreemen");
 
-        internal static void Panel(Rect r)
-        {
-            Widgets.DrawBoxSolid(r, Ink);
-            GUI.color = Bronze;
-            Widgets.DrawBox(r, 2);
-            GUI.color = new Color(Bronze.r, Bronze.g, Bronze.b, 0.35f);
-            Widgets.DrawBox(r.ContractedBy(4f), 1);
-            GUI.color = Color.white;
-        }
+        internal static void Panel(Rect r) => UIStyle.Panel(r);
 
         // ---- the look of the title screen: the same burning sky, plain Roman lettering, hairlines, an ember mark ----
         private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.9f), Lit = new Color(1f, 0.93f, 0.82f),

@@ -54,6 +54,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var c = C;
             if (c == null) { Close(); return; }
             Text.Font = GameFont.Medium;

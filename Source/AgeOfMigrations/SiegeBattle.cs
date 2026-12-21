@@ -604,7 +604,7 @@ namespace AgeOfMigrations
             var r = new Rect(m.x + 18f, m.y + 14f, 240f, pct >= 0f ? 62f : 46f);
             if (r.xMax > UI.screenWidth) r.x = m.x - r.width - 10f;
             Widgets.DrawBoxSolid(r, new Color(0.08f, 0.07f, 0.06f, 0.9f));
-            GUI.color = new Color(0.82f, 0.64f, 0.32f); Widgets.DrawBox(r, 1); GUI.color = Color.white;
+            GUI.color = UIStyle.Hair; Widgets.DrawBox(r, 1); GUI.color = Color.white;
             Text.Font = GameFont.Small;
             Widgets.Label(new Rect(r.x + 8f, r.y + 4f, r.width - 16f, 22f), title);
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.85f, 0.8f, 0.7f);

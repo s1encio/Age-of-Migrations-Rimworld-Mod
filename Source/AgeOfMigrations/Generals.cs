@@ -91,7 +91,7 @@ namespace AgeOfMigrations
     public class Dialog_General : Window
     {
         private readonly WorldObject_Army army;
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f), Parch = new Color(0.93f, 0.86f, 0.7f);
+        private static readonly Color Bronze = UIStyle.Accent, Parch = new Color(0.93f, 0.86f, 0.7f);
         private static readonly Dictionary<string, Texture2D> tex = new Dictionary<string, Texture2D>();
         public Dialog_General(WorldObject_Army a) { army = a; doCloseX = true; forcePause = true; absorbInputAroundWindow = true; closeOnClickedOutside = true; }
         public override Vector2 InitialSize => new Vector2(720f, 560f);
@@ -100,6 +100,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var g = army.General;
             bool mine = army.Faction == WorldComponent_Campaign.Get?.ruled;
             if (army.Faction != null) { GUI.color = army.Faction.Color; GUI.DrawTexture(new Rect(0f, 0f, 64f, 64f), army.Faction.def.FactionIcon); GUI.color = Color.white; }
@@ -139,7 +140,7 @@ namespace AgeOfMigrations
                 }
                 var plus = new Rect(bx + General.Steps * (bw + 4f) + 6f, row.y + 24f, 32f, 32f);
                 bool can = mine && g.points > 0 && g.skills[i] < General.Steps;
-                if (Widgets.ButtonText(plus, "+", true, true, can) && can) { g.Spend(i); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                if (UIStyle.Button(plus, "+", true, true, can) && can) { g.Spend(i); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
                 TooltipHandler.TipRegion(plus, can ? "Spend a point here." : g.skills[i] >= General.Steps ? "Mastered." : mine ? "No points to spend." : "Not your general.");
                 y += 86f;
             }
@@ -206,7 +207,7 @@ namespace AgeOfMigrations
         public static int SuppliesLeft(WorldComponent_Campaign c, WorldObject_Army a) => a.siegeOf == null ? 0 : Supplies(c, a.siegeOf) - a.siegeTurns;
 
         public static float Power(WorldComponent_Campaign c, WorldObject_Army a) =>
-            a.Strength * (1f + (a.Faction == c.ruled ? c.TechSiegePct : 0f)) * (1f + 0.2f * Mathf.Min(3, a.rams) + 0.1f * a.onagers) * (1f + a.General.AssaultPct);
+            a.Strength * (1f + Techs.Siege(a.Faction)) * (1f + 0.2f * Mathf.Min(3, a.rams) + 0.1f * a.onagers) * (1f + a.General.AssaultPct);
 
         public static float Defence(WorldComponent_Campaign c, WorldObject_Army a)
         {
@@ -247,7 +248,7 @@ namespace AgeOfMigrations
             if (roll >= 1f) Take(c, a, s, Mathf.Clamp(0.3f / roll, 0.05f, 0.45f), "stormed");
             else
             {
-                WorldComponent_Campaign.Bleed(a, Rand.Range(0.35f, 0.6f) * a.General.LossFactor);
+                WorldComponent_Campaign.Bleed(a, Rand.Range(0.35f, 0.6f) * a.LossFactor);
                 bool mine = a.Faction == c.ruled, theirs = s.Faction == c.ruled;
                 if (mine) Find.LetterStack.ReceiveLetter("Assault on " + s.Name + " failed", $"{a.Label} was thrown back from the walls of {s.Name}. Strength {Mathf.RoundToInt(pow)} against a defence of {Mathf.RoundToInt(def)}. The siege goes on.", LetterDefOf.NegativeEvent, s);
                 else if (theirs) Find.LetterStack.ReceiveLetter(s.Name + " holds", $"The {a.Faction.Name} stormed {s.Name} and were thrown back.", LetterDefOf.PositiveEvent, s);
@@ -263,7 +264,7 @@ namespace AgeOfMigrations
         {
             var old = s.Faction;
             bool mine = a.Faction == c.ruled, theirs = old == c.ruled;
-            if (loss > 0f) WorldComponent_Campaign.Bleed(a, loss * a.General.LossFactor);
+            if (loss > 0f) WorldComponent_Campaign.Bleed(a, loss * a.LossFactor);
             // camps are taken like towns: they change hands, and stay on the map in the colours of the new masters
             if (theirs) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
             s.SetFaction(a.Faction);
@@ -290,7 +291,7 @@ namespace AgeOfMigrations
             foreach (var d in CampaignAI.AllArmies.Where(x => x.Faction == old && x.At == s.Tile.tileId && !x.Destroyed).ToList())
             {
                 if (d.siegeOf != null) Lift(d);
-                WorldComponent_Campaign.Bleed(d, Rand.Range(0.4f, 0.65f) * d.General.LossFactor);
+                WorldComponent_Campaign.Bleed(d, Rand.Range(0.4f, 0.65f) * d.LossFactor);
                 d.foughtTurn = c.turn;
                 if (d.units.Count == 0) CampaignAI.Scatter(c, d);
                 else CampaignAI.Retreat(c, d, victor);
@@ -333,7 +334,7 @@ namespace AgeOfMigrations
                 a.siegeTurns++;
                 a.movesLeft = 0;
                 // the carpenters finish one engine a turn (more under a general skilled in siegecraft), in the order asked
-                for (int k = 0; k < a.General.BuildPoints; k++)
+                for (int k = 0; k < a.General.BuildPoints + (Techs.Siege(a.Faction) >= 0.45f ? 1 : 0); k++)
                 {
                     if (a.buildRams > 0) { a.buildRams--; a.rams++; }
                     else if (a.buildOnagers > 0) { a.buildOnagers--; a.onagers++; }
@@ -371,7 +372,7 @@ namespace AgeOfMigrations
     {
         private static readonly Texture2D RamTex = ContentFinder<Texture2D>.Get("UI/Tech/LR_Tech_Ram", false);
         private static readonly Texture2D OnagerTex = ContentFinder<Texture2D>.Get("UI/Tech/LR_Tech_Tower", false);
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
 
         public static void Draw(WorldComponent_Campaign c, WorldObject_Army a, Rect army)
         {
@@ -430,25 +431,25 @@ namespace AgeOfMigrations
             float bx = inner.xMax - 360f, by = inner.yMax - 30f;
             var rr = new Rect(bx, by, 84f, 30f); var orr = new Rect(bx + 90f, by, 96f, 30f);
             bool ramOk = canBuild && a.rams < Siege.MaxRams, onaOk = canBuild && a.onagers < Siege.MaxOnagers;
-            if (Widgets.ButtonText(rr, "+ Ram", true, true, ramOk) && ramOk)
+            if (UIStyle.Button(rr, "+ Ram", true, true, ramOk) && ramOk)
             { a.rams++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds a battering ram.", MessageTypeDefOf.SilentInput, false); }
-            if (Widgets.ButtonText(orr, "+ Onager", true, true, onaOk) && onaOk)
+            if (UIStyle.Button(orr, "+ Onager", true, true, onaOk) && onaOk)
             { a.onagers++; a.builtTurn = c.turn; SoundDefOf.Click.PlayOneShotOnCamera(); Messages.Message($"{a.Label} builds an onager.", MessageTypeDefOf.SilentInput, false); }
             TooltipHandler.TipRegion(rr, a.rams >= Siege.MaxRams ? $"At most {Siege.MaxRams} rams." : !canBuild ? "One engine a turn: build another next turn." : "Build a battering ram.");
             TooltipHandler.TipRegion(orr, a.onagers >= Siege.MaxOnagers ? $"At most {Siege.MaxOnagers} onagers." : !canBuild ? "One engine a turn: build another next turn." : "Build an onager.");
             var ar = new Rect(bx + 192f, by, 84f, 30f);
             if (Siege.CanAnnex(c, a))
             {
-                if (Widgets.ButtonText(ar, "Annex")) Siege.Annex(c, a);
+                if (UIStyle.Button(ar, "Annex")) Siege.Annex(c, a);
                 TooltipHandler.TipRegion(ar, "The garrison has starved: march in without a fight.");
             }
             else
             {
                 bool can = Siege.CanAssault(c, a, out string why);
-                if (Widgets.ButtonText(ar, "Assault", true, true, can) && can) Siege.Assault(c, a);
+                if (UIStyle.Button(ar, "Assault", true, true, can) && can) Siege.Assault(c, a);
                 TooltipHandler.TipRegion(ar, can ? "Storm the town now, or keep the siege and starve them out." : why);
             }
-            if (Widgets.ButtonText(new Rect(bx + 282f, by, 78f, 30f), "Lift")) Siege.Lift(a);
+            if (UIStyle.Button(new Rect(bx + 282f, by, 78f, 30f), "Lift")) Siege.Lift(a);
         }
     }
 }

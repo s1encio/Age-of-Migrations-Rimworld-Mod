@@ -361,7 +361,7 @@ namespace AgeOfMigrations
         private Faction sel;
         private Vector2 scroll, rscroll;
         private bool overview;
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f), Parch = new Color(0.93f, 0.86f, 0.7f);
+        private static readonly Color Bronze = UIStyle.Accent, Parch = new Color(0.93f, 0.86f, 0.7f);
 
         public Dialog_Diplomacy(Faction select = null)
         {
@@ -371,6 +371,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var c = WorldComponent_Campaign.Get;
             if (c?.ruled == null) { Close(); return; }
             var others = Diplomacy.Others(c).ToList();
@@ -379,7 +380,7 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
             Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), "DIPLOMACY");
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
-            if (Widgets.ButtonText(new Rect(0f, 2f, 200f, 32f), overview ? "Back to treaties" : "Relations of all peoples")) overview = !overview;
+            if (UIStyle.Button(new Rect(0f, 2f, 200f, 32f), overview ? "Back to treaties" : "Relations of all peoples")) overview = !overview;
             if (overview) { DoOverview(new Rect(0f, 44f, inRect.width, inRect.height - 44f), c, others); return; }
 
             // ---- the list of peoples, grouped
@@ -502,7 +503,7 @@ namespace AgeOfMigrations
                 bool cancelKind = a == Diplomacy.Act.CancelTrade || a == Diplomacy.Act.CancelPact || a == Diplomacy.Act.CancelAlliance || a == Diplomacy.Act.StopTribute;
                 if (cancelKind && !ok) continue;
                 var br = new Rect(colB.x, by, colB.width - 130f, 30f);
-                if (Widgets.ButtonText(br, Diplomacy.Label(a), true, true, ok) && ok) Diplomacy.Do(sel, a);
+                if (UIStyle.Button(br, Diplomacy.Label(a), true, true, ok) && ok) Diplomacy.Do(sel, a);
                 var lr = new Rect(br.xMax + 8f, by, 122f, 30f);
                 Text.Anchor = TextAnchor.MiddleLeft; Text.Font = GameFont.Tiny;
                 if (!ok) { GUI.color = new Color(0.7f, 0.6f, 0.55f); Widgets.Label(lr, why); }

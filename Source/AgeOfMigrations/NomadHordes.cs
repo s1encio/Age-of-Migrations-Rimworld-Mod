@@ -98,7 +98,7 @@ namespace AgeOfMigrations
     public static class HordeCampUI
     {
         private static readonly Texture2D SlotTex = ContentFinder<Texture2D>.Get("UI/LR_SlotFrame", false);
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
 
         public static void Draw(WorldComponent_Campaign c, WorldObject_Army a, Rect panel)
         {

@@ -14,7 +14,7 @@ namespace AgeOfMigrations
     [StaticConstructorOnStartup]
     public class Dialog_Economy : Window
     {
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly Color Good = new Color(0.55f, 0.85f, 0.45f), Bad = new Color(0.9f, 0.42f, 0.35f);
         private static readonly Texture2D BarUp = SolidColorMaterials.NewSolidColorTexture(new Color(0.85f, 0.68f, 0.28f));
         private static readonly Texture2D BarDown = SolidColorMaterials.NewSolidColorTexture(new Color(0.75f, 0.3f, 0.22f));
@@ -105,6 +105,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             var c = C;
             if (c == null) { Close(); return; }
             if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);

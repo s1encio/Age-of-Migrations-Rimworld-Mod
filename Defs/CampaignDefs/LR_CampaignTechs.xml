@@ -167,7 +167,6 @@
     <cost>260</cost>
     <prerequisites><li>LR_Tech_R_M7</li><li>LR_Tech_R_M8</li></prerequisites>
     <manpowerPct>0.25</manpowerPct>
-    <moveBonus>1</moveBonus>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
     <defName>LR_Tech_R_M15</defName>
@@ -637,7 +636,6 @@
     <cost>260</cost>
     <prerequisites><li>LR_Tech_B_M7</li><li>LR_Tech_B_M8</li></prerequisites>
     <manpowerPct>0.25</manpowerPct>
-    <moveBonus>1</moveBonus>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
     <defName>LR_Tech_B_M15</defName>
@@ -1107,7 +1105,6 @@
     <cost>260</cost>
     <prerequisites><li>LR_Tech_P_M7</li><li>LR_Tech_P_M8</li></prerequisites>
     <manpowerPct>0.25</manpowerPct>
-    <moveBonus>1</moveBonus>
   </AgeOfMigrations.CampaignTechDef>
   <AgeOfMigrations.CampaignTechDef>
     <defName>LR_Tech_P_M15</defName>

@@ -205,7 +205,11 @@ namespace AgeOfMigrations
                     var src = p.slots.ElementAtOrDefault(u.slot).slot?.source;
                     if (src == null || u.slotUnit < 0 || u.slotUnit >= src.Count) continue;
                     bool won = (u.side == 0) == attackersWon;
-                    src[u.slotUnit].men = u.men.Count(m => m != null && !m.Dead && (!m.Downed || won));
+                    int stood = u.men.Count(m => m != null && !m.Dead && (!m.Downed || won));
+                    int fell = u.men.Count(m => m != null) - stood;
+                    // marching camps and physicians: some of the fallen are found alive and come back to the ranks
+                    stood += Mathf.FloorToInt(fell * Techs.Saved(u.origin));
+                    src[u.slotUnit].men = Mathf.Min(src[u.slotUnit].def.men, stood);
                 }
                 foreach (var (slot, army, h) in p.slots)
                 {
@@ -289,7 +293,7 @@ namespace AgeOfMigrations
     public class Dialog_PreBattle : Window
     {
         private readonly PendingBattle p;
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly Texture2D Red = SolidColorMaterials.NewSolidColorTexture(new Color(0.72f, 0.2f, 0.16f));
         private static readonly Texture2D Blue = SolidColorMaterials.NewSolidColorTexture(new Color(0.22f, 0.38f, 0.72f));
 
@@ -306,6 +310,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
             var c = C;
             bool youAttack = p.attacker.Faction == c.ruled;
@@ -338,17 +343,17 @@ namespace AgeOfMigrations
             float by = inRect.height - 60f;
             int n = youAttack ? 3 : 2;
             float bw = 240f, gap = 20f, bx = (inRect.width - (n * bw + (n - 1) * gap)) / 2f;
-            if (Widgets.ButtonText(new Rect(bx, by, bw, 50f), "Fight the battle"))
+            if (UIStyle.Button(new Rect(bx, by, bw, 50f), "Fight the battle"))
             {
                 Close(); SoundDefOf.Tick_High.PlayOneShotOnCamera(); CampaignBattle.Fight(p);
             }
             TooltipHandler.TipRegion(new Rect(bx, by, bw, 50f), "Command the battle yourself on a battle map. The men who survive return to their armies.");
-            if (Widgets.ButtonText(new Rect(bx + bw + gap, by, bw, 50f), "Auto-resolve"))
+            if (UIStyle.Button(new Rect(bx + bw + gap, by, bw, 50f), "Auto-resolve"))
             {
                 Close(); CampaignBattle.AutoResolve(p);
             }
             TooltipHandler.TipRegion(new Rect(bx + bw + gap, by, bw, 50f), "Let the generals decide it: the stronger side usually wins.");
-            if (youAttack && Widgets.ButtonText(new Rect(bx + 2 * (bw + gap), by, bw, 50f), p.Assault ? "Not yet" : "Withdraw"))
+            if (youAttack && UIStyle.Button(new Rect(bx + 2 * (bw + gap), by, bw, 50f), p.Assault ? "Not yet" : "Withdraw"))
             {
                 Close(); CampaignBattle.Withdraw(p);
             }

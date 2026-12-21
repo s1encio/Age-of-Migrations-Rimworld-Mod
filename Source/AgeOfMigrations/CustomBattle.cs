@@ -74,7 +74,9 @@ namespace AgeOfMigrations
             { "Spear", ContentFinder<Texture2D>.Get("UI/LR_Sym_Spear", false) }, { "Sword", ContentFinder<Texture2D>.Get("UI/LR_Sym_Sword", false) },
             { "Bow", ContentFinder<Texture2D>.Get("UI/LR_Sym_Bow", false) }, { "Horse", ContentFinder<Texture2D>.Get("UI/LR_Sym_Horse", false) },
         };
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
+        private static HediffDef drilled;
+        internal static HediffDef Drilled => drilled ?? (drilled = DefDatabase<HediffDef>.GetNamedSilentFail("LR_Drilled"));
         private const int MaxUnits = 10;
 
         private static BattleSetup last;
@@ -237,7 +239,7 @@ namespace AgeOfMigrations
                 Text.Font = GameFont.Small;
                 var you = new Rect(inner.xMax - 200f, y + 10f, 200f, 30f);
                 if (s.player) { GUI.color = Bronze; Text.Anchor = TextAnchor.MiddleRight; Widgets.Label(you, "You command this army"); Text.Anchor = TextAnchor.UpperLeft; GUI.color = Color.white; }
-                else if (Widgets.ButtonText(you, "Command this army"))
+                else if (UIStyle.Button(you, "Command this army"))
                 {
                     foreach (var o in setup.Attackers.Concat(setup.Defenders)) o.player = false;
                     s.player = true;
@@ -277,8 +279,8 @@ namespace AgeOfMigrations
                 var clear = new Rect(inner.xMax - 230f, y - 2f, 110f, 26f);
                 var deflt = new Rect(inner.xMax - 110f, y - 2f, 110f, 26f);
                 GUI.color = Color.white;
-                if (Widgets.ButtonText(clear, "Clear")) s.units.Clear();
-                if (Widgets.ButtonText(deflt, "Default army")) DefaultArmy(s);
+                if (UIStyle.Button(clear, "Clear")) s.units.Clear();
+                if (UIStyle.Button(deflt, "Default army")) DefaultArmy(s);
                 y += 28f;
                 var list = s.Available.ToList();
                 var outer = new Rect(inner.x, y, inner.width, Mathf.Max(60f, inner.yMax - 252f - y));
@@ -344,8 +346,8 @@ namespace AgeOfMigrations
             Widgets.Label(new Rect(inner.x, by + 60f, inner.width, 24f),
                 problem ?? $"{setup.Men(setup.Attackers)} attackers against {setup.Men(setup.Defenders)} defenders" + (total > 400 ? "  ·  a very large battle may run slowly" : ""));
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
-            if (Widgets.ButtonText(new Rect(inner.x, by + 92f, 180f, 48f), "Back")) Close();
-            if (problem == null && Widgets.ButtonText(new Rect(inner.xMax - 320f, by + 92f, 320f, 48f), "Start the battle")) Launch();
+            if (UIStyle.Button(new Rect(inner.x, by + 92f, 180f, 48f), "Back")) Close();
+            if (problem == null && UIStyle.Button(new Rect(inner.xMax - 320f, by + 92f, 320f, 48f), "Start the battle")) Launch();
         }
 
         private static void Choice(Rect r, string title, string value, IEnumerable<(string label, Action act)> opts)
@@ -353,7 +355,7 @@ namespace AgeOfMigrations
             GUI.color = Bronze; Text.Font = GameFont.Tiny;
             Widgets.Label(new Rect(r.x, r.y, r.width, 18f), title.ToUpper());
             GUI.color = Color.white; Text.Font = GameFont.Small;
-            if (Widgets.ButtonText(new Rect(r.x, r.y + 18f, r.width, 34f), value))
+            if (UIStyle.Button(new Rect(r.x, r.y + 18f, r.width, 34f), value))
                 Find.WindowStack.Add(new FloatMenu(opts.Select(o => new FloatMenuOption(o.label, o.act)).ToList()));
         }
 
@@ -744,6 +746,9 @@ namespace AgeOfMigrations
                                 && !CellFinder.TryFindRandomCellNear(centre, map, 12, c => c.Standable(map), out cell))
                                 cell = CellFinder.RandomEdgeCell(map);
                             GenSpawn.Spawn(p, cell, map, siege ? (side == 0 ? Rot4.North : Rot4.South) : side == 0 ? Rot4.East : Rot4.West);
+                            // drill and discipline from the people's research: better aim and better blows
+                            float drill = Techs.Strength(f);
+                            if (drill > 0.01f && Page_CustomBattle.Drilled != null) { var hd = p.health.AddHediff(Page_CustomBattle.Drilled); hd.Severity = Mathf.Min(1f, drill); }
                             if (slot.player) { p.SetFaction(me); playerPawns.Add(p); }
                             else pawns.Add(p);
                             unit.men.Add(p);

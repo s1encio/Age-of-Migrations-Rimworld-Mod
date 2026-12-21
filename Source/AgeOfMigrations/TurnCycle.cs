@@ -118,7 +118,7 @@ namespace AgeOfMigrations
             var f = current;
             var r = new Rect((UI.screenWidth - 460f) / 2f, 92f, 460f, 52f);
             Widgets.DrawBoxSolid(r, new Color(0.08f, 0.07f, 0.06f, 0.88f));
-            GUI.color = new Color(0.82f, 0.64f, 0.32f); Widgets.DrawBox(r, 2); GUI.color = Color.white;
+            UIStyle.Panel(r);
             if (f != null)
             {
                 GUI.color = f.Color; GUI.DrawTexture(new Rect(r.x + 10f, r.y + 8f, 36f, 36f), f.def.FactionIcon, ScaleMode.ScaleToFit); GUI.color = Color.white;
@@ -129,7 +129,7 @@ namespace AgeOfMigrations
             Widgets.Label(new Rect(r.x, r.yMax - 16f, r.width - 8f, 16f), $"{Mathf.Min(idx + 1, order.Count)} / {order.Count}");
             Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small; GUI.color = Color.white;
             var sk = new Rect(r.xMax + 8f, r.y + 10f, 110f, 32f);
-            if (!skipAll && (Widgets.ButtonText(sk, "Skip (Space)") || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Space)))
+            if (!skipAll && (UIStyle.Button(sk, "Skip (Space)") || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Space)))
             {
                 skipAll = true;
                 if (Event.current.type == EventType.KeyDown) Event.current.Use();

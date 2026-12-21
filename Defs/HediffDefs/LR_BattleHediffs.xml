@@ -116,4 +116,30 @@
     </stages>
   </HediffDef>
 
+
+  <!-- Drill: the research of the soldier's people (military manuals, veteran cadres, discipline, the magister militum).
+       Severity is the sum of their strength bonuses; each step sharpens aim and blows a little more. -->
+  <HediffDef>
+    <defName>LR_Drilled</defName>
+    <label>drilled</label>
+    <description>Trained by the manuals, the veterans and the discipline of their people's army.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <scenarioCanAdd>false</scenarioCanAdd>
+    <initialSeverity>0.1</initialSeverity>
+    <maxSeverity>1</maxSeverity>
+    <defaultLabelColor>(0.85, 0.7, 0.4)</defaultLabelColor>
+    <stages>
+      <li><minSeverity>0</minSeverity><label>drilled</label>
+        <statFactors><MeleeDamageFactor>1.04</MeleeDamageFactor><ShootingAccuracyPawn>1.01</ShootingAccuracyPawn><IncomingDamageFactor>0.97</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.15</minSeverity><label>disciplined</label>
+        <statFactors><MeleeDamageFactor>1.08</MeleeDamageFactor><ShootingAccuracyPawn>1.02</ShootingAccuracyPawn><IncomingDamageFactor>0.94</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.25</minSeverity><label>veteran</label>
+        <statFactors><MeleeDamageFactor>1.12</MeleeDamageFactor><ShootingAccuracyPawn>1.03</ShootingAccuracyPawn><IncomingDamageFactor>0.91</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.38</minSeverity><label>elite</label>
+        <statFactors><MeleeDamageFactor>1.16</MeleeDamageFactor><ShootingAccuracyPawn>1.04</ShootingAccuracyPawn><IncomingDamageFactor>0.88</IncomingDamageFactor></statFactors></li>
+    </stages>
+  </HediffDef>
+
 </Defs>

@@ -829,7 +829,7 @@ namespace AgeOfMigrations
         private static readonly Texture2D Ally = SolidColorMaterials.NewSolidColorTexture(new Color(0.35f, 0.55f, 0.85f));
         private static readonly Texture2D Gold = SolidColorMaterials.NewSolidColorTexture(new Color(0.9f, 0.72f, 0.3f));
         private static readonly Texture2D Grey = SolidColorMaterials.NewSolidColorTexture(new Color(0.6f, 0.6f, 0.6f));
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
 
         /// <summary>The screen areas the battle interface covered last frame: map clicks there are not passed to the map.</summary>
         private static readonly List<Rect> covered = new List<Rect>(), covering = new List<Rect>();
@@ -1212,7 +1212,7 @@ namespace AgeOfMigrations
             {
                 var br = new Rect(row.x + i * (bw + 4f), row.y, bw, row.height);
                 TooltipHandler.TipRegion(br, buttons[i].tip);
-                if (Widgets.ButtonText(br, buttons[i].label, true, true, buttons[i].on) && buttons[i].on) { buttons[i].act(); SoundDefOf.Click.PlayOneShotOnCamera(); }
+                if (UIStyle.Button(br, buttons[i].label, true, true, buttons[i].on) && buttons[i].on) { buttons[i].act(); SoundDefOf.Click.PlayOneShotOnCamera(); }
             }
         }
 
@@ -1282,7 +1282,7 @@ namespace AgeOfMigrations
                 var tex = TexButton.SpeedButtonTextures[(int)Speeds[i]];
                 if (Widgets.ButtonImage(br.ContractedBy(3f), tex)) { Find.TickManager.CurTimeSpeed = Speeds[i]; SoundDefOf.Click.PlayOneShotOnCamera(); }
             }
-            if (Widgets.ButtonText(new Rect(r.x + 10f, r.y + 40f, r.width - 20f, 24f), b.over ? "Battle results" : "Concede the battle"))
+            if (UIStyle.Button(new Rect(r.x + 10f, r.y + 40f, r.width - 20f, 24f), b.over ? "Battle results" : "Concede the battle"))
             {
                 if (b.over) Find.WindowStack.Add(new Dialog_BattleResults(b));
                 else Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("Concede the battle?", () => b.Finish(false), true));
@@ -1323,6 +1323,7 @@ namespace AgeOfMigrations
 
         public override void DoWindowContents(Rect inRect)
         {
+            UIStyle.WindowBg(this, inRect, Margin);
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
             GUI.color = b.won ? new Color(1f, 0.85f, 0.45f) : new Color(1f, 0.5f, 0.4f);
             Widgets.Label(new Rect(0f, 0f, inRect.width, 40f), b.ResultTitle);
@@ -1370,12 +1371,12 @@ namespace AgeOfMigrations
             }
             Widgets.EndScrollView();
 
-            if (Widgets.ButtonText(new Rect(0f, inRect.height - 40f, 220f, 40f), "Stay on the field")) Close();
+            if (UIStyle.Button(new Rect(0f, inRect.height - 40f, 220f, 40f), "Stay on the field")) Close();
             if (CampaignBattle.Fighting)
             {
-                if (Widgets.ButtonText(new Rect(inRect.width - 280f, inRect.height - 40f, 280f, 40f), "Return to the campaign map")) { Close(); CampaignBattle.Conclude(); }
+                if (UIStyle.Button(new Rect(inRect.width - 280f, inRect.height - 40f, 280f, 40f), "Return to the campaign map")) { Close(); CampaignBattle.Conclude(); }
             }
-            else if (Widgets.ButtonText(new Rect(inRect.width - 220f, inRect.height - 40f, 220f, 40f), "Main menu")) GenScene.GoToMainMenu();
+            else if (UIStyle.Button(new Rect(inRect.width - 220f, inRect.height - 40f, 220f, 40f), "Main menu")) GenScene.GoToMainMenu();
         }
     }
 

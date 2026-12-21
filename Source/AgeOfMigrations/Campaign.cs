@@ -874,7 +874,7 @@ namespace AgeOfMigrations
             }
         }
         private static readonly Texture2D PanelTex = ContentFinder<Texture2D>.Get("UI/LR_ProvPanel", false);
-        private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f);
+        private static readonly Color Bronze = UIStyle.Accent;
         private static readonly Texture2D GrowthTex = SolidColorMaterials.NewSolidColorTexture(new Color(0.45f, 0.7f, 0.35f));
 
         /// <summary>The campaign has its own panels: RimWorld's world inspector (Planet / Terrain tabs, orbit and trade buttons) stays shut.</summary>
@@ -893,7 +893,7 @@ namespace AgeOfMigrations
             if (visiting == null && Dialog_CampaignDebug.Allowed(c))
             {
                 var dr = new Rect(12f, 12f, 86f, 30f);
-                if (Widgets.ButtonText(dr, "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
+                if (UIStyle.Button(dr, "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
                 TooltipHandler.TipRegion(dr, "The campaign debug menu, for testing: armies, sieges, wars, turns, control of any people.");
             }
             if (visiting != null)
@@ -901,7 +901,7 @@ namespace AgeOfMigrations
                 if (visiting.Disposed || !Find.Maps.Contains(visiting)) { visiting = null; return; }
                 if (CustomBattle.Active) return;
                 var r = new Rect((UI.screenWidth - 300f) / 2f, 60f, 300f, 40f);
-                if (Widgets.ButtonText(r, "Return to the campaign map")) LeaveTown();
+                if (UIStyle.Button(r, "Return to the campaign map")) LeaveTown();
                 return;
             }
             if (!WorldRendererUtility.WorldRendered) return;
@@ -1092,14 +1092,14 @@ namespace AgeOfMigrations
 
             // visit
             var vb = new Rect(inner.xMax - 150f, inner.yMax - 30f, 150f, 30f);
-            if (Widgets.ButtonText(vb, "Visit the town")) VisitTown(h.settlement);
+            if (UIStyle.Button(vb, "Visit the town")) VisitTown(h.settlement);
             var rb = new Rect(inner.xMax - 150f - 160f, inner.yMax - 30f, 150f, 30f);
             int g = h.garrison.Count;
-            if (Widgets.ButtonText(rb, g > 0 ? $"Troops ({g})" : "Troops")) Find.WindowStack.Add(new Dialog_Military(h));
+            if (UIStyle.Button(rb, g > 0 ? $"Troops ({g})" : "Troops")) Find.WindowStack.Add(new Dialog_Military(h));
             if (c.CanMigrate && c.holdings.Count > 1)
             {
                 var mb = new Rect(inner.xMax - 150f - 320f, inner.yMax - 30f, 150f, 30f);
-                if (Widgets.ButtonText(mb, "Migrate"))
+                if (UIStyle.Button(mb, "Migrate"))
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
                         $"Pack up {h.settlement.Name} and move? The settlement leaves the map and its people travel as a horde, " +
                         "carrying their buildings with them, until you settle again.", () => c.Migrate(h)));

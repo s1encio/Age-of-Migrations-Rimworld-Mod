@@ -15,8 +15,15 @@ namespace AgeOfMigrations
         public int gold = 800;
         public int lastRecruit = -99;
         public List<string> goals;          // the regions this people wants, in order (see AIGoals)
+        public List<CampaignTechDef> known = new List<CampaignTechDef>();   // its research (see Techs)
+        public CampaignTechDef researching;
+        public int researchProgress;
         public void ExposeData()
         {
+            Scribe_Collections.Look(ref known, "known", LookMode.Def);
+            Scribe_Defs.Look(ref researching, "researching");
+            Scribe_Values.Look(ref researchProgress, "researchProgress");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && known == null) known = new List<CampaignTechDef>();
             Scribe_Collections.Look(ref goals, "goals", LookMode.Value);
             Scribe_References.Look(ref faction, "faction");
             Scribe_Values.Look(ref gold, "gold", 800);
@@ -116,11 +123,14 @@ namespace AgeOfMigrations
                 var st = State(c, f);
                 var towns = SettlementsOf(f).ToList();
                 NomadHordes.AITurn(c, f, st);                  // a people on the move: its hordes fill and grow
+                try { Techs.AITurn(c, st, Mathf.Max(1, towns.Count), f.HostileTo(c.ruled) || others.Any(o => o != f && o.HostileTo(f))); }
+                catch (Exception e) { Log.ErrorOnce("[Age of Migrations] AI research: " + e.Message, 77604); }
                 if (towns.Count == 0) continue;
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
-                st.gold += 80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0)
-                         + Mathf.RoundToInt(AITowns.GoldOf(c, f) * 0.6f)              // markets, workshops, farms
-                         - mine.Sum(a => a.units.Count) * 3;
+                // its research works for it as yours does for you: more gold, cheaper armies
+                st.gold += Mathf.RoundToInt((80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0)
+                         + AITowns.GoldOf(c, f) * 0.6f) * (1f + Techs.Gold(f)))              // markets, workshops, farms
+                         - Mathf.RoundToInt(mine.Sum(a => a.units.Count) * 3 * Mathf.Max(0.5f, 1f + Techs.Upkeep(f)));
                 int barracks = AITowns.BarracksOf(c, f);
                 // how many armies a people can keep in the field: more with more towns and barracks, more in war
                 bool atWar = others.Any(o => o != f && o.HostileTo(f)) || f.HostileTo(c.ruled);
@@ -412,8 +422,8 @@ namespace AgeOfMigrations
             var win = sa >= sd ? att : def; var lose = win == att ? def : att;
             int loseBefore = lose == att ? attBefore : defBefore;
             float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
-            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.General.LossFactor);
-            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.General.LossFactor);
+            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.LossFactor);
+            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.LossFactor);
             win.General.Victory(win.Faction, win.Faction == c.ruled);
             if (win.Faction == c.ruled) { c.treasury += win.General.Plunder; c.Book(win.General.Plunder, "Plunder after the battle"); }
             if (lose.siegeOf != null) Siege.Lift(lose);
