@@ -162,7 +162,7 @@ namespace AgeOfMigrations
 
         /// <summary>Baked Cinzel lettering (Textures/UI/Select/T_*), drawn so its capitals are capH tall with their top at y.
         /// align: 0 left of x, 0.5 centred on x, 1 right of x. Falls back to the game font. Returns the width drawn.</summary>
-        internal static float Letter(string text, float x, float y, float capH, Color c, float align = 0f)
+        internal static float Letter(string text, float x, float y, float capH, Color c, float align = 0f, float maxW = 0f)
         {
             string key = System.Text.RegularExpressions.Regex.Replace(text.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
             if (!letters.TryGetValue(key, out var tex)) letters[key] = tex = ContentFinder<Texture2D>.Get("UI/Select/T_" + key, false);
@@ -171,6 +171,7 @@ namespace AgeOfMigrations
             if (tex != null)
             {
                 float h = capH * 83f / 59f; w = h * tex.width / tex.height;
+                if (maxW > 0f && w > maxW) { float k = maxW / w; y += capH * (1f - k) / 2f; capH *= k; h *= k; w = maxW; }
                 GUI.DrawTexture(new Rect(x - w * align, y - capH * 6f / 59f, w, h), tex);
             }
             else
@@ -198,7 +199,7 @@ namespace AgeOfMigrations
         {
             bool over = Mouse.IsOver(r);
             float x = align == 0f ? r.x + 14f : align == 1f ? r.xMax - 14f : r.center.x;
-            Letter(text, x, r.center.y - capH / 2f, capH, over || on ? Lit : new Color(Bone.r, Bone.g, Bone.b, 0.7f), align);
+            Letter(text, x, r.center.y - capH / 2f, capH, over || on ? Lit : new Color(Bone.r, Bone.g, Bone.b, 0.7f), align, r.width - 12f);
             if (on) Widgets.DrawBoxSolid(new Rect(r.center.x - 14f, r.yMax - 4f, 28f, 2f), Mark);
             if (Widgets.ButtonInvisible(r)) { SoundDefOf.Click.PlayOneShotOnCamera(); return true; }
             return false;
