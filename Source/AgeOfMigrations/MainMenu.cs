@@ -22,7 +22,7 @@ namespace AgeOfMigrations
         private static readonly Texture2D SmokeLow = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeLow", false);
         private static readonly Texture2D SmokeHigh = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeHigh", false);
         private static readonly Dictionary<string, Texture2D> Labels = new Dictionary<string, Texture2D>();
-        private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.88f), GoldC = new Color(1f, 0.93f, 0.82f), Ember = new Color(0.84f, 0.47f, 0.24f);
+        private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.88f), GoldC = new Color(1f, 0.93f, 0.82f), Mark = new Color(0.84f, 0.47f, 0.24f);
 
         public static bool capturing;
         private static List<ListableOption> main;
@@ -173,7 +173,7 @@ namespace AgeOfMigrations
                 if (over)
                 {
                     if (Band != null) GUI.DrawTexture(row, Band);
-                    GUI.color = Ember;
+                    GUI.color = Mark;
                     GUI.DrawTexture(new Rect(row.x, row.y + rowH * 0.25f, 3f, rowH * 0.5f), BaseContent.WhiteTex);
                 }
                 var tex = key != null ? LabelTex(key) : null;
