@@ -478,7 +478,7 @@ namespace AgeOfMigrations
             var feats = Find.WorldFeatures?.features;
             if (feats == null) return;
             var list = feats.Where(f => f.layer == null || f.layer == layer).Select(f => (f, tiles: f.Tiles.ToList())).Where(x => x.tiles.Count > 0).ToList();
-            int Kind(List<PlanetTile> tiles)
+            int Kind(List<int> tiles)
             {
                 if (layer[tiles[0]].WaterCovered) return 0;
                 return tiles.Count(t => layer[t].hilliness >= Hilliness.Mountainous) / (float)tiles.Count > 0.3f ? 1 : 2;
@@ -489,7 +489,7 @@ namespace AgeOfMigrations
                 return a * a + b * b;
             }
             var kinds = list.Select(x => Kind(x.tiles)).ToList();
-            var lls = list.Select(x => x.tiles.Select(t => layer.LongLatOf(t.tileId)).ToList()).ToList();
+            var lls = list.Select(x => x.tiles.Select(t => layer.LongLatOf(t)).ToList()).ToList();
             // each name: the feature of its kind with a tile nearest its place
             var claims = new Dictionary<int, List<(string name, float d)>>();
             foreach (var n in Names)
@@ -532,18 +532,18 @@ namespace AgeOfMigrations
         }
 
         /// <summary>The real longitude and latitude of the tile nearest a feature's middle.</summary>
-        private static Vector2 Middle(PlanetLayer layer, List<PlanetTile> tiles)
+        private static Vector2 Middle(PlanetLayer layer, List<int> tiles)
         {
             float sx = 0, sy = 0, sz = 0;
             foreach (var t in tiles) { Vector3 v = layer.GetTileCenter(t).normalized; sx += v.x; sy += v.y; sz += v.z; }
             Vector3 c = new Vector3(sx, sy, sz).normalized * layer.GetTileCenter(tiles[0]).magnitude;
-            PlanetTile nearest = tiles[0]; float nd = float.MaxValue;
+            int nearest = tiles[0]; float nd = float.MaxValue;
             for (int t = 0; t < tiles.Count; t += Math.Max(1, tiles.Count / 400))
             {
                 float d = (layer.GetTileCenter(tiles[t]) - c).sqrMagnitude;
                 if (d < nd) { nd = d; nearest = tiles[t]; }
             }
-            return layer.LongLatOf(nearest.tileId);
+            return layer.LongLatOf(nearest);
         }
     }
 
