@@ -154,63 +154,122 @@ namespace AgeOfMigrations
             GUI.color = Color.white;
         }
 
+        // ---- the look of the title screen: the same burning sky, plain Roman lettering, hairlines, an ember mark ----
+        private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.9f), Lit = new Color(1f, 0.93f, 0.82f),
+            Red = new Color(0.72f, 0.30f, 0.22f), Mark = new Color(0.84f, 0.47f, 0.24f), Hair = new Color(0.80f, 0.74f, 0.64f, 0.22f);
+        private static readonly Texture2D Band = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuHoverBand", false);
+        private static readonly Dictionary<string, Texture2D> letters = new Dictionary<string, Texture2D>();
+
+        /// <summary>Baked Cinzel lettering (Textures/UI/Select/T_*), drawn so its capitals are capH tall with their top at y.
+        /// align: 0 left of x, 0.5 centred on x, 1 right of x. Falls back to the game font. Returns the width drawn.</summary>
+        internal static float Letter(string text, float x, float y, float capH, Color c, float align = 0f)
+        {
+            string key = System.Text.RegularExpressions.Regex.Replace(text.ToUpperInvariant(), "[^A-Z0-9]+", "_").Trim('_');
+            if (!letters.TryGetValue(key, out var tex)) letters[key] = tex = ContentFinder<Texture2D>.Get("UI/Select/T_" + key, false);
+            GUI.color = c;
+            float w;
+            if (tex != null)
+            {
+                float h = capH * 83f / 59f; w = h * tex.width / tex.height;
+                GUI.DrawTexture(new Rect(x - w * align, y - capH * 6f / 59f, w, h), tex);
+            }
+            else
+            {
+                Text.Font = capH > 16f ? GameFont.Medium : GameFont.Small;
+                w = Text.CalcSize(text.ToUpper()).x;
+                Widgets.Label(new Rect(x - w * align, y - 4f, w + 4f, capH + 12f), text.ToUpper());
+                Text.Font = GameFont.Small;
+            }
+            GUI.color = Color.white;
+            return w;
+        }
+
+        private static void Line(float x, float y, float w) => Widgets.DrawBoxSolid(new Rect(x, y, w, 1f), Hair);
+
+        /// <summary>The lit entry of the title screen: a dark band fading to the right, and the ember mark at its left.</summary>
+        private static void LitRow(Rect r, bool mark = true)
+        {
+            if (Band != null) { GUI.color = Color.white; GUI.DrawTexture(r, Band); }
+            if (mark) Widgets.DrawBoxSolid(new Rect(r.x, r.y + r.height * 0.25f, 3f, r.height * 0.5f), Mark);
+        }
+
+        /// <summary>A plain lettered button; lit on hover.</summary>
+        private static bool Link(Rect r, string text, float capH, bool on = false, float align = 0.5f)
+        {
+            bool over = Mouse.IsOver(r);
+            float x = align == 0f ? r.x + 14f : align == 1f ? r.xMax - 14f : r.center.x;
+            Letter(text, x, r.center.y - capH / 2f, capH, over || on ? Lit : new Color(Bone.r, Bone.g, Bone.b, 0.7f), align);
+            if (on) Widgets.DrawBoxSolid(new Rect(r.center.x - 14f, r.yMax - 4f, 28f, 2f), Mark);
+            if (Widgets.ButtonInvisible(r)) { SoundDefOf.Click.PlayOneShotOnCamera(); return true; }
+            return false;
+        }
+
         public override void DoWindowContents(Rect inRect)
         {
-            if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
+            float sw = inRect.width, sh = inRect.height;
+            if (MainMenuStyle.Ready) MainMenuStyle.Background();
+            else if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
             else Widgets.DrawBoxSolid(inRect, new Color(0.1f, 0.09f, 0.08f));
+            // the sky dimmed so the lettering reads, darker still behind the two columns
+            Widgets.DrawBoxSolid(inRect, new Color(0f, 0f, 0f, 0.38f));
+            if (Band != null && Event.current.type == EventType.Repaint)
+            {
+                GUI.color = new Color(1f, 1f, 1f, 0.9f);
+                GUI.DrawTexture(new Rect(0f, 0f, sw * 0.42f, sh), Band);
+                GUI.DrawTextureWithTexCoords(new Rect(sw * 0.58f, 0f, sw * 0.42f, sh), Band, new Rect(1f, 0f, -1f, 1f));
+                GUI.color = Color.white;
+            }
 
-            // title plaque
-            var title = new Rect((inRect.width - 640f) / 2f, 0f, 640f, 54f);
-            if (CampaignTex.Plaque != null) GUI.DrawTexture(title, CampaignTex.Plaque);
-            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.95f, 0.85f, 0.6f);
-            Widgets.Label(new Rect(title.x, 2f, title.width, 34f), "Choose your faction  ·  Anno Domini 395");
-            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            float pad = Mathf.Max(36f, sw * 0.028f);
+            // the title, set like the one on the title screen
+            float tw = Letter("Choose your faction", pad, pad, 30f, Lit);
+            Line(pad, pad + 48f, tw);
+            Letter("Anno Domini 395", pad + 2f, pad + 62f, 11f, Red);
 
-            float top = 70f, bottom = inRect.height - 24f;
-            var left = new Rect(24f, top, 300f, bottom - top);
-            var right = new Rect(inRect.width - 24f - 400f, top, 400f, bottom - top);
-            var center = new Rect(left.xMax + 18f, top, right.x - left.xMax - 36f, bottom - top);
+            float top = pad + 110f, bottom = sh - pad;
+            var left = new Rect(pad, top, 330f, bottom - top);
+            float rw = Mathf.Clamp(sw * 0.22f, 360f, 440f);
+            var right = new Rect(sw - pad - rw, pad, rw, sh - 2f * pad);
+            var center = new Rect(left.xMax + 40f, top, right.x - left.xMax - 80f, bottom - top);
             DoList(left);
             DoMap(center);
             DoDetails(right);
+            Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small; GUI.color = Color.white;
         }
 
         private void DoList(Rect r)
         {
-            Panel(r);
-            var inner = r.ContractedBy(10f);
+            const float head = 44f, rowH = 40f;
             float h = 0f;
             string g = null;
-            foreach (var e in Entries) { if (e.group != g) { h += 34f; g = e.group; } h += 46f; }
-            var view = new Rect(0f, 0f, inner.width - 16f, h);
-            Widgets.BeginScrollView(inner, ref listScroll, view);
+            foreach (var e in Entries) { if (e.group != g) { h += head; g = e.group; } h += rowH; }
+            var view = new Rect(0f, 0f, r.width - (h > r.height ? 16f : 0f), h);
+            Widgets.BeginScrollView(r, ref listScroll, view);
             float y = 0f; g = null;
             foreach (var e in Entries)
             {
                 if (e.group != g)
                 {
                     g = e.group;
-                    Text.Font = GameFont.Small; GUI.color = Bronze;
-                    Widgets.Label(new Rect(4f, y + 10f, view.width, 24f), g.ToUpper());
-                    Widgets.DrawLineHorizontal(4f, y + 32f, view.width - 8f);
-                    GUI.color = Color.white;
-                    y += 34f;
+                    Letter(g, 2f, y + 18f, 10f, Red);
+                    Line(0f, y + 36f, view.width * 0.8f);
+                    y += head;
                 }
-                var row = new Rect(0f, y, view.width, 44f);
-                if (e == selected) Widgets.DrawBoxSolid(row, new Color(0.55f, 0.4f, 0.18f, 0.45f));
-                else if (Mouse.IsOver(row)) Widgets.DrawBoxSolid(row, new Color(1f, 1f, 1f, 0.07f));
+                var row = new Rect(0f, y, view.width, rowH);
+                bool over = Mouse.IsOver(row), on = e == selected;
+                if (on) LitRow(row);
                 var fd = Def(e);
+                float x = row.x + 16f + (on ? 4f : 0f);
                 if (fd != null)
                 {
-                    GUI.color = ColorOf(e);
-                    GUI.DrawTexture(new Rect(row.x + 6f, row.y + 6f, 32f, 32f), fd.FactionIcon, ScaleMode.ScaleToFit);
+                    var c = ColorOf(e); c.a = on || over ? 1f : 0.75f;
+                    GUI.color = c;
+                    GUI.DrawTexture(new Rect(x, row.y + 8f, 24f, 24f), fd.FactionIcon, ScaleMode.ScaleToFit);
                     GUI.color = Color.white;
                 }
-                Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleLeft;
-                Widgets.Label(new Rect(row.x + 48f, row.y, row.width - 48f, row.height), e.label);
-                Text.Anchor = TextAnchor.UpperLeft;
-                if (Widgets.ButtonInvisible(row)) { selected = e; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
-                y += 46f;
+                Letter(e.label, x + 36f, row.center.y - 6.5f, 13f, on ? Lit : over ? new Color(0.95f, 0.9f, 0.82f) : Bone);
+                if (Widgets.ButtonInvisible(row) && !on) { selected = e; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                y += rowH;
             }
             Widgets.EndScrollView();
         }
@@ -220,19 +279,19 @@ namespace AgeOfMigrations
             var map = CampaignTex.Map(selected.faction);
             float aspect = map != null ? (float)map.width / map.height : 1100f / 640f;
             float w = r.width, h = w / aspect;
-            if (h > r.height - 150f) { h = r.height - 150f; w = h * aspect; }
+            if (h > r.height * 0.68f) { h = r.height * 0.68f; w = h * aspect; }
             var mr = new Rect(r.x + (r.width - w) / 2f, r.y, w, h);
+            // a plain print on the dark: a soft shadow and a hairline edge
+            for (int i = 1; i <= 4; i++) Widgets.DrawBoxSolid(mr.ExpandedBy(i * 3f), new Color(0f, 0f, 0f, 0.12f));
             if (map != null) GUI.DrawTexture(mr, map);
-            if (CampaignTex.Frame != null) GUI.DrawTexture(mr.ExpandedBy(12f), CampaignTex.Frame);
+            GUI.color = new Color(0.85f, 0.78f, 0.66f, 0.35f); Widgets.DrawBox(mr.ExpandedBy(6f), 1); GUI.color = Color.white;
 
-            var tr = new Rect(mr.x, mr.yMax + 22f, mr.width, r.yMax - mr.yMax - 22f);
-            Panel(tr);
-            var inner = tr.ContractedBy(14f);
+            var tr = new Rect(mr.x, mr.yMax + 34f, mr.width, r.yMax - mr.yMax - 34f);
             Text.Font = GameFont.Small;
-            float th = Text.CalcHeight(selected.description, inner.width - 16f);
-            var view = new Rect(0f, 0f, inner.width - 16f, th);
-            Widgets.BeginScrollView(inner, ref textScroll, view);
-            GUI.color = new Color(0.92f, 0.88f, 0.8f);
+            float th = Text.CalcHeight(selected.description, tr.width - 16f);
+            var view = new Rect(0f, 0f, tr.width - 16f, th);
+            Widgets.BeginScrollView(tr, ref textScroll, view);
+            GUI.color = new Color(0.88f, 0.84f, 0.77f);
             Widgets.Label(view, selected.description);
             GUI.color = Color.white;
             Widgets.EndScrollView();
@@ -240,62 +299,62 @@ namespace AgeOfMigrations
 
         private void DoDetails(Rect r)
         {
-            Panel(r);
-            var inner = r.ContractedBy(16f);
-            float y = inner.y;
+            float cx = r.center.x, y = r.y + 10f;
             var fd = Def(selected);
             if (fd != null)
             {
-                var er = new Rect(inner.x + (inner.width - 128f) / 2f, y, 128f, 128f);
-                Widgets.DrawBoxSolid(er.ExpandedBy(6f), new Color(0f, 0f, 0f, 0.35f));
                 GUI.color = ColorOf(selected);
-                GUI.DrawTexture(er, fd.FactionIcon, ScaleMode.ScaleToFit);
+                GUI.DrawTexture(new Rect(cx - 60f, y, 120f, 120f), fd.FactionIcon, ScaleMode.ScaleToFit);
                 GUI.color = Color.white;
             }
-            y += 140f;
-            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
-            Widgets.Label(new Rect(inner.x, y, inner.width, 36f), selected.label);
-            Text.Font = GameFont.Small; GUI.color = Bronze;
-            Widgets.Label(new Rect(inner.x, y + 34f, inner.width, 24f), selected.group);
-            GUI.color = Color.white;
-            y += 64f;
-            string stars = new string('★', selected.difficulty) + new string('☆', 5 - selected.difficulty);
-            Widgets.Label(new Rect(inner.x, y, inner.width, 24f), "Difficulty  " + stars);
-            Text.Anchor = TextAnchor.UpperLeft;
-            y += 34f;
-            GUI.color = Bronze; Widgets.DrawLineHorizontal(inner.x, y, inner.width); GUI.color = Color.white;
-            y += 10f;
+            y += 146f;
+            Letter(selected.label, cx, y, 21f, Lit, 0.5f);
+            y += 38f;
+            Letter(selected.group, cx, y, 10f, Red, 0.5f);
+            y += 28f;
+            if (selected.difficulty > 0)
+            {
+                string stars = new string('★', selected.difficulty) + new string('☆', 5 - selected.difficulty);
+                Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.86f, 0.7f, 0.45f);
+                Widgets.Label(new Rect(r.x, y, r.width, 24f), stars);
+                GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+                y += 30f;
+            }
+            Line(r.x + r.width * 0.15f, y, r.width * 0.7f);
+            y += 18f;
+            Text.Font = GameFont.Small; GUI.color = new Color(0.86f, 0.82f, 0.75f);
             foreach (string t in selected.traits)
             {
-                float th = Text.CalcHeight("•  " + t, inner.width);
-                Widgets.Label(new Rect(inner.x, y, inner.width, th), "•  " + t);
-                y += th + 4f;
+                float th = Text.CalcHeight(t, r.width - 22f);
+                Widgets.DrawBoxSolid(new Rect(r.x + 4f, y + 8f, 4f, 4f), Mark);
+                Widgets.Label(new Rect(r.x + 20f, y, r.width - 22f, th), t);
+                y += th + 6f;
             }
+            GUI.color = Color.white;
 
-            // campaign difficulty and start
-            float by = inner.yMax - 210f;
-            GUI.color = Bronze; Widgets.DrawLineHorizontal(inner.x, by - 10f, inner.width); GUI.color = Color.white;
-            Text.Anchor = TextAnchor.MiddleCenter;
-            Widgets.Label(new Rect(inner.x, by, inner.width, 24f), "Campaign difficulty");
-            Text.Anchor = TextAnchor.UpperLeft;
-            float bw = (inner.width - 12f) / 4f;
+            // campaign difficulty and the way on
+            float by = r.yMax - 220f;
+            Line(r.x, by, r.width);
+            Letter("Campaign difficulty", cx, by + 22f, 9f, Red, 0.5f);
+            float bw = r.width / Difficulties.Length;
             for (int i = 0; i < Difficulties.Length; i++)
-            {
-                var b = new Rect(inner.x + i * (bw + 4f), by + 28f, bw, 32f);
-                if (i == difficulty) Widgets.DrawBoxSolid(b.ExpandedBy(2f), Bronze);
-                if (Widgets.ButtonText(b, Difficulties[i].label)) difficulty = i;
-            }
-            if (Widgets.ButtonText(new Rect(inner.x, by + 80f, inner.width, 52f), "Begin the campaign"))
-                StartCampaign();
-            float tw = (inner.width - 8f) / 3f;
-            if (Widgets.ButtonText(new Rect(inner.x, by + 142f, tw, 36f), "Back"))
-                Close();
-            if (Widgets.ButtonText(new Rect(inner.x + tw + 4f, by + 142f, tw, 36f), "Custom battle"))
+                if (Link(new Rect(r.x + i * bw, by + 44f, bw, 36f), Difficulties[i].label, 11f, i == difficulty)) difficulty = i;
+
+            var begin = new Rect(r.x, by + 100f, r.width, 54f);
+            bool ob = Mouse.IsOver(begin);
+            if (ob) LitRow(begin);
+            GUI.color = new Color(0.85f, 0.78f, 0.66f, ob ? 0.6f : 0.35f); Widgets.DrawBox(begin, 1); GUI.color = Color.white;
+            Letter("Begin the campaign", begin.center.x, begin.center.y - 8f, 16f, ob ? Lit : new Color(0.95f, 0.9f, 0.82f), 0.5f);
+            if (Widgets.ButtonInvisible(begin)) { SoundDefOf.Click.PlayOneShotOnCamera(); StartCampaign(); }
+
+            float lw = r.width / 3f, ly = by + 172f;
+            if (Link(new Rect(r.x, ly, lw, 36f), "Back", 10f)) Close();
+            if (Link(new Rect(r.x + lw, ly, lw, 36f), "Custom battle", 10f))
             {
                 Close();
                 Find.WindowStack.Add(new Page_CustomBattle());
             }
-            if (Widgets.ButtonText(new Rect(inner.x + 2f * (tw + 4f), by + 142f, tw, 36f), "Custom game"))
+            if (Link(new Rect(r.x + 2f * lw, ly, lw, 36f), "Custom game", 10f))
             {
                 Close();
                 allowVanilla = true;
