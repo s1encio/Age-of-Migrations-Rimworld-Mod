@@ -470,40 +470,80 @@ namespace AgeOfMigrations
             ("Sahara", 2, 23f, 5f), ("Chorasan", 2, 36f, 60f), ("Pannonia", 2, 46.8f, 18.5f), ("Islandia", 2, 64.9f, -18.5f),
         };
 
+        /// <summary>Gives the generated map features their Latin names. A name goes to the feature that lies under its place
+        /// on the real map (or nearest to it, within a few degrees), and only to that one; a feature with no name of its own
+        /// takes one only if one is left close to its middle, else it stays unlabelled rather than wrongly labelled.</summary>
         public static void RenameFeatures(PlanetLayer layer)
         {
             var feats = Find.WorldFeatures?.features;
             if (feats == null) return;
-            var taken = new HashSet<string>();
-            foreach (WorldFeature f in feats.OrderByDescending(f => f.Tiles.Count()))
+            var list = feats.Where(f => f.layer == null || f.layer == layer).Select(f => (f, tiles: f.Tiles.ToList())).Where(x => x.tiles.Count > 0).ToList();
+            int Kind(List<PlanetTile> tiles)
             {
-                if (f.layer != null && f.layer != layer) continue;
-                var tiles = f.Tiles.ToList();
-                if (tiles.Count == 0) continue;
-                bool water = layer[tiles[0]].WaterCovered;
-                float mountains = tiles.Count(t => layer[t].hilliness >= Hilliness.Mountainous) / (float)tiles.Count;
-                int kind = water ? 0 : mountains > 0.3f ? 1 : 2;
-                float sx = 0, sy = 0, sz = 0;
-                foreach (int t in tiles) { Vector3 v = layer.GetTileCenter(t).normalized; sx += v.x; sy += v.y; sz += v.z; }
-                Vector3 c = new Vector3(sx, sy, sz).normalized * layer.GetTileCenter(tiles[0]).magnitude;
-                int nearest = 0; float nd = float.MaxValue;
-                for (int t = 0; t < tiles.Count; t += Math.Max(1, tiles.Count / 400))
+                if (layer[tiles[0]].WaterCovered) return 0;
+                return tiles.Count(t => layer[t].hilliness >= Hilliness.Mountainous) / (float)tiles.Count > 0.3f ? 1 : 2;
+            }
+            float D2(Vector2 ll, float lat, float lon)
+            {
+                float a = lat - ll.y, b = (lon - ll.x) * Mathf.Cos(lat * Mathf.Deg2Rad);
+                return a * a + b * b;
+            }
+            var kinds = list.Select(x => Kind(x.tiles)).ToList();
+            var lls = list.Select(x => x.tiles.Select(t => layer.LongLatOf(t.tileId)).ToList()).ToList();
+            // each name: the feature of its kind with a tile nearest its place
+            var claims = new Dictionary<int, List<(string name, float d)>>();
+            foreach (var n in Names)
+            {
+                int bi = -1; float bd = 4f * 4f;
+                for (int i = 0; i < list.Count; i++)
                 {
-                    float d = (layer.GetTileCenter(tiles[t]) - c).sqrMagnitude;
-                    if (d < nd) { nd = d; nearest = tiles[t]; }
+                    if (kinds[i] != n.kind) continue;
+                    foreach (var ll in lls[i]) { float d = D2(ll, n.lat, n.lon); if (d < bd) { bd = d; bi = i; } }
                 }
-                Vector2 rl = layer.LongLatOf(nearest);
-                string best = null; float bd = 14f * 14f;
+                if (bi < 0) continue;
+                if (!claims.TryGetValue(bi, out var cl)) claims[bi] = cl = new List<(string, float)>();
+                cl.Add((n.name, bd));
+            }
+            var taken = new HashSet<string>();
+            var named = new HashSet<int>();
+            // a feature claimed by several names takes the one whose place is nearest its middle
+            foreach (var kv in claims)
+            {
+                var mid = Middle(layer, list[kv.Key].tiles);
+                var pick = kv.Value.OrderBy(x => x.d).ThenBy(x => { var n = Names.First(m => m.name == x.name); return D2(mid, n.lat, n.lon); }).First();
+                list[kv.Key].f.name = pick.name; taken.Add(pick.name); named.Add(kv.Key);
+            }
+            // the rest: a free name close to the middle, or none
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (named.Contains(i)) continue;
+                var mid = Middle(layer, list[i].tiles);
+                string best = null; float bd = 6f * 6f;
                 foreach (var n in Names)
                 {
-                    if (n.kind != kind || taken.Contains(n.name)) continue;
-                    float a = n.lat - rl.y, b = (n.lon - rl.x) * Mathf.Cos(rl.y * Mathf.Deg2Rad);
-                    float d = a * a + b * b;
+                    if (n.kind != kinds[i] || taken.Contains(n.name)) continue;
+                    float d = D2(mid, n.lat, n.lon);
                     if (d < bd) { bd = d; best = n.name; }
                 }
-                if (best != null) { f.name = best; taken.Add(best); }
+                list[i].f.name = best ?? "";
+                if (best != null) taken.Add(best);
             }
             Find.WorldFeatures.textsCreated = false;
+        }
+
+        /// <summary>The real longitude and latitude of the tile nearest a feature's middle.</summary>
+        private static Vector2 Middle(PlanetLayer layer, List<PlanetTile> tiles)
+        {
+            float sx = 0, sy = 0, sz = 0;
+            foreach (var t in tiles) { Vector3 v = layer.GetTileCenter(t).normalized; sx += v.x; sy += v.y; sz += v.z; }
+            Vector3 c = new Vector3(sx, sy, sz).normalized * layer.GetTileCenter(tiles[0]).magnitude;
+            PlanetTile nearest = tiles[0]; float nd = float.MaxValue;
+            for (int t = 0; t < tiles.Count; t += Math.Max(1, tiles.Count / 400))
+            {
+                float d = (layer.GetTileCenter(tiles[t]) - c).sqrMagnitude;
+                if (d < nd) { nd = d; nearest = tiles[t]; }
+            }
+            return layer.LongLatOf(nearest.tileId);
         }
     }
 
@@ -512,6 +552,13 @@ namespace AgeOfMigrations
     {
         private bool active;
         public WorldComponent_EarthMap(World world) : base(world) { active = EarthMap.Active; }
+        public override void FinalizeInit(bool fromLoad)
+        {
+            base.FinalizeInit(fromLoad);
+            if (!fromLoad || !active) return;
+            try { EarthMap.RenameFeatures(Find.WorldGrid.Surface); }
+            catch (Exception e) { Log.Warning("[Age of Migrations] renaming the map: " + e.Message); }
+        }
         public override void ExposeData()
         {
             if (Scribe.mode == LoadSaveMode.Saving) active = EarthMap.Active;

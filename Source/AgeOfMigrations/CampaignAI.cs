@@ -271,10 +271,29 @@ namespace AgeOfMigrations
                     return;
                 }
             if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);
+            // the frontier with an enemy in arms: one army in two stands guard in the town nearest the threat
+            // before any go off after far aims, so a border is never left bare
+            var threats = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && o.siegeOf == null).ToList();
+            var mineTowns = SettlementsOf(f).ToList();
+            if (threats.Count > 0 && mineTowns.Count > 0)
+            {
+                var exposed = mineTowns.Select(s => (s, d: threats.Min(o => Dist(s.Tile.tileId, o.At)))).Where(x => x.d < 18f).OrderBy(x => x.d).Take(3).ToList();
+                if (exposed.Count > 0)
+                {
+                    var mineArmies = AllArmies.Where(o => o.Faction == f).OrderBy(o => o.ID).ToList();
+                    int idx = mineArmies.IndexOf(a);
+                    if (idx % 2 == 0)
+                    {
+                        var post = exposed[(idx / 2) % exposed.Count].s;
+                        if (Dist(here, post.Tile.tileId) > 1.5f) Go(a, post.Tile.tileId);
+                        return;
+                    }
+                }
+            }
             // nothing to strike yet: march towards what the people wants, and wait a little short of it
             if (goal != null)
             {
-                var aim = AIGoals.In(goal).Where(s => s.Faction != f).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
+                var aim = AIGoals.In(goal).Where(s => s.Faction != f && AIGoals.CanFight(f, s.Faction)).OrderBy(s => Dist(here, s.Tile.tileId)).FirstOrDefault();
                 if (aim != null && aim.Faction.HostileTo(f) && Dist(here, aim.Tile.tileId) <= 4f
                     && a.Strength / Mathf.Max(1f, Defence(c, aim)) >= 0.3f && Go(a, aim.Tile.tileId)) return;
                 if (aim != null && Dist(here, aim.Tile.tileId) > 4f)
@@ -309,6 +328,7 @@ namespace AgeOfMigrations
                 {
                     if (f.loadID >= g.loadID) continue;
                     bool war = f.HostileTo(g);
+                    if (!war && !AIGoals.CanFight(f, g)) continue;       // the two empires, and allies, keep the peace
                     bool near = SettlementsOf(f).Any(s => SettlementsOf(g).Any(t => Dist(s.Tile.tileId, t.Tile.tileId) < 12f));
                     if (!war && near && f.GoodwillWith(g) < -30 && Rand.Chance(0.04f))
                     {

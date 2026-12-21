@@ -360,6 +360,7 @@ namespace AgeOfMigrations
     {
         private Faction sel;
         private Vector2 scroll, rscroll;
+        private bool overview;
         private static readonly Color Bronze = new Color(0.82f, 0.64f, 0.32f), Parch = new Color(0.93f, 0.86f, 0.7f);
 
         public Dialog_Diplomacy(Faction select = null)
@@ -378,6 +379,8 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = Bronze;
             Widgets.Label(new Rect(0f, 0f, inRect.width, 34f), "DIPLOMACY");
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+            if (Widgets.ButtonText(new Rect(0f, 2f, 200f, 32f), overview ? "Back to treaties" : "Relations of all peoples")) overview = !overview;
+            if (overview) { DoOverview(new Rect(0f, 44f, inRect.width, inRect.height - 44f), c, others); return; }
 
             // ---- the list of peoples, grouped
             var left = new Rect(0f, 44f, 330f, inRect.height - 44f);
@@ -443,10 +446,31 @@ namespace AgeOfMigrations
             }
             int set = Diplomacy.Settlements(sel);
             LineA($"{set} settlement{(set == 1 ? "" : "s")}   ·   strength {Diplomacy.Strength(sel) / Diplomacy.Strength(c.ruled):0.0}× yours", Parch, Icons.Settlement(3));
-            var wars = Diplomacy.Others(c).Where(o => o != sel && o.HostileTo(sel)).Select(o => o.Name).ToList();
-            var allies = Diplomacy.AlliesOf(sel).Select(o => o.Name).ToList();
-            LineA("At war with: " + (wars.Count > 0 ? string.Join(", ", wars) : "no one"), new Color(0.9f, 0.6f, 0.5f));
-            if (allies.Count > 0) LineA("Allied with: " + string.Join(", ", allies), new Color(0.9f, 0.85f, 0.55f));
+            // their standing with every other people, as rows of emblems
+            var everyone = Diplomacy.Others(c).Where(o => o != sel).ToList();
+            if (!c.spectator) everyone.Insert(0, c.ruled);
+            void Emblems(string label, Color col, List<Faction> fs)
+            {
+                if (fs.Count == 0) return;
+                GUI.color = col; Text.Font = GameFont.Tiny;
+                Widgets.Label(new Rect(colA.x, ay + 7f, 92f, 20f), label);
+                Text.Font = GameFont.Small; GUI.color = Color.white;
+                float x = colA.x + 96f;
+                foreach (var o in fs)
+                {
+                    if (x + 30f > colA.xMax) { x = colA.x + 96f; ay += 32f; }
+                    var r = new Rect(x, ay + 2f, 28f, 28f);
+                    Widgets.DrawBoxSolid(r.ExpandedBy(1f), new Color(col.r, col.g, col.b, 0.18f));
+                    GUI.color = o.Color; GUI.DrawTexture(r.ContractedBy(2f), o.def.FactionIcon); GUI.color = Color.white;
+                    TooltipHandler.TipRegion(r, (o == c.ruled ? "You: " : "") + o.Name);
+                    if (Widgets.ButtonInvisible(r) && o != c.ruled) { sel = o; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                    x += 32f;
+                }
+                ay += 36f;
+            }
+            Emblems("AT WAR WITH", new Color(0.95f, 0.45f, 0.38f), everyone.Where(o => o.HostileTo(sel)).ToList());
+            Emblems("ALLIED WITH", new Color(0.95f, 0.82f, 0.45f), everyone.Where(o => !o.HostileTo(sel) && Relation(c, sel, o).kind == "ALLY").ToList());
+            Emblems("AT PEACE WITH", new Color(0.7f, 0.85f, 0.65f), everyone.Where(o => !o.HostileTo(sel) && Relation(c, sel, o).kind != "ALLY").ToList());
             var tr = Diplomacy.T(sel);
             var treaties = new List<string>();
             if (tr.trade) treaties.Add($"trade (+{Diplomacy.TradeValue(sel)} gold a turn)");
@@ -488,6 +512,103 @@ namespace AgeOfMigrations
                 TooltipHandler.TipRegion(br, ok ? (Diplomacy.NeedsConsent(a) ? $"They decide by their attitude and your power. Chance: {Diplomacy.Chance(score)}." : Diplomacy.Label(a)) : why);
                 by += 34f;
             }
+        }
+
+        /// <summary>How two peoples stand: a short word for the grid, its colour, and a line for the tooltip.</summary>
+        internal static (string kind, Color col, string tip) Relation(WorldComponent_Campaign c, Faction a, Faction b)
+        {
+            if (a.HostileTo(b)) return ("WAR", new Color(0.92f, 0.36f, 0.3f), $"The {a.Name} and the {b.Name} are at war.");
+            Faction other = a == c.ruled ? b : b == c.ruled ? a : null;
+            if (other != null && !c.spectator)
+            {
+                var t = Diplomacy.T(other);
+                var bits = new List<string>();
+                if (t.alliance) bits.Add("military alliance"); else if (t.pact) bits.Add("non-aggression pact");
+                if (t.trade) bits.Add("trade");
+                if (t.tributeToUs > 0) bits.Add($"the {other.Name} pay you {t.tributeToUs} gold a turn");
+                if (t.tributeToThem > 0) bits.Add($"you pay the {other.Name} {t.tributeToThem} gold a turn");
+                string tip = $"You and the {other.Name}: " + (bits.Count > 0 ? string.Join(", ", bits) : "at peace, no treaties") + ".";
+                if (t.alliance) return ("ALLY", new Color(0.95f, 0.8f, 0.4f), tip);
+                if (t.tributeToUs > 0) return (a == c.ruled ? "PAID" : "PAYS", new Color(0.75f, 0.85f, 0.5f), tip);
+                if (t.tributeToThem > 0) return (a == c.ruled ? "PAYS" : "PAID", new Color(0.85f, 0.6f, 0.35f), tip);
+                if (t.pact) return ("PACT", new Color(0.6f, 0.78f, 0.9f), tip);
+                if (t.trade) return ("TRADE", new Color(0.65f, 0.85f, 0.7f), tip);
+                return ("PEACE", new Color(0.62f, 0.6f, 0.55f), tip);
+            }
+            if (a.RelationKindWith(b) == FactionRelationKind.Ally)
+                return ("ALLY", new Color(0.95f, 0.8f, 0.4f), $"The {a.Name} and the {b.Name} are allies.");
+            return ("PEACE", new Color(0.62f, 0.6f, 0.55f), $"The {a.Name} and the {b.Name} are at peace.");
+        }
+
+        /// <summary>Every people against every other: a grid with their emblems along both edges.</summary>
+        private void DoOverview(Rect r, WorldComponent_Campaign c, List<Faction> others)
+        {
+            Page_ChooseFaction.Panel(r);
+            var fs = others.OrderByDescending(f => Diplomacy.Settlements(f)).ToList();
+            if (!c.spectator) fs.Insert(0, c.ruled);
+            int n = fs.Count;
+            var inner = r.ContractedBy(18f);
+            float head = 190f;
+            float cell = Mathf.Clamp(Mathf.Min((inner.width - head) / Mathf.Max(1, n), (inner.height - 90f) / Mathf.Max(1, n)), 34f, 64f);
+            float ox = inner.x + head, oy = inner.y + 50f;
+            // emblems along the top
+            for (int j = 0; j < n; j++)
+            {
+                var cr = new Rect(ox + j * cell, inner.y, cell, 46f);
+                float sz = Mathf.Min(40f, cell - 8f);
+                GUI.color = fs[j].Color; GUI.DrawTexture(new Rect(cr.center.x - sz / 2f, cr.y + 2f, sz, sz), fs[j].def.FactionIcon); GUI.color = Color.white;
+                TooltipHandler.TipRegion(cr, (fs[j] == c.ruled ? "You: " : "") + fs[j].Name);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float y = oy + i * cell;
+                var row = new Rect(inner.x, y, head + n * cell, cell);
+                if (i % 2 == 0) Widgets.DrawBoxSolid(row, new Color(1f, 1f, 1f, 0.03f));
+                GUI.color = fs[i].Color; GUI.DrawTexture(new Rect(inner.x, y + (cell - 28f) / 2f, 28f, 28f), fs[i].def.FactionIcon); GUI.color = Color.white;
+                Text.Anchor = TextAnchor.MiddleLeft;
+                GUI.color = fs[i] == c.ruled ? Bronze : Parch;
+                Widgets.Label(new Rect(inner.x + 36f, y, head - 40f, cell), (fs[i] == c.ruled ? "You" : fs[i].Name).Truncate(head - 44f));
+                GUI.color = Color.white;
+                for (int j = 0; j < n; j++)
+                {
+                    var cr = new Rect(ox + j * cell, y, cell, cell).ContractedBy(2f);
+                    if (i == j) { Widgets.DrawBoxSolid(cr, new Color(0f, 0f, 0f, 0.25f)); continue; }
+                    var (kind, col, tip) = Relation(c, fs[i], fs[j]);
+                    Widgets.DrawBoxSolid(cr, new Color(col.r, col.g, col.b, kind == "PEACE" ? 0.08f : 0.22f));
+                    Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = col;
+                    Widgets.Label(cr, kind);
+                    GUI.color = Color.white; Text.Font = GameFont.Small;
+                    TooltipHandler.TipRegion(cr, tip);
+                    if (Widgets.ButtonInvisible(cr))
+                    {
+                        var pick = fs[i] == c.ruled ? fs[j] : fs[i];
+                        if (pick != c.ruled) { sel = pick; overview = false; SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
+                    }
+                }
+                Text.Anchor = TextAnchor.UpperLeft;
+            }
+            // the key
+            float ky = oy + n * cell + 16f, kx = inner.x;
+            Text.Font = GameFont.Tiny;
+            foreach (var (k, col, what) in new[] {
+                ("WAR", new Color(0.92f, 0.36f, 0.3f), "at war"), ("ALLY", new Color(0.95f, 0.8f, 0.4f), "military alliance"),
+                ("PACT", new Color(0.6f, 0.78f, 0.9f), "non-aggression pact"), ("TRADE", new Color(0.65f, 0.85f, 0.7f), "trade agreement"),
+                ("PAYS", new Color(0.85f, 0.6f, 0.35f), "the row pays the column tribute"), ("PAID", new Color(0.75f, 0.85f, 0.5f), "the row is paid tribute"),
+                ("PEACE", new Color(0.62f, 0.6f, 0.55f), "at peace") })
+            {
+                var kr = new Rect(kx, ky, 46f, 20f);
+                Widgets.DrawBoxSolid(kr, new Color(col.r, col.g, col.b, 0.22f));
+                GUI.color = col; Text.Anchor = TextAnchor.MiddleCenter; Widgets.Label(kr, k);
+                GUI.color = Parch; Text.Anchor = TextAnchor.MiddleLeft;
+                float w = Text.CalcSize(what).x;
+                Widgets.Label(new Rect(kx + 50f, ky, w + 4f, 20f), what);
+                kx += 50f + w + 20f;
+                if (kx > inner.xMax - 200f) { kx = inner.x; ky += 24f; }
+            }
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
+            Text.Font = GameFont.Tiny; GUI.color = new Color(0.7f, 0.66f, 0.6f);
+            Widgets.Label(new Rect(inner.x, inner.yMax - 18f, inner.width, 18f), "Click a square to open that people's treaties.");
+            GUI.color = Color.white; Text.Font = GameFont.Small;
         }
     }
 }

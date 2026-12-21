@@ -31,7 +31,21 @@ namespace AgeOfMigrations
             { "LR_WesternEmpire", new[] { new[] { "Italia" }, new[] { "Gallia", "Raetia" }, new[] { "Hispania", "Britannia" }, new[] { "Africa" } } },
         };
 
-        private static bool IsRoman(Faction f) => f?.def.defName == "LR_WesternEmpire" || f?.def.defName == "LR_EasternEmpire";
+        public static bool IsRoman(Faction f) => f?.def.defName == "LR_WesternEmpire" || f?.def.defName == "LR_EasternEmpire";
+
+        /// <summary>Whether f may make war on g at all: already at war, or free to declare it. The two empires never fight
+        /// each other, allies do not turn on each other, and a treaty with the player holds.</summary>
+        public static bool CanFight(Faction f, Faction g)
+        {
+            if (f == null || g == null || f == g) return false;
+            if (f.HostileTo(g)) return true;
+            if (IsRoman(f) && IsRoman(g)) return false;
+            if (f.RelationKindWith(g) == FactionRelationKind.Ally) return false;
+            var c = WorldComponent_Campaign.Get;
+            if (c != null && g == c.ruled) { var t = Diplomacy.T(f); if (t.alliance || t.pact) return false; }
+            if (c != null && f == c.ruled) { var t = Diplomacy.T(g); if (t.alliance || t.pact) return false; }
+            return true;
+        }
 
         public static void Ensure(AIState st)
         {
@@ -60,7 +74,10 @@ namespace AgeOfMigrations
                 var towns = In(g).ToList();
                 if (towns.Count == 0) continue;
                 if (from >= 0 && !towns.Any(s => Pathing.SameLand(from, s.Tile.tileId))) continue;   // over the sea: out of reach for now
-                if (towns.Count(s => s.Faction == st.faction) < towns.Count * 0.6f) return g;
+                if (towns.Count(s => s.Faction == st.faction) >= towns.Count * 0.6f) continue;
+                // held by friends it will not fight (for the East: the West's lands): not a goal while that lasts
+                if (!towns.Any(s => s.Faction != st.faction && CanFight(st.faction, s.Faction))) continue;
+                return g;
             }
             return Frontier(st.faction, from);
         }
@@ -90,7 +107,7 @@ namespace AgeOfMigrations
             foreach (var s in Find.WorldObjects.Settlements)
             {
                 if (s.Destroyed || s.Faction == null || s.Faction == f || s.Faction.IsPlayer || s.Faction.Hidden) continue;
-                if (IsRoman(f) && IsRoman(s.Faction)) continue;
+                if (!CanFight(f, s.Faction)) continue;
                 int t = s.Tile.tileId;
                 if (!Pathing.SameLand(from, t)) continue;
                 var p = layer.GetTileCenter(t);
@@ -107,7 +124,7 @@ namespace AgeOfMigrations
             var f = st.faction;
             var goal = Current(st);
             if (goal == null) return;
-            var holders = In(goal).Where(s => s.Faction != f).GroupBy(s => s.Faction).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+            var holders = In(goal).Where(s => s.Faction != f && CanFight(f, s.Faction)).GroupBy(s => s.Faction).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
             if (holders.Count == 0 || holders.Any(h => h.HostileTo(f))) return;
             var target = holders[0];
             if (IsRoman(f) && IsRoman(target)) return;          // the two empires do not fight each other
