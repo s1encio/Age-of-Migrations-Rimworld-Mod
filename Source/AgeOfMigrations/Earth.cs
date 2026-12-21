@@ -470,80 +470,74 @@ namespace AgeOfMigrations
             ("Sahara", 2, 23f, 5f), ("Chorasan", 2, 36f, 60f), ("Pannonia", 2, 46.8f, 18.5f), ("Islandia", 2, 64.9f, -18.5f),
         };
 
-        /// <summary>Gives the generated map features their Latin names. A name goes to the feature that lies under its place
-        /// on the real map (or nearest to it, within a few degrees), and only to that one; a feature with no name of its own
-        /// takes one only if one is left close to its middle, else it stays unlabelled rather than wrongly labelled.</summary>
+        /// <summary>The generated map features of RimWorld are random blobs: a desert feature can reach from Libya to
+        /// Arabia and its label sits in its middle, far from the place it names. So on the accurate map they lose their
+        /// labels, and the Latin names are drawn by the mod itself, each at its own place (see DrawNames).</summary>
         public static void RenameFeatures(PlanetLayer layer)
         {
             var feats = Find.WorldFeatures?.features;
             if (feats == null) return;
-            var list = feats.Where(f => f.layer == null || f.layer == layer).Select(f => (f, tiles: f.Tiles.ToList())).Where(x => x.tiles.Count > 0).ToList();
-            int Kind(List<int> tiles)
-            {
-                if (layer[tiles[0]].WaterCovered) return 0;
-                return tiles.Count(t => layer[t].hilliness >= Hilliness.Mountainous) / (float)tiles.Count > 0.3f ? 1 : 2;
-            }
-            float D2(Vector2 ll, float lat, float lon)
-            {
-                float a = lat - ll.y, b = (lon - ll.x) * Mathf.Cos(lat * Mathf.Deg2Rad);
-                return a * a + b * b;
-            }
-            var kinds = list.Select(x => Kind(x.tiles)).ToList();
-            var lls = list.Select(x => x.tiles.Select(t => layer.LongLatOf(t)).ToList()).ToList();
-            // each name: the feature of its kind with a tile nearest its place
-            var claims = new Dictionary<int, List<(string name, float d)>>();
-            foreach (var n in Names)
-            {
-                int bi = -1; float bd = 4f * 4f;
-                for (int i = 0; i < list.Count; i++)
-                {
-                    if (kinds[i] != n.kind) continue;
-                    foreach (var ll in lls[i]) { float d = D2(ll, n.lat, n.lon); if (d < bd) { bd = d; bi = i; } }
-                }
-                if (bi < 0) continue;
-                if (!claims.TryGetValue(bi, out var cl)) claims[bi] = cl = new List<(string, float)>();
-                cl.Add((n.name, bd));
-            }
-            var taken = new HashSet<string>();
-            var named = new HashSet<int>();
-            // a feature claimed by several names takes the one whose place is nearest its middle
-            foreach (var kv in claims)
-            {
-                var mid = Middle(layer, list[kv.Key].tiles);
-                var pick = kv.Value.OrderBy(x => x.d).ThenBy(x => { var n = Names.First(m => m.name == x.name); return D2(mid, n.lat, n.lon); }).First();
-                list[kv.Key].f.name = pick.name; taken.Add(pick.name); named.Add(kv.Key);
-            }
-            // the rest: a free name close to the middle, or none
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (named.Contains(i)) continue;
-                var mid = Middle(layer, list[i].tiles);
-                string best = null; float bd = 6f * 6f;
-                foreach (var n in Names)
-                {
-                    if (n.kind != kinds[i] || taken.Contains(n.name)) continue;
-                    float d = D2(mid, n.lat, n.lon);
-                    if (d < bd) { bd = d; best = n.name; }
-                }
-                list[i].f.name = best ?? "";
-                if (best != null) taken.Add(best);
-            }
+            foreach (WorldFeature f in feats) if (f.layer == null || f.layer == layer) f.name = "";
             Find.WorldFeatures.textsCreated = false;
+            labelsFor = null;
         }
 
-        /// <summary>The real longitude and latitude of the tile nearest a feature's middle.</summary>
-        private static Vector2 Middle(PlanetLayer layer, List<int> tiles)
+        private static World labelsFor;
+        private static List<(string name, int kind, Vector3 pos)> labels;
+        /// <summary>Names the provinces draw themselves (the great regions), left out here so they are not written twice.</summary>
+        private static readonly HashSet<string> RegionNames = new HashSet<string> {
+            "Britannia", "Hispania", "Mauretania", "Africa", "Gallia", "Italia", "Pannonia", "Dacia", "Thracia", "Syria", "Aegyptus",
+            "Arabia", "Mesopotamia", "Media", "Persis", "Armenia", "Germania", "Scythia", "Scandza", "Sarmatia" };
+
+        /// <summary>Seas, mountains and lands, each written where it is on the real map: the tile nearest its latitude and
+        /// longitude. Seas in a cold blue, mountains in brown, lands in pale bone; all in spaced capitals like the provinces.</summary>
+        public static void DrawNames()
         {
-            float sx = 0, sy = 0, sz = 0;
-            foreach (var t in tiles) { Vector3 v = layer.GetTileCenter(t).normalized; sx += v.x; sy += v.y; sz += v.z; }
-            Vector3 c = new Vector3(sx, sy, sz).normalized * layer.GetTileCenter(tiles[0]).magnitude;
-            int nearest = tiles[0]; float nd = float.MaxValue;
-            for (int t = 0; t < tiles.Count; t += Math.Max(1, tiles.Count / 400))
+            if (!Active || Find.World == null) return;
+            var layer = Find.WorldGrid?.Surface;
+            if (layer == null) return;
+            if (labelsFor != Find.World || labels == null)
             {
-                float d = (layer.GetTileCenter(tiles[t]) - c).sqrMagnitude;
-                if (d < nd) { nd = d; nearest = tiles[t]; }
+                labelsFor = Find.World;
+                labels = new List<(string, int, Vector3)>();
+                int n = Names.Length, count = layer.TilesCount;
+                var best = new float[n]; var at = new int[n]; var cos = new float[n];
+                for (int i = 0; i < n; i++) { best[i] = 3f * 3f; at[i] = -1; cos[i] = Mathf.Cos(Names[i].lat * Mathf.Deg2Rad); }
+                for (int t = 0; t < count; t++)
+                {
+                    Vector2 ll = layer.LongLatOf(t);
+                    bool water = layer[t].WaterCovered;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if ((Names[i].kind == 0) != water) continue;      // a sea's name on water, a land's on land
+                        float a = Names[i].lat - ll.y; if (a * a >= best[i]) continue;
+                        float b = (Names[i].lon - ll.x) * cos[i];
+                        float d = a * a + b * b;
+                        if (d < best[i]) { best[i] = d; at[i] = t; }
+                    }
+                }
+                for (int i = 0; i < n; i++)
+                    if (at[i] >= 0 && !(Names[i].kind == 2 && RegionNames.Contains(Names[i].name)))
+                        labels.Add((Names[i].name, Names[i].kind, layer.GetTileCenter(at[i])));
             }
-            return layer.LongLatOf(nearest);
+            var cam = Find.WorldCamera;
+            if (cam == null) return;
+            var camPos = cam.transform.position;
+            bool far = camPos.magnitude >= 300f;
+            Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleCenter;
+            foreach (var (name, kind, pos) in labels)
+            {
+                if (Vector3.Dot(pos.normalized, camPos.normalized) < 0.55f) continue;
+                if (!far && kind == 2) continue;                 // close in, the provinces speak for the land
+                Vector2 ui = GenWorldUI.WorldToUIPosition(pos);
+                string label = string.Join(" ", name.ToUpper().ToCharArray());
+                var r = new Rect(ui.x - 200f, ui.y - 14f, 400f, 28f);
+                GUI.color = new Color(0f, 0f, 0f, 0.5f);
+                Widgets.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), label);
+                GUI.color = kind == 0 ? new Color(0.62f, 0.76f, 0.86f, 0.75f) : kind == 1 ? new Color(0.82f, 0.7f, 0.52f, 0.75f) : new Color(0.92f, 0.86f, 0.72f, 0.6f);
+                Widgets.Label(r, label);
+            }
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
         }
     }
 

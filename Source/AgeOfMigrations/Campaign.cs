@@ -911,6 +911,7 @@ namespace AgeOfMigrations
                 if (repaintedFor != Find.World) { repaintedFor = Find.World; FixColours(); Territory.Invalidate(); Find.WorldGrid?.Surface?.SetDirty<WorldDrawLayer_Borders>(); }
                 else if (Time.frameCount % 20 == 0) Territory.RefreshIfChanged();
                 Provinces.DrawLabels();
+                try { EarthMap.DrawNames(); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] map names: " + e.Message, 77802); }
                 ProvinceUI.MapLabels(c);
                 try { ArmyRoutes.Draw(c); } catch (Exception e) { Log.ErrorOnce("[Age of Migrations] routes: " + e.Message, 77801); }
                 try { ArmyIcons.DrawOnGUI(); } catch { }

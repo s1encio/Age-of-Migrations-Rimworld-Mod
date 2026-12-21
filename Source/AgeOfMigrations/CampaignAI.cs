@@ -261,10 +261,11 @@ namespace AgeOfMigrations
                                                 && a.Strength >= o.Strength * 0.8f)
                                     .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
             if (besieger != null && Go(a, besieger.At)) { a.SetStance(Dist(here, besieger.At) > 12f && !foesNear ? ArmyStance.ForcedMarch : ArmyStance.Normal); return; }
-            var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && Dist(here, o.At) < 10f && a.Strength > o.Strength * 1.15f && o.foughtTurn < c.turn)
+            // the nearest thing worth striking: an enemy army it can stand up to, or an enemy town it can take.
+            // Whichever is closer it goes for; a town in the people's goal counts as a little closer than it is.
+            var hunt = AllArmies.Where(o => o.Faction != f && o.Faction.HostileTo(f) && o.foughtTurn < c.turn && Dist(here, o.At) < 16f
+                                            && a.Strength >= o.Strength * (o.siegeOf != null ? 0.75f : 0.9f))
                                 .OrderBy(o => Dist(here, o.At)).FirstOrDefault();
-            if (hunt != null) { Go(a, hunt.At); return; }
-            // the enemy city it is most likely to take, near enough; cities in the people's goal count for much more, and are sought further afield
             var st = State(c, f);
             var goal = AIGoals.Current(st);
             var targets = Find.WorldObjects.Settlements.Where(s => s.Faction != null && s.Faction != f && s.Faction.HostileTo(f) && !s.Destroyed)
@@ -272,7 +273,14 @@ namespace AgeOfMigrations
                 .Select(x => (x.s, x.d, x.inGoal, odds: a.Strength / Mathf.Max(1f, Defence(c, x.s)
                         + AllArmies.Where(o => o.Faction == x.s.Faction && Dist(x.s.Tile.tileId, o.At) < 4f).Sum(o => o.Strength) * 0.8f)))
                 .Where(x => x.odds > (x.inGoal ? 0.45f : 0.8f))
-                .OrderBy(x => x.d / Mathf.Min(2f, x.odds) * (x.inGoal ? 0.3f : 1f)).Take(3).ToList();
+                .OrderBy(x => x.d * (x.inGoal ? 0.75f : 1f)).Take(3).ToList();
+            float armyD = hunt != null ? Dist(here, hunt.At) : float.MaxValue;
+            float townD = targets.Count > 0 ? targets[0].d * (targets[0].inGoal ? 0.75f : 1f) : float.MaxValue;
+            if (hunt != null && armyD <= townD && Go(a, hunt.At))
+            {
+                a.SetStance(armyD > 14f && !foesNear ? ArmyStance.ForcedMarch : ArmyStance.Normal);
+                return;
+            }
             foreach (var t in targets)
                 if (Go(a, t.s.Tile.tileId))
                 {
@@ -280,6 +288,7 @@ namespace AgeOfMigrations
                     a.SetStance(t.d > 14f && !foesNear ? ArmyStance.ForcedMarch : ArmyStance.Normal);
                     return;
                 }
+            if (hunt != null && Go(a, hunt.At)) return;
             if (a.stance == ArmyStance.ForcedMarch) a.SetStance(ArmyStance.Normal);
             // the frontier with an enemy in arms: one army in two stands guard in the town nearest the threat
             // before any go off after far aims, so a border is never left bare
