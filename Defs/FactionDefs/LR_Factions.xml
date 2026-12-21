@@ -16,7 +16,7 @@
     <canStageAttacks>true</canStageAttacks>
     <techLevel>Medieval</techLevel>
     <leaderTitle>augustus</leaderTitle>
-    <factionIconPath>World/LR_FactionIcon</factionIconPath>
+    <factionIconPath>World/LR_WestIcon</factionIconPath>
     <settlementTexturePath>World/LR_Settlement</settlementTexturePath>
     <colorSpectrum><li>(0.62, 0.16, 0.13)</li><li>(0.75, 0.22, 0.16)</li></colorSpectrum>
     <factionNameMaker>LR_NamerFactionWest</factionNameMaker>
@@ -149,7 +149,7 @@
     <canStageAttacks>true</canStageAttacks>
     <techLevel>Medieval</techLevel>
     <leaderTitle>basileus</leaderTitle>
-    <factionIconPath>World/LR_FactionIcon</factionIconPath>
+    <factionIconPath>World/LR_EastIcon</factionIconPath>
     <settlementTexturePath>World/LR_Settlement</settlementTexturePath>
     <colorSpectrum><li>(0.36, 0.17, 0.42)</li><li>(0.45, 0.22, 0.52)</li></colorSpectrum>
     <factionNameMaker>LR_NamerFactionEast</factionNameMaker>

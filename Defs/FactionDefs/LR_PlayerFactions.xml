@@ -10,7 +10,7 @@
     <basicMemberKind>LR_RomansSettler</basicMemberKind>
     <techLevel>Medieval</techLevel>
     <backstoryCategories><li>Outlander</li></backstoryCategories>
-    <factionIconPath>World/LR_FactionIcon</factionIconPath>
+    <factionIconPath>World/LR_WestIcon</factionIconPath>
     <colorSpectrum><li>(0.62, 0.16, 0.13)</li></colorSpectrum>
     <playerInitialSettlementNameMaker>LR_NamerSettlementWest</playerInitialSettlementNameMaker>
     <factionNameMaker>LR_NamerFactionWest</factionNameMaker>
@@ -32,7 +32,7 @@
     <basicMemberKind>LR_EastRomansSettler</basicMemberKind>
     <techLevel>Medieval</techLevel>
     <backstoryCategories><li>Outlander</li></backstoryCategories>
-    <factionIconPath>World/LR_FactionIcon</factionIconPath>
+    <factionIconPath>World/LR_EastIcon</factionIconPath>
     <colorSpectrum><li>(0.45, 0.12, 0.42)</li></colorSpectrum>
     <playerInitialSettlementNameMaker>LR_NamerSettlementEast</playerInitialSettlementNameMaker>
     <factionNameMaker>LR_NamerFactionEast</factionNameMaker>

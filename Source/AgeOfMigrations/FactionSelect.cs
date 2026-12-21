@@ -158,6 +158,8 @@ namespace AgeOfMigrations
         private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.9f), Lit = new Color(1f, 0.93f, 0.82f),
             Red = new Color(0.72f, 0.30f, 0.22f), Mark = new Color(0.84f, 0.47f, 0.24f), Hair = new Color(0.80f, 0.74f, 0.64f, 0.22f);
         private static readonly Texture2D Band = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuHoverBand", false);
+        private static readonly Texture2D Disc = ContentFinder<Texture2D>.Get("UI/Select/LR_EmblemDisc", false);
+        private static readonly Texture2D Ring = ContentFinder<Texture2D>.Get("UI/Select/LR_EmblemRing", false);
         private static readonly Dictionary<string, Texture2D> letters = new Dictionary<string, Texture2D>();
 
         /// <summary>Baked Cinzel lettering (Textures/UI/Select/T_*), drawn so its capitals are capH tall with their top at y.
@@ -265,7 +267,7 @@ namespace AgeOfMigrations
                 {
                     var c = ColorOf(e); c.a = on || over ? 1f : 0.75f;
                     GUI.color = c;
-                    GUI.DrawTexture(new Rect(x, row.y + 8f, 24f, 24f), fd.FactionIcon, ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(x - 1f, row.y + 6f, 28f, 28f), fd.FactionIcon, ScaleMode.ScaleToFit);
                     GUI.color = Color.white;
                 }
                 Letter(e.label, x + 36f, row.center.y - 6.5f, 13f, on ? Lit : over ? new Color(0.95f, 0.9f, 0.82f) : Bone);
@@ -304,11 +306,19 @@ namespace AgeOfMigrations
             var fd = Def(selected);
             if (fd != null)
             {
-                GUI.color = ColorOf(selected);
-                GUI.DrawTexture(new Rect(cx - 60f, y, 120f, 120f), fd.FactionIcon, ScaleMode.ScaleToFit);
+                // the emblem on a medallion: a dark disc, a fine beaded ring in the people's colour, and a slow glow
+                var med = new Rect(cx - 86f, y - 6f, 172f, 172f);
+                var col = ColorOf(selected);
+                if (Disc != null) GUI.DrawTexture(med.ExpandedBy(18f), Disc);
+                if (Ring != null) { GUI.color = new Color(col.r, col.g, col.b, 0.8f); GUI.DrawTexture(med, Ring); }
+                float glow = 0.18f + 0.08f * Mathf.Sin(Time.realtimeSinceStartup * 1.3f);
+                GUI.color = new Color(col.r, col.g, col.b, glow);
+                GUI.DrawTexture(med.ContractedBy(30f).ExpandedBy(6f), fd.FactionIcon, ScaleMode.ScaleToFit);
+                GUI.color = col;
+                GUI.DrawTexture(med.ContractedBy(34f), fd.FactionIcon, ScaleMode.ScaleToFit);
                 GUI.color = Color.white;
             }
-            y += 146f;
+            y += 186f;
             Letter(selected.label, cx, y, 21f, Lit, 0.5f);
             y += 38f;
             Letter(selected.group, cx, y, 10f, Red, 0.5f);
