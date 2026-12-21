@@ -18,12 +18,11 @@ namespace AgeOfMigrations
         private static readonly Texture2D Logo = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuLogo", false);
         private static readonly Texture2D Shade = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuShade", false);
         private static readonly Texture2D Hover = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuHover", false);
-        private static readonly Texture2D Plaque = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuButton", false);
-        private static readonly Texture2D PlaqueLit = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuButtonHover", false);
+        private static readonly Texture2D Band = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuHoverBand", false);
         private static readonly Texture2D SmokeLow = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeLow", false);
         private static readonly Texture2D SmokeHigh = ContentFinder<Texture2D>.Get("UI/Menu/LR_MenuSmokeHigh", false);
         private static readonly Dictionary<string, Texture2D> Labels = new Dictionary<string, Texture2D>();
-        private static readonly Color Bone = new Color(0.86f, 0.82f, 0.74f), GoldC = new Color(1f, 0.82f, 0.45f);
+        private static readonly Color Bone = new Color(0.80f, 0.76f, 0.70f, 0.88f), GoldC = new Color(1f, 0.93f, 0.82f), Ember = new Color(0.84f, 0.47f, 0.24f);
 
         public static bool capturing;
         private static List<ListableOption> main;
@@ -159,31 +158,36 @@ namespace AgeOfMigrations
                     Find.WindowStack.Add(new Dialog_SaveFileList_Load());
                 }));
             }
-            float rowH = Mathf.Clamp(sh * 0.056f, 44f, 62f), rowW = rowH * 840f / 112f;
-            float y = logo.yMax + Mathf.Max(36f, sh * 0.08f);
+            // the entries: plain lettering down the left, under the title; the lit one gets a dark band and an ember mark
+            float rowH = Mathf.Clamp(sh * 0.05f, 40f, 56f), rowW = Mathf.Max(360f, lw * 0.62f);
+            float y = logo.yMax + Mathf.Max(36f, sh * 0.065f);
             string now = null;
             foreach (var o in main)
             {
                 if (o?.label == null) continue;
                 string key = KeyFor(o.label);
                 if (key == "-") continue;
-                var row = new Rect(logo.center.x - rowW / 2f, y, rowW, rowH);
+                var row = new Rect(logo.x, y, rowW, rowH);
                 bool over = Mouse.IsOver(row);
                 if (over) now = o.label;
-                var plate = over && PlaqueLit != null ? PlaqueLit : Plaque;
-                if (plate != null) GUI.DrawTexture(row, plate);
-                else if (over && Hover != null) GUI.DrawTexture(row, Hover);
+                if (over)
+                {
+                    if (Band != null) GUI.DrawTexture(row, Band);
+                    GUI.color = Ember;
+                    GUI.DrawTexture(new Rect(row.x, row.y + rowH * 0.25f, 3f, rowH * 0.5f), BaseContent.WhiteTex);
+                }
                 var tex = key != null ? LabelTex(key) : null;
                 GUI.color = over ? GoldC : Bone;
+                float tx = row.x + 22f + (over ? 4f : 0f);
                 if (tex != null)
                 {
-                    float th = rowH * 0.4f, tw = th * tex.width / tex.height;
-                    GUI.DrawTexture(new Rect(row.center.x - tw / 2f, row.center.y - th / 2f + 1f, tw, th), tex);
+                    float th = rowH * 0.42f, tw = th * tex.width / tex.height;
+                    GUI.DrawTexture(new Rect(tx, row.center.y - th / 2f, tw, th), tex);
                 }
                 else
                 {
-                    Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter;
-                    Widgets.Label(row, o.label.ToUpper());
+                    Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleLeft;
+                    Widgets.Label(new Rect(tx, row.y, rowW, rowH), o.label.ToUpper());
                     Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
                 }
                 GUI.color = Color.white;
@@ -192,7 +196,7 @@ namespace AgeOfMigrations
                     SoundDefOf.Click.PlayOneShotOnCamera();
                     o.action?.Invoke();
                 }
-                y += rowH + 8f;
+                y += rowH + 4f;
             }
             if (now != null && now != hovered) SoundDefOf.Mouseover_Standard.PlayOneShotOnCamera();
             hovered = now;
