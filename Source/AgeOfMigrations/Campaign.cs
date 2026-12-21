@@ -404,7 +404,10 @@ namespace AgeOfMigrations
         public float TechResearchPct => known.Sum(t => t.researchPct);
 
         public int Upkeep => Mathf.RoundToInt((holdings.Sum(h => h.garrison.Sum(u => u.def.upkeep)) + Armies.Sum(a => a.Upkeep)) * Mathf.Max(0.2f, 1f + TechUpkeepPct));
-        public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + Hordes.Sum(h => h.Gold) / 2) * (1f + TechGoldPct)) - Upkeep
+        public const float HordeUpkeepShare = 0.4f;
+        /// <summary>Hordes: the yield of their camp in full, and what they take from the land they cross.</summary>
+        public int HordeGold => Hordes.Sum(h => h.Gold) + Armies.Where(a => a.IsHorde).Sum(a => a.Forage);
+        public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + HordeGold) * (1f + TechGoldPct)) - Upkeep
                              + (ruled != null ? Diplomacy.TradeIncome(this) + Diplomacy.Tribute(this) : 0);
         public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
         public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
@@ -666,6 +669,17 @@ namespace AgeOfMigrations
             lastFood = FoodSurplus;
             treasury += lastIncome;
             Book(lastIncome, "Income of the season (taxes, trade and tribute, less upkeep)");
+            // unpaid soldiers drift away: in debt, every army and garrison loses a part of its men
+            if (treasury < 0)
+            {
+                float loss = Mathf.Clamp(-treasury / 4000f, 0.04f, 0.15f);
+                foreach (var a in Armies.ToList())
+                {
+                    foreach (var u in a.units) u.men = Mathf.Max(1, u.men - Mathf.CeilToInt(u.men * loss));
+                }
+                foreach (var h in holdings) foreach (var u in h.garrison) u.men = Mathf.Max(1, u.men - Mathf.CeilToInt(u.men * loss));
+                Messages.Message($"The treasury is empty ({treasury:N0} gold): unpaid soldiers desert, {loss:P0} of every battalion.", MessageTypeDefOf.NegativeEvent, false);
+            }
             treasuryHistory.Add(treasury); incomeHistory.Add(lastIncome);
             if (treasuryHistory.Count > 60) { treasuryHistory.RemoveAt(0); incomeHistory.RemoveAt(0); }
             manpower += ManpowerPerTurn;

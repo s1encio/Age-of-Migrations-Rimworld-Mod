@@ -128,7 +128,10 @@ namespace AgeOfMigrations
         public int Men => units.Sum(u => u.men);
         private bool Ours => Faction != null && Faction == WorldComponent_Campaign.Get?.ruled;
         public float Strength => units.Sum(u => u.Strength) * (1f + (Ours ? WorldComponent_Campaign.Get.TechStrengthPct : 0f)) * (1f + General.StrengthPct) * (1f + 0.08f * onagers);
-        public int Upkeep => units.Sum(u => u.def.upkeep) + onagers * 3;
+        /// <summary>A horde lives off the land and its own herds: it costs only two fifths of what an army in pay costs.</summary>
+        public int Upkeep => (IsHorde ? Mathf.RoundToInt(units.Sum(u => u.def.upkeep) * WorldComponent_Campaign.HordeUpkeepShare) : units.Sum(u => u.def.upkeep)) + onagers * 3;
+        /// <summary>What a horde takes from the land it crosses each turn: forage, plunder, tribute from villages.</summary>
+        public int Forage => !IsHorde ? 0 : Territory.OwnerOf(AtTile) == Faction ? 20 : 55;
         public int BaseSpeed => (IsHorde ? 25 : units.Count > 0 && units.All(u => u.def.kind == "Cavalry") ? 45 : 30) + (Ours ? WorldComponent_Campaign.Get.TechMove : 0) + General.Move;
         public int Speed => stance == ArmyStance.ForcedMarch ? Mathf.RoundToInt(BaseSpeed * 1.5f) : BaseSpeed;
         public int MovesLeft => stance == ArmyStance.Encamped ? 0 : movesLeft < 0 ? Speed : movesLeft;

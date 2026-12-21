@@ -48,7 +48,13 @@ namespace AgeOfMigrations
             if (hl.Count > 0)
             {
                 res.Add(new Line { what = "Peoples on the move", head = true });
-                foreach (var h in hl) { int g = h.Gold / 2; hordes += g; res.Add(new Line { what = h.settlement?.Name ?? "Horde", note = "half the yield, on the road", v = g }); }
+                foreach (var a in c.Armies.Where(x => x.IsHorde && x.horde != null))
+                {
+                    int g = a.horde.Gold; hordes += g;
+                    res.Add(new Line { what = a.horde.Name, note = "the camp: herds, crafts, the people's labour", v = g });
+                    int fo = a.Forage; hordes += fo;
+                    res.Add(new Line { what = "   forage and plunder", note = fo > 20 ? "living off foreign land" : "on our own land (less to take)", v = fo });
+                }
             }
             int tech = Mathf.RoundToInt((towns + hordes) * (1f + gp)) - towns - hordes;
             if (tech != 0) { res.Add(new Line { what = "Knowledge", head = true }); res.Add(new Line { what = "Technologies", note = $"{gp:+0%;-0%} gold", v = tech }); }
@@ -72,11 +78,11 @@ namespace AgeOfMigrations
             var res = new List<Line>();
             float f = Mathf.Max(0.2f, 1f + c.TechUpkeepPct);
             int raw = 0;
-            var armies = c.Armies.Where(a => !a.IsHorde && a.Upkeep > 0).ToList();
+            var armies = c.Armies.Where(a => a.Upkeep > 0).ToList();
             if (armies.Count > 0)
             {
                 res.Add(new Line { what = "Armies in the field", head = true });
-                foreach (var a in armies) { raw += a.Upkeep; res.Add(new Line { what = a.Label, note = $"{a.units.Count} battalions, {a.Men} men" + (a.onagers > 0 ? $", {a.onagers} onagers" : ""), v = -Mathf.RoundToInt(a.Upkeep * f) }); }
+                foreach (var a in armies) { raw += a.Upkeep; res.Add(new Line { what = a.Label, note = $"{a.units.Count} battalions, {a.Men} men" + (a.IsHorde ? ", a horde (two fifths of the pay)" : "") + (a.onagers > 0 ? $", {a.onagers} onagers" : ""), v = -Mathf.RoundToInt(a.Upkeep * f) }); }
             }
             var gars = c.holdings.Where(h => h.garrison.Count > 0).ToList();
             if (gars.Count > 0)
