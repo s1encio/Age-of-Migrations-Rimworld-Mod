@@ -90,13 +90,13 @@ namespace AgeOfMigrations
                 if (p.Assault)
                 {
                     var inside = p.defenders.Where(d => !d.Destroyed).ToList();
-                    AutoResolve.Assault(c, p.attacker, inside, p.garrison, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
-                    Siege.Assault(c, p.attacker, youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true), youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                    AgeOfMigrations.AutoResolve.Assault(c, p.attacker, inside, p.garrison, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    Siege.Assault(c, p.attacker, youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach);
                 }
                 else if (p.defenders.Count > 0 && !p.defenders[0].Destroyed)
                 {
-                    AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
-                    CampaignAI.Battle(c, p.attacker, p.defenders[0], youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true), youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                    AgeOfMigrations.AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    CampaignAI.Battle(c, p.attacker, p.defenders[0], youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach);
                 }
             }
             finally { resolving = false; current = null; }
