@@ -237,28 +237,40 @@ namespace AgeOfMigrations
 
         public static void Lift(WorldObject_Army a) { a.siegeOf = null; a.siegeTurns = 0; a.wallDamage = 0f; a.buildRams = a.buildOnagers = 0; a.buildProgress = 0; }
 
-        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, Approach? aa = null, Approach? ad = null)
+        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, Approach? aa = null, Approach? ad = null,
+                                   List<WorldObject_Army> helpers = null, List<WorldObject_Army> inside = null)
         {
             var s = a.siegeOf;
             if (s == null) return;
             if (aa == null && ad == null && CampaignBattle.InterceptAssault(c, a)) return;   // the player chooses: fight it or auto-resolve
-            var inside = CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && x.units.Count > 0).ToList();
+            // the armies in the town and those near enough to come to its aid; the besiegers' friends close by join the storm
+            if (inside == null)
+            {
+                inside = CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && x.units.Count > 0).ToList();
+                inside.AddRange(AutoResolve.Helpers(s.Tile.tileId, s.Faction, a.Faction, inside.Concat(new[] { a })));
+            }
+            if (helpers == null) helpers = AutoResolve.Helpers(a.At, a.Faction, s.Faction, inside.Concat(new[] { a }));
+            helpers = helpers.Where(h => !h.Destroyed && h.units.Count > 0).ToList();
             var holding = s.Faction == c.ruled ? c.HoldingOf(s) : null;
-            AutoResolve.Assault(c, a, inside, holding, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
+            AutoResolve.Assault(c, a, helpers, inside, holding, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
             var appA = aa ?? AutoResolve.AIChoice(pa0, pd0, true);
             var appD = ad ?? AutoResolve.AIChoice(pd0, pa0, false);
-            AutoResolve.Assault(c, a, inside, holding, appA, appD, out var A, out var D, out float pa, out float pd);
+            AutoResolve.Assault(c, a, helpers, inside, holding, appA, appD, out var A, out var D, out float pa, out float pd);
             var o = AutoResolve.Roll(pa, pd, appA, appD);
             AutoResolve.Losses(o, appA, appD, out float la, out float ld);
             int before = a.units.Sum(u => u.men);
             a.rams = 0;     // the rams are spent at the gates
             AutoResolve.Bleed(a.units, la * a.LossFactor, AutoResolve.Won(o), D);
+            foreach (var h in helpers) { AutoResolve.Bleed(h.units, la * h.LossFactor, AutoResolve.Won(o), D); h.foughtTurn = c.turn; }
             foreach (var d in inside) AutoResolve.Bleed(d.units, ld * d.LossFactor, !AutoResolve.Won(o), A);
             if (holding != null) AutoResolve.Bleed(holding.garrison, ld, !AutoResolve.Won(o), A);
             bool mine = a.Faction == c.ruled, theirs = s.Faction == c.ruled;
             var mineO = mine ? o : AutoResolve.Mirror(o);
             if (AutoResolve.Won(o))
             {
+                foreach (var d in inside.Where(d => !d.Destroyed && d.At != s.Tile.tileId).ToList())
+                { if (d.units.Count == 0) CampaignAI.Scatter(c, d); else CampaignAI.Retreat(c, d, a); }
+                foreach (var h in helpers.Where(h => h.units.Count == 0 && !h.Destroyed).ToList()) CampaignAI.Scatter(c, h);
                 Take(c, a, s, 0f, (o == Outcome.PyrrhicVictory ? "barely stormed" : o == Outcome.TotalVictory ? "overrun" : o == Outcome.CloseVictory ? "narrowly stormed" : "stormed"));
                 if (mine) Messages.Message($"{AutoResolve.Label(o)}: {before - a.units.Sum(u => u.men)} of {before} men lost.", MessageTypeDefOf.NeutralEvent, false);
                 return;
@@ -268,6 +280,11 @@ namespace AgeOfMigrations
             if (o == Outcome.TotalDefeat) a.units.Clear();
             if (mine || theirs)
                 Find.LetterStack.ReceiveLetter(AutoResolve.Label(mineO), $"{a.Label} was thrown back from the walls of {s.Name} ({AutoResolve.Label(o).ToLower()} for the attackers) and lost {before - a.units.Sum(u => u.men)} men." + (broken ? " The siege is broken." : " The siege goes on."), AutoResolve.Won(mineO) ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, s);
+            foreach (var h in helpers.ToList())
+            {
+                if (h.units.Count == 0) { if (h.siegeOf != null) Lift(h); CampaignAI.Scatter(c, h); }
+                else if (broken) { if (h.siegeOf != null) Lift(h); CampaignAI.Retreat(c, h, null); }
+            }
             if (a.units.Count == 0) { Lift(a); a.Destroy(); return; }
             if (broken) { Lift(a); CampaignAI.Retreat(c, a, null); }
         }

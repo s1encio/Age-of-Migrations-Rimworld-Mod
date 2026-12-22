@@ -422,43 +422,63 @@ namespace AgeOfMigrations
 
         // ---------------------------------------------------------------- battles in the field
         /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
-        public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def, Approach? aa = null, Approach? ad = null)
+        public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def, Approach? aa = null, Approach? ad = null,
+                                  List<WorldObject_Army> attHelp = null, List<WorldObject_Army> defHelp = null)
         {
-            int attBefore = att.units.Sum(u => u.men), defBefore = def.units.Sum(u => u.men);
             if (aa == null && ad == null && CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
+            // every army close enough joins in, on its own side
+            if (attHelp == null) attHelp = AutoResolve.Helpers(att.At, att.Faction, def.Faction, new[] { att, def });
+            if (defHelp == null) defHelp = AutoResolve.Helpers(def.At, def.Faction, att.Faction, new[] { att, def }.Concat(attHelp));
+            var atts = new List<WorldObject_Army> { att }; atts.AddRange(attHelp.Where(x => !x.Destroyed && x.units.Count > 0));
+            var defs = new List<WorldObject_Army> { def }; defs.AddRange(defHelp.Where(x => !x.Destroyed && x.units.Count > 0 && !atts.Contains(x)));
+            var before = atts.Concat(defs).ToDictionary(x => x, x => x.units.Sum(u => u.men));
             // the sides, weighed by what they field; the AI picks its approach from the balance
-            AutoResolve.Field(att, def, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
+            AutoResolve.Field(atts, defs, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
             var appA = aa ?? AutoResolve.AIChoice(pa0, pd0, true);
             var appD = ad ?? AutoResolve.AIChoice(pd0, pa0, false);
-            AutoResolve.Field(att, def, appA, appD, out var A, out var D, out float pa, out float pd);
+            AutoResolve.Field(atts, defs, appA, appD, out var A, out var D, out float pa, out float pd);
             var o = AutoResolve.Roll(pa, pd, appA, appD);
-            AutoResolve.ApplyField(c, att, def, o, appA, appD, A, D);
+            AutoResolve.Losses(o, appA, appD, out float la, out float ld);
             bool attWon = AutoResolve.Won(o);
-            var win = attWon ? att : def; var lose = attWon ? def : att;
-            var oLose = attWon ? AutoResolve.Mirror(o) : o;          // the outcome as the loser sees it
-            int loseBefore = lose == att ? attBefore : defBefore;
-            win.General.Victory(win.Faction, win.Faction == c.ruled);
-            if (win.Faction == c.ruled)
+            foreach (var x in atts) AutoResolve.Bleed(x.units, la * x.LossFactor, attWon, D);
+            foreach (var x in defs) AutoResolve.Bleed(x.units, ld * x.LossFactor, !attWon, A);
+            var winners = attWon ? atts : defs; var losers = attWon ? defs : atts;
+            var oWin = attWon ? o : AutoResolve.Mirror(o);
+            var oLose = AutoResolve.Mirror(oWin);
+            var win = winners[0];
+            foreach (var w in winners.Where(x => x.units.Count > 0))
             {
-                float k = (attWon ? o : AutoResolve.Mirror(o)) == Outcome.TotalVictory ? 1.5f : (attWon ? o : AutoResolve.Mirror(o)) == Outcome.PyrrhicVictory ? 0.5f : 1f;
-                int loot = Mathf.RoundToInt(win.General.Plunder * k);
-                c.treasury += loot; c.Book(loot, "Plunder after the battle");
+                w.General.Victory(w.Faction, w.Faction == c.ruled);
+                if (w.Faction == c.ruled)
+                {
+                    float k = oWin == Outcome.TotalVictory ? 1.5f : oWin == Outcome.PyrrhicVictory ? 0.5f : 1f;
+                    int loot = Mathf.RoundToInt(w.General.Plunder * k);
+                    c.treasury += loot; c.Book(loot, "Plunder after the battle");
+                }
             }
-            if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
-            // routed, or too few left to hold together: the army is gone
-            if (oLose == Outcome.TotalDefeat || lose.units.Sum(u => u.men) < loseBefore * 0.3f) lose.units.Clear();
-            lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
-            att.foughtTurn = def.foughtTurn = c.turn;
-            bool gone = lose.units.Count == 0;
-            int lostA = attBefore - att.units.Sum(u => u.men), lostD = defBefore - def.units.Sum(u => u.men);
-            if (gone) Scatter(c, lose);
-            else Retreat(c, lose, win);
-            bool mine = att.Faction == c.ruled || def.Faction == c.ruled;
-            var mineO = att.Faction == c.ruled ? o : def.Faction == c.ruled ? AutoResolve.Mirror(o) : o;
-            string text = $"{AutoResolve.Label(mineO)}. {win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})"
-                + (gone ? ", which was destroyed." : ", which fell back.")
-                + $"\n\n{att.Label} lost {lostA} men; {def.Label} lost {lostD}.";
+            foreach (var x in atts.Concat(defs)) x.foughtTurn = c.turn;
+            int gone = 0;
+            foreach (var l in losers)
+            {
+                if (l.siegeOf != null) Siege.Lift(l);
+                l.path.Clear(); l.destination = -1; l.movesLeft = 0;
+                // routed, or too few left to hold together: the army is gone
+                if (oLose == Outcome.TotalDefeat || l.units.Sum(u => u.men) < before[l] * 0.3f) l.units.Clear();
+                if (l.units.Count == 0) { gone++; Scatter(c, l); }
+                else Retreat(c, l, win);
+            }
+            foreach (var w in winners.Where(x => x.units.Count == 0 && !x.Destroyed).ToList()) Scatter(c, w);
+            int lostA = atts.Sum(x => before[x] - x.units.Sum(u => u.men)), lostD = defs.Sum(x => before[x] - x.units.Sum(u => u.men));
+            bool mine = atts.Concat(defs).Any(x => x.Faction == c.ruled);
+            bool youAtt = atts.Any(x => x.Faction == c.ruled);
+            var mineO = youAtt ? o : AutoResolve.Mirror(o);
+            string Names(List<WorldObject_Army> l) => string.Join(", ", l.Select(x => x.Label)) + $" ({l[0].Faction.Name})";
+            var lose = losers[0];
+            string text = $"{AutoResolve.Label(mineO)}. {Names(winners)} defeated {Names(losers)}"
+                + (gone == losers.Count ? (losers.Count > 1 ? ", which were destroyed." : ", which was destroyed.") : gone > 0 ? $"; {gone} of their armies were destroyed, the rest fell back." : ", which fell back.")
+                + $"\n\nThe attackers lost {lostA} men; the defenders lost {lostD}."
+                + (atts.Count + defs.Count > 2 ? $"\n\n{atts.Count} {(atts.Count == 1 ? "army" : "armies")} attacked, {defs.Count} defended." : "");
             if (mine)
                 Find.LetterStack.ReceiveLetter(AutoResolve.Label(mineO), text, AutoResolve.Won(mineO) ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new GlobalTargetInfo(win));
             else Messages.Message(text.Replace("\n\n", " "), MessageTypeDefOf.NeutralEvent, false);

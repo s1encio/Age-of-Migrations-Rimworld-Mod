@@ -23,6 +23,7 @@ namespace AgeOfMigrations
         public Dictionary<WorldObject_Army, int> menBefore = new Dictionary<WorldObject_Army, int>();   // the men each army took into the battle
         public Holding garrison;                    // your garrison fights in it
         public Approach approach = Approach.Balanced;   // how your general fights it, if it is auto-resolved
+        public List<WorldObject_Army> allies = new List<WorldObject_Army>();   // armies near the attacker that join it
         public BattleSetup setup;
         public List<(BattleSlot slot, WorldObject_Army army, Holding holding)> slots = new List<(BattleSlot, WorldObject_Army, Holding)>();
         public Map map;
@@ -48,6 +49,9 @@ namespace AgeOfMigrations
             att.movesLeft = 0;
             var p = new PendingBattle { attacker = att };
             p.defenders.Add(def);
+            // every army within reach joins its side, as in Total War
+            p.allies = AgeOfMigrations.AutoResolve.Helpers(att.At, att.Faction, def.Faction, new[] { att, def });
+            p.defenders.AddRange(AgeOfMigrations.AutoResolve.Helpers(def.At, def.Faction, att.Faction, new[] { att, def }.Concat(p.allies)));
             queue.Enqueue(p);
             return true;
         }
@@ -61,6 +65,8 @@ namespace AgeOfMigrations
             a.movesLeft = 0;
             var p = new PendingBattle { attacker = a, town = s };
             p.defenders.AddRange(CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && x.units.Count > 0));
+            p.defenders.AddRange(AgeOfMigrations.AutoResolve.Helpers(s.Tile.tileId, s.Faction, a.Faction, p.defenders.Concat(new[] { a })));
+            p.allies = AgeOfMigrations.AutoResolve.Helpers(a.At, a.Faction, s.Faction, p.defenders.Concat(new[] { a }));
             if (s.Faction == c.ruled) p.garrison = c.HoldingOf(s);
             queue.Enqueue(p);
             return true;
@@ -87,16 +93,20 @@ namespace AgeOfMigrations
             {
                 // your side fights as you chose; the other side's general chooses for himself
                 bool youAttack = p.attacker.Faction == c.ruled;
+                var allies = p.allies.Where(x => !x.Destroyed && x.units.Count > 0).ToList();
                 if (p.Assault)
                 {
                     var inside = p.defenders.Where(d => !d.Destroyed).ToList();
-                    AgeOfMigrations.AutoResolve.Assault(c, p.attacker, inside, p.garrison, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
-                    Siege.Assault(c, p.attacker, youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                    AgeOfMigrations.AutoResolve.Assault(c, p.attacker, allies, inside, p.garrison, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    Siege.Assault(c, p.attacker, youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach, allies, inside);
                 }
                 else if (p.defenders.Count > 0 && !p.defenders[0].Destroyed)
                 {
-                    AgeOfMigrations.AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
-                    CampaignAI.Battle(c, p.attacker, p.defenders[0], youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                    var defs = p.defenders.Where(d => !d.Destroyed && d.units.Count > 0).ToList();
+                    var atts = new List<WorldObject_Army> { p.attacker }; atts.AddRange(allies);
+                    AgeOfMigrations.AutoResolve.Field(atts, defs, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    CampaignAI.Battle(c, p.attacker, p.defenders[0], youAttack ? p.approach : AgeOfMigrations.AutoResolve.AIChoice(pa, pd, true), youAttack ? AgeOfMigrations.AutoResolve.AIChoice(pd, pa, false) : p.approach,
+                        allies, defs.Skip(1).ToList());
                 }
             }
             finally { resolving = false; current = null; }
@@ -113,7 +123,7 @@ namespace AgeOfMigrations
         {
             var c = WorldComponent_Campaign.Get;
             var a = p.attacker;
-            foreach (var x in p.defenders.Concat(new[] { a }).Where(x => x != null)) p.menBefore[x] = x.units.Sum(u => u.men);
+            foreach (var x in p.defenders.Concat(p.allies).Concat(new[] { a }).Where(x => x != null)) p.menBefore[x] = x.units.Sum(u => u.men);
             var b = new BattleSetup { scale = 1f, mapSize = p.Assault ? 250 : 200 };
             if (p.Assault)
             {
@@ -127,8 +137,10 @@ namespace AgeOfMigrations
             }
             // the attacking army
             AddSlot(c, p, b.attackers, a.Faction, a, null, a.units);
-            // the defenders: armies in the field or in the town, and the town's garrison
-            foreach (var d in p.defenders.Take(3)) AddSlot(c, p, b.defenders, d.Faction, d, null, d.units);
+            // and the armies near enough to join it (the battlefield holds four armies a side)
+            foreach (var h in p.allies.Where(x => !x.Destroyed && x.units.Count > 0).Take(3)) AddSlot(c, p, b.attackers, h.Faction, h, null, h.units);
+            // the defenders: armies in the field or in the town, those come to their aid, and the town's garrison
+            foreach (var d in p.defenders.Where(x => !x.Destroyed && x.units.Count > 0).Take(p.Assault ? 3 : 4)) AddSlot(c, p, b.defenders, d.Faction, d, null, d.units);
             if (p.Assault)
             {
                 if (p.garrison != null && p.garrison.garrison.Count > 0) AddSlot(c, p, b.defenders, p.town.Faction, null, p.garrison, p.garrison.garrison);
@@ -229,8 +241,9 @@ namespace AgeOfMigrations
                     if (h != null) h.garrison.RemoveAll(x => x.men <= 0);
                 }
                 var a = p.attacker;
-                var winners = attackersWon ? new List<WorldObject_Army> { a } : p.defenders;
-                var losers = attackersWon ? p.defenders : new List<WorldObject_Army> { a };
+                var attSide = new List<WorldObject_Army> { a }; attSide.AddRange(p.allies);
+                var winners = attackersWon ? attSide : p.defenders;
+                var losers = attackersWon ? p.defenders : attSide;
                 foreach (var w in winners.Where(x => !x.Destroyed && x.units.Count > 0))
                 {
                     w.General.Victory(w.Faction, w.Faction == c.ruled);
@@ -254,7 +267,7 @@ namespace AgeOfMigrations
                 }
                 else
                 {
-                    foreach (var x in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed)) x.foughtTurn = c.turn;
+                    foreach (var x in p.defenders.Concat(attSide).Where(x => !x.Destroyed)) x.foughtTurn = c.turn;
                     var victor = winners.FirstOrDefault(x => !x.Destroyed);
                     foreach (var l in losers.Where(x => !x.Destroyed).ToList())
                     {
@@ -268,7 +281,7 @@ namespace AgeOfMigrations
                     var win = winners.FirstOrDefault(); var lose = losers.FirstOrDefault();
                     text = $"{win?.Label} ({win?.Faction?.Name}) defeated {lose?.Label} ({lose?.Faction?.Name}).";
                 }
-                foreach (var a2 in p.defenders.Concat(new[] { a }).Where(x => !x.Destroyed && x.units.Count == 0 && x.siegeOf == null).ToList()) CampaignAI.Scatter(c, a2);
+                foreach (var a2 in p.defenders.Concat(attSide).Where(x => !x.Destroyed && x.units.Count == 0 && x.siegeOf == null).ToList()) CampaignAI.Scatter(c, a2);
                 bool good = b.won;
                 Find.LetterStack.ReceiveLetter(good ? "Victory" : "Defeat", b.ResultTitle + ". " + text, good ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent);
             }
@@ -329,12 +342,15 @@ namespace AgeOfMigrations
             cachedFor = p.approach;
             var c = C;
             float pa, pd; AutoResolve.Side A, D;
-            if (p.Assault) AutoResolve.Assault(c, p.attacker, p.defenders.Where(d => !d.Destroyed), p.garrison, Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
-            else AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
+            var allies = p.allies.Where(x => !x.Destroyed && x.units.Count > 0).ToList();
+            var atts = new List<WorldObject_Army> { p.attacker }; atts.AddRange(allies);
+            var defs = p.defenders.Where(d => !d.Destroyed && d.units.Count > 0).ToList();
+            if (p.Assault) AutoResolve.Assault(c, p.attacker, allies, defs, p.garrison, Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
+            else AutoResolve.Field(atts, defs, Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
             var aa = youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true);
             var ad = youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach;
-            if (p.Assault) AutoResolve.Assault(c, p.attacker, p.defenders.Where(d => !d.Destroyed), p.garrison, aa, ad, out cA, out cD, out cpa, out cpd);
-            else AutoResolve.Field(p.attacker, p.defenders[0], aa, ad, out cA, out cD, out cpa, out cpd);
+            if (p.Assault) AutoResolve.Assault(c, p.attacker, allies, defs, p.garrison, aa, ad, out cA, out cD, out cpa, out cpd);
+            else AutoResolve.Field(atts, defs, aa, ad, out cA, out cD, out cpa, out cpd);
             chances = youAttack ? AutoResolve.Chances(cpa, cpd, aa, ad) : AutoResolve.Chances(cpd, cpa, ad, aa);
         }
 
@@ -374,7 +390,7 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
 
             float colW = (inRect.width - 60f) / 2f, sideH = inRect.height - 470f;
-            Side(new Rect(20f, 106f, colW, sideH), "ATTACKER", p.attacker.Faction, new[] { p.attacker }, null, sa, new Color(0.72f, 0.2f, 0.16f), Mix(cA));
+            Side(new Rect(20f, 106f, colW, sideH), "ATTACKER", p.attacker.Faction, new[] { p.attacker }.Concat(p.allies), null, sa, new Color(0.72f, 0.2f, 0.16f), Mix(cA));
             var garrison = p.Assault ? (p.garrison != null ? p.garrison.garrison : null) : null;
             Side(new Rect(40f + colW, 106f, colW, sideH), "DEFENDER", p.Assault ? p.town.Faction : p.defenders.FirstOrDefault()?.Faction, p.defenders, garrison, sd, new Color(0.22f, 0.38f, 0.72f), Mix(cD));
 
@@ -470,7 +486,8 @@ namespace AgeOfMigrations
             var rows = new List<(string, string)>();
             foreach (var a in armies.Where(x => x != null && !x.Destroyed))
             {
-                rows.Add(("§" + a.Label + "  ·  general " + a.General.name, ""));
+                bool first = rows.Count == 0;
+                rows.Add(("§" + a.Label + "  ·  general " + a.General.name + (a.Faction != f ? $"  ({a.Faction.Name})" : ""), first ? "" : "joins"));
                 foreach (var u in a.units) rows.Add((u.def.LabelCap, $"{u.men}/{u.def.men}"));
                 if (a.rams + a.onagers > 0) rows.Add(("Siege engines", $"{a.rams} rams, {a.onagers} onagers"));
             }

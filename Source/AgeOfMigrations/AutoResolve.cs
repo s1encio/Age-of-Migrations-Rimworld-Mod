@@ -207,26 +207,69 @@ namespace AgeOfMigrations
 
         // ------------------------------------------------------------------------------------------- the two battles
 
-        /// <summary>Sets up a field battle: the attacker's army against the defender's, with home ground and stance.</summary>
-        public static void Field(WorldObject_Army att, WorldObject_Army def, Approach aa, Approach ad, out Side A, out Side D, out float pa, out float pd)
+        /// <summary>The armies that join a battle, as in Total War: every army within reach of the fight (three tiles of the
+        /// army it would stand by) that belongs to the same people or to its allies, and is at war with the other side.</summary>
+        public const float Reach = 3f;
+        public static List<WorldObject_Army> Helpers(int tile, Faction side, Faction enemy, IEnumerable<WorldObject_Army> already)
         {
-            A = Of(att); D = Of(def);
+            var c = WorldComponent_Campaign.Get;
+            var skip = new HashSet<WorldObject_Army>(already.Where(x => x != null));
+            var layer = Find.WorldGrid.Surface;
+            return CampaignAI.AllArmies.Where(o => !o.Destroyed && o.units.Count > 0 && !skip.Contains(o)
+                    && Find.WorldGrid.ApproxDistanceInTiles(new PlanetTile(tile, layer), o.AtTile) <= Reach
+                    && Friends(c, o.Faction, side) && enemy != null && o.Faction.HostileTo(enemy))
+                .OrderBy(o => Find.WorldGrid.ApproxDistanceInTiles(new PlanetTile(tile, layer), o.AtTile)).ToList();
+        }
+
+        public static bool Friends(WorldComponent_Campaign c, Faction a, Faction b)
+        {
+            if (a == null || b == null) return false;
+            if (a == b) return true;
+            if (a.HostileTo(b)) return false;
+            if (a.RelationKindWith(b) == FactionRelationKind.Ally) return true;
+            if (c != null && !c.spectator)
+            {
+                if (a == c.ruled && Diplomacy.T(b).alliance) return true;
+                if (b == c.ruled && Diplomacy.T(a).alliance) return true;
+            }
+            return false;
+        }
+
+        public static Side Of(IEnumerable<WorldObject_Army> armies)
+        {
+            var s = new Side();
+            foreach (var a in armies)
+            {
+                float raw = a.units.Sum(u => u.Strength);
+                s.Add(a.units, raw > 0f ? a.Strength / raw : 1f);
+            }
+            return s;
+        }
+
+        /// <summary>Sets up a field battle: the attacking armies against the defending ones, with home ground and stance
+        /// (of the army that was attacked).</summary>
+        public static void Field(IList<WorldObject_Army> atts, IList<WorldObject_Army> defs, Approach aa, Approach ad, out Side A, out Side D, out float pa, out float pd)
+        {
+            A = Of(atts); D = Of(defs);
             A.approach = aa; D.approach = ad;
+            var def = defs[0];
             D.mult *= (Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f) * def.StanceDefence;
             pa = Power(A, D); pd = Power(D, A);
         }
 
-        /// <summary>Sets up an assault: the besiegers (with rams, onagers, research and general) against the walls, the
-        /// garrison and any army inside.</summary>
-        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, IEnumerable<WorldObject_Army> inside, Holding holding,
+        /// <summary>Sets up an assault: the besiegers (with rams, onagers, research and general) and the armies come to
+        /// help them, against the walls, the garrison and every army inside or come to the town's relief.</summary>
+        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, IEnumerable<WorldObject_Army> helpers, IEnumerable<WorldObject_Army> inside, Holding holding,
                                    Approach aa, Approach ad, out Side A, out Side D, out float pa, out float pd)
         {
             var s = a.siegeOf;
             bool walled = s != null && Siege.Walled(c, s);
-            A = Of(a); A.approach = aa;
-            float raw = a.units.Sum(u => u.Strength);
-            float k = raw > 0f ? Siege.Power(c, a) / raw : 1f;
-            A.str = new float[4]; A.battalions = 0; A.Add(a.units, k);
+            A = new Side { approach = aa };
+            foreach (var h in new[] { a }.Concat(helpers ?? Enumerable.Empty<WorldObject_Army>()))
+            {
+                float raw = h.units.Sum(u => u.Strength);
+                A.Add(h.units, raw > 0f ? Siege.Power(c, h) / raw : 1f);
+            }
             D = new Side { approach = ad };
             foreach (var d in inside) D.Add(d.units, d.Strength / Mathf.Max(1f, d.units.Sum(u => u.Strength)));
             if (holding != null) D.Add(holding.garrison);
@@ -245,12 +288,5 @@ namespace AgeOfMigrations
             return Approach.Balanced;
         }
 
-        /// <summary>The garrison's men lost with the battle; the town's own strength cannot bleed.</summary>
-        public static void ApplyField(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def, Outcome o, Approach aa, Approach ad, Side A, Side D)
-        {
-            Losses(o, aa, ad, out float la, out float ld);
-            Bleed(att.units, la * att.LossFactor, Won(o), D);
-            Bleed(def.units, ld * def.LossFactor, !Won(o), A);
-        }
     }
 }
