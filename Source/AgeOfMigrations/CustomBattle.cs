@@ -451,7 +451,7 @@ namespace AgeOfMigrations
             if (lookup == null) { lookup = new Dictionary<Pawn, BattleUnit>(); foreach (var u in units) foreach (var m in u.men) if (m != null) lookup[m] = u; }
             return lookup.TryGetValue(p, out var r) ? r : null;
         }
-        public BattleUnit UnitById(int id) => units.FirstOrDefault(u => u.id == id);
+        public BattleUnit UnitById(int id) { foreach (var u in units) if (u.id == id) return u; return null; }
         public int Tick => Find.TickManager.TicksGame;
         public bool won;
         public int endTick;
@@ -848,9 +848,15 @@ namespace AgeOfMigrations
             int t = Tick;
             try
             {
-                if (t % 60 == 0) { foreach (var u in units) if (!u.Gone) u.Think(this, map); Patch_DrawMounted.Refresh(this); }
-                if (t % 90 == 45) foreach (var u in units) if (!u.player && !u.Gone) u.Command(this, map);
-                if (t % 20 == 0) foreach (var u in units) if (!u.Gone) u.Drive(this, map);
+                // the work is spread over the ticks, each unit on its own beat, so a big battle does not stutter once a second
+                foreach (var u in units)
+                {
+                    int k = u.id * 7;
+                    if ((t + k) % 60 == 0 && !u.Gone) u.Think(this, map);
+                    if ((t + k) % 90 == 45 && !u.player && !u.Gone) u.Command(this, map);
+                    if ((t + k) % 20 == 0 && !u.Gone) u.Drive(this, map);
+                }
+                if (t % 120 == 0) Patch_DrawMounted.Refresh(this);
                 if (siege) SiegeBattle.Tick(this, map);
             }
             catch (Exception e) { Log.ErrorOnce("[Age of Migrations] battle: " + e, 77311); }
@@ -888,11 +894,13 @@ namespace AgeOfMigrations
             }
         }
 
+        private List<IntVec3> zoneCells; private IntVec3 zoneCellsFor = IntVec3.Invalid;
         public override void GameComponentUpdate()
         {
             if (!active || !siege || !zone.IsValid || Find.CurrentMap == null || WorldRendererUtility.WorldRendered) return;
             var col = capture > 0 ? Color.Lerp(new Color(1f, 0.85f, 0.35f), new Color(0.95f, 0.35f, 0.25f), capture / (float)CaptureNeed) : new Color(1f, 0.85f, 0.35f);
-            GenDraw.DrawFieldEdges(GenRadial.RadialCellsAround(zone, ZoneRadius, true).Where(c => c.InBounds(Find.CurrentMap)).ToList(), col);
+            if (zoneCells == null || zoneCellsFor != zone) { zoneCells = GenRadial.RadialCellsAround(zone, ZoneRadius, true).Where(c => c.InBounds(Find.CurrentMap)).ToList(); zoneCellsFor = zone; }
+            GenDraw.DrawFieldEdges(zoneCells, col);
         }
     }
 

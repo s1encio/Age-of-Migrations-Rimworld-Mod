@@ -37,6 +37,8 @@ namespace AgeOfMigrations
         public float morale = 70f, baseMorale = 70f, fatigue;
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
+        public int rearHits;                 // seconds in a row an enemy has been at the unit's back
+        private int placedTick = -9999;      // when the men were last given new places (approach re-placing is throttled)
         public bool charged;
         public int slot = -1, slotUnit = -1;
         public IntVec3 anchor = IntVec3.Invalid;    // where the battalion was drawn up: a defender holds it    // which army and which of its units this is, in a campaign battle
@@ -70,8 +72,25 @@ namespace AgeOfMigrations
 
         // ------------------------------------------------------------------------------------------------ state
         public static bool Standing(Pawn p) => p != null && !p.Dead && !p.Downed && p.Spawned;
-        public List<Pawn> Alive => men.Where(Standing).ToList();
-        public int AliveCount => men.Count(Standing);
+        // the men still standing and their middle, worked out once a tick: they are asked for many times a tick
+        private List<Pawn> aliveCache; private int aliveTick = -1;
+        private Vector3 centerCache; private int centerTick = -1;
+        public List<Pawn> Alive
+        {
+            get
+            {
+                int t = Find.TickManager?.TicksGame ?? 0;
+                if (aliveCache == null || aliveTick != t)
+                {
+                    if (aliveCache == null) aliveCache = new List<Pawn>(men.Count); else aliveCache.Clear();
+                    foreach (var p in men) if (Standing(p)) aliveCache.Add(p);
+                    aliveTick = t; centerTick = -1;
+                }
+                return new List<Pawn>(aliveCache);
+            }
+        }
+        private List<Pawn> AliveShared { get { var _ = Alive; return aliveCache; } }
+        public int AliveCount { get { int t = Find.TickManager?.TicksGame ?? 0; if (aliveCache == null || aliveTick != t) { var _ = Alive; } return aliveCache.Count; } }
         public bool Gone => AliveCount == 0;
         public bool Broken => Gone || routing;
         public string Label => (general ? "General's guard: " : "") + (def?.LabelCap.ToString() ?? "Unit");
@@ -99,11 +118,13 @@ namespace AgeOfMigrations
         {
             get
             {
-                var a = Alive;
+                var a = AliveShared;
+                if (centerTick == aliveTick) return centerCache;
                 if (a.Count == 0) return men.FirstOrDefault()?.DrawPos ?? Vector3.zero;
                 var v = Vector3.zero;
                 foreach (var p in a) v += p.DrawPos;
-                return v / a.Count;
+                centerCache = v / a.Count; centerTick = aliveTick;
+                return centerCache;
             }
         }
         public IntVec3 CenterCell => Center.ToIntVec3();
@@ -276,11 +297,14 @@ namespace AgeOfMigrations
             var free = new List<Pawn>(alive);
             foreach (var c in cells)
             {
-                var p = free.OrderBy(x => x.Position.DistanceToSquared(c)).First();
-                free.Remove(p);
+                int bi = 0, bd = int.MaxValue;
+                for (int i = 0; i < free.Count; i++) { int d = free[i].Position.DistanceToSquared(c); if (d < bd) { bd = d; bi = i; } }
+                var p = free[bi];
+                free.RemoveAt(bi);
                 slots[p] = c;
             }
             slotsFor = centre.ToVector3Shifted();
+            placedTick = Find.TickManager?.TicksGame ?? 0;
             foreach (var kv in slots) Go(kv.Key, kv.Value, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
         }
 
@@ -346,9 +370,25 @@ namespace AgeOfMigrations
             var cur = p.CurJob?.targetA.Thing as Pawn;
             bool ranged = Ranged(p);
             var want = ranged ? JobDefOf.AttackStatic : JobDefOf.AttackMelee;
-            if (p.CurJobDef == want && cur != null && foes.Contains(cur)) { load[cur] = (load.TryGetValue(cur, out var n) ? n : 0) + 1; return; }
-            var t = foes.OrderBy(x => x.Position.DistanceToSquared(p.Position)).Take(4)
-                        .OrderBy(x => load.TryGetValue(x, out var n) ? n : 0).ThenBy(x => x.Position.DistanceToSquared(p.Position)).First();
+            if (p.CurJobDef == want && cur != null && Standing(cur) && cur.Position.DistanceToSquared(p.Position) < 900) { load[cur] = (load.TryGetValue(cur, out var n) ? n : 0) + 1; return; }
+            // the four nearest foes, found in one pass, then the least beset of them
+            Pawn t = null; int tLoad = int.MaxValue, tD = int.MaxValue;
+            var near = new Pawn[4]; var nd = new int[4] { int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue };
+            var pos = p.Position;
+            foreach (var f in foes)
+            {
+                int d = f.Position.DistanceToSquared(pos);
+                if (d >= nd[3]) continue;
+                int i = 3; while (i > 0 && nd[i - 1] > d) { nd[i] = nd[i - 1]; near[i] = near[i - 1]; i--; }
+                nd[i] = d; near[i] = f;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                if (near[i] == null) continue;
+                int l = load.TryGetValue(near[i], out var n) ? n : 0;
+                if (l < tLoad || (l == tLoad && nd[i] < tD)) { t = near[i]; tLoad = l; tD = nd[i]; }
+            }
+            if (t == null) return;
             load[t] = (load.TryGetValue(t, out var m) ? m : 0) + 1;
             var job = JobMaker.MakeJob(want, t);
             if (!ranged && run) job.locomotionUrgency = LocomotionUrgency.Sprint;
@@ -404,7 +444,7 @@ namespace AgeOfMigrations
                     var aim = new Vector2(fc.x, fc.z) - Dir * (IsMissile ? reach * 0.9f : 3f);
                     var aimCell = new IntVec3(Mathf.RoundToInt(aim.x), 0, Mathf.RoundToInt(aim.y)).ClampInsideMap(map);
                     if (walled) aimCell.z = c.z < b.wallZ ? Mathf.Min(aimCell.z, b.wallZ - 4) : Mathf.Max(aimCell.z, b.wallZ + 3);
-                    if (slots == null || (aimCell.ToVector3Shifted() - slotsFor).magnitude > 3f) Place(aimCell, Dir, map);
+                    if (slots == null || ((aimCell.ToVector3Shifted() - slotsFor).magnitude > 4f && b.Tick - placedTick > 60)) Place(aimCell, Dir, map);
                     else foreach (var p in alive) if (slots.TryGetValue(p, out var sc) && p.Position.DistanceTo(sc) > 1.5f) Go(p, sc, run ? LocomotionUrgency.Jog : LocomotionUrgency.Walk);
                 }
                 else
@@ -536,6 +576,7 @@ namespace AgeOfMigrations
                 }
             }
             bool engaged = front || flank || rear;
+            rearHits = rear ? rearHits + 1 : 0;
             if (engaged) lastEngaged = b.Tick;
 
             // fatigue
@@ -562,7 +603,7 @@ namespace AgeOfMigrations
             {
                 bool safe = !b.FoesOf(this).Any(u => !u.Broken && (u.Center - c).magnitude < 16f);
                 morale = Mathf.Min(100f, morale + (safe ? 2.5f : 0.3f));
-                if (!shattered && safe && morale >= 45f && b.Tick - routedAt > 600)
+                if (!shattered && safe && morale >= 45f && b.Tick - routedAt > 600 && lossFrac < 0.75f)
                 {
                     routing = false; order = 0; slots = null;
                     foreach (var p in Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced);
@@ -571,7 +612,10 @@ namespace AgeOfMigrations
                 return;
             }
             morale = Mathf.Clamp(morale + (target - morale) * 0.12f - shock, 0f, 100f);
-            if (morale < 20f) Rout(b);
+            // a unit runs only when three men in four are down, or when the enemy is at its back (two seconds running);
+            // low morale makes it fight worse, but it holds
+            if (lossFrac >= 0.75f) { shattered = true; Rout(b); }
+            else if (rearHits >= 2) Rout(b);
             ApplyHediffs(b);
         }
 
@@ -600,7 +644,7 @@ namespace AgeOfMigrations
             {
                 if (u.side != side || u.Gone || u.shattered || (u.Center - c).magnitude > 30f) continue;
                 u.morale = Mathf.Min(100f, u.morale + 25f);
-                if (u.routing) { u.routing = false; u.order = 0; foreach (var p in u.Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced); }
+                if (u.routing && 1f - u.AliveCount / (float)Mathf.Max(1, u.size) < 0.75f) { u.routing = false; u.order = 0; foreach (var p in u.Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced); }
             }
             if (player) Messages.Message("The general rallies the men!", MessageTypeDefOf.PositiveEvent, false);
         }
