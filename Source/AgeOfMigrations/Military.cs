@@ -1081,7 +1081,7 @@ namespace AgeOfMigrations
             if (d.sqrMagnitude < 0.5f) return;
             float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
             var m = GUI.matrix;
-            GUIUtility.RotateAroundPivot(ang, to);
+            UI.RotateAroundPivot(ang, to);
             GUI.color = new Color(0f, 0f, 0f, 0.6f);
             GUI.DrawTexture(new Rect(to.x - size + 2f, to.y - size / 2f + 2f, size, size), Arrow);
             GUI.color = col;
