@@ -422,33 +422,46 @@ namespace AgeOfMigrations
 
         // ---------------------------------------------------------------- battles in the field
         /// <summary>Two armies meet: the stronger (with luck) wins; the loser bleeds and falls back, or is destroyed.</summary>
-        public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def)
+        public static void Battle(WorldComponent_Campaign c, WorldObject_Army att, WorldObject_Army def, Approach? aa = null, Approach? ad = null)
         {
             int attBefore = att.units.Sum(u => u.men), defBefore = def.units.Sum(u => u.men);
-            if (CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
-            float home = Territory.OwnerOf(def.AtTile) == def.Faction ? 1.1f : 1f;
-            float sa = att.Strength * Rand.Range(0.8f, 1.2f), sd = def.Strength * home * def.StanceDefence * Rand.Range(0.8f, 1.2f);
-            var win = sa >= sd ? att : def; var lose = win == att ? def : att;
+            if (aa == null && ad == null && CampaignBattle.InterceptField(c, att, def)) return;   // the player chooses: fight it or auto-resolve
+            // the sides, weighed by what they field; the AI picks its approach from the balance
+            AutoResolve.Field(att, def, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
+            var appA = aa ?? AutoResolve.AIChoice(pa0, pd0, true);
+            var appD = ad ?? AutoResolve.AIChoice(pd0, pa0, false);
+            AutoResolve.Field(att, def, appA, appD, out var A, out var D, out float pa, out float pd);
+            var o = AutoResolve.Roll(pa, pd, appA, appD);
+            AutoResolve.ApplyField(c, att, def, o, appA, appD, A, D);
+            bool attWon = AutoResolve.Won(o);
+            var win = attWon ? att : def; var lose = attWon ? def : att;
+            var oLose = attWon ? AutoResolve.Mirror(o) : o;          // the outcome as the loser sees it
             int loseBefore = lose == att ? attBefore : defBefore;
-            float ratio = Mathf.Max(sa, sd) / Mathf.Max(1f, Mathf.Min(sa, sd));
-            WorldComponent_Campaign.Bleed(win, Mathf.Clamp(0.3f / ratio, 0.05f, 0.4f) * win.LossFactor);
-            WorldComponent_Campaign.Bleed(lose, Rand.Range(0.5f, 0.8f) * lose.LossFactor);
             win.General.Victory(win.Faction, win.Faction == c.ruled);
-            if (win.Faction == c.ruled) { c.treasury += win.General.Plunder; c.Book(win.General.Plunder, "Plunder after the battle"); }
+            if (win.Faction == c.ruled)
+            {
+                float k = (attWon ? o : AutoResolve.Mirror(o)) == Outcome.TotalVictory ? 1.5f : (attWon ? o : AutoResolve.Mirror(o)) == Outcome.PyrrhicVictory ? 0.5f : 1f;
+                int loot = Mathf.RoundToInt(win.General.Plunder * k);
+                c.treasury += loot; c.Book(loot, "Plunder after the battle");
+            }
             if (lose.siegeOf != null) Siege.Lift(lose);
             att.path.Clear(); att.destination = -1; att.movesLeft = 0;
-            if (lose.units.Sum(u => u.men) < loseBefore * 0.3f) lose.units.Clear();     // too few left to hold together: the army is gone
+            // routed, or too few left to hold together: the army is gone
+            if (oLose == Outcome.TotalDefeat || lose.units.Sum(u => u.men) < loseBefore * 0.3f) lose.units.Clear();
             lose.path.Clear(); lose.destination = -1; lose.movesLeft = 0;
             att.foughtTurn = def.foughtTurn = c.turn;
             bool gone = lose.units.Count == 0;
-            string where = def.Label;
+            int lostA = attBefore - att.units.Sum(u => u.men), lostD = defBefore - def.units.Sum(u => u.men);
             if (gone) Scatter(c, lose);
             else Retreat(c, lose, win);
             bool mine = att.Faction == c.ruled || def.Faction == c.ruled;
-            string text = $"{win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})" + (gone ? ", which was destroyed." : ", which fell back with heavy losses.");
+            var mineO = att.Faction == c.ruled ? o : def.Faction == c.ruled ? AutoResolve.Mirror(o) : o;
+            string text = $"{AutoResolve.Label(mineO)}. {win.Label} ({win.Faction.Name}) defeated {lose.Label} ({lose.Faction.Name})"
+                + (gone ? ", which was destroyed." : ", which fell back.")
+                + $"\n\n{att.Label} lost {lostA} men; {def.Label} lost {lostD}.";
             if (mine)
-                Find.LetterStack.ReceiveLetter(win.Faction == c.ruled ? "Victory in the field" : "Defeat in the field", text, win.Faction == c.ruled ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new GlobalTargetInfo(win));
-            else Messages.Message(text, MessageTypeDefOf.NeutralEvent, false);
+                Find.LetterStack.ReceiveLetter(AutoResolve.Label(mineO), text, AutoResolve.Won(mineO) ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, new GlobalTargetInfo(win));
+            else Messages.Message(text.Replace("\n\n", " "), MessageTypeDefOf.NeutralEvent, false);
         }
 
         /// <summary>An army of one of the others storms a city.</summary>

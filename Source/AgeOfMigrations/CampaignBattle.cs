@@ -22,6 +22,7 @@ namespace AgeOfMigrations
         public Settlement town;                     // an assault on this town
         public Dictionary<WorldObject_Army, int> menBefore = new Dictionary<WorldObject_Army, int>();   // the men each army took into the battle
         public Holding garrison;                    // your garrison fights in it
+        public Approach approach = Approach.Balanced;   // how your general fights it, if it is auto-resolved
         public BattleSetup setup;
         public List<(BattleSlot slot, WorldObject_Army army, Holding holding)> slots = new List<(BattleSlot, WorldObject_Army, Holding)>();
         public Map map;
@@ -84,8 +85,19 @@ namespace AgeOfMigrations
             resolving = true;
             try
             {
-                if (p.Assault) Siege.Assault(c, p.attacker);
-                else if (p.defenders.Count > 0 && !p.defenders[0].Destroyed) CampaignAI.Battle(c, p.attacker, p.defenders[0]);
+                // your side fights as you chose; the other side's general chooses for himself
+                bool youAttack = p.attacker.Faction == c.ruled;
+                if (p.Assault)
+                {
+                    var inside = p.defenders.Where(d => !d.Destroyed).ToList();
+                    AutoResolve.Assault(c, p.attacker, inside, p.garrison, Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    Siege.Assault(c, p.attacker, youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true), youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                }
+                else if (p.defenders.Count > 0 && !p.defenders[0].Destroyed)
+                {
+                    AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out _, out _, out float pa, out float pd);
+                    CampaignAI.Battle(c, p.attacker, p.defenders[0], youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true), youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach);
+                }
             }
             finally { resolving = false; current = null; }
         }
@@ -302,19 +314,46 @@ namespace AgeOfMigrations
             this.p = p;
             forcePause = true; absorbInputAroundWindow = true; doCloseX = false; closeOnCancel = false; closeOnClickedOutside = false;
         }
-        public override Vector2 InitialSize => new Vector2(920f, 620f);
+        public override Vector2 InitialSize => new Vector2(980f, Mathf.Min(820f, UI.screenHeight - 40f));
 
         private WorldComponent_Campaign C => WorldComponent_Campaign.Get;
-        private float AttStrength => p.Assault ? Siege.Power(C, p.attacker) : p.attacker.Strength;
-        private float DefStrength => p.Assault ? Siege.Defence(C, p.attacker) + p.defenders.Sum(d => d.Strength) : p.defenders.Sum(d => d.Strength);
+        private Approach cachedFor = (Approach)(-1);
+        private float[] chances;
+        private float cpa, cpd;
+        private AutoResolve.Side cA, cD;
+
+        /// <summary>Both sides weighed as auto-resolve will weigh them, with your approach and the enemy general's.</summary>
+        private void Weigh(bool youAttack)
+        {
+            if (cachedFor == p.approach && chances != null) return;
+            cachedFor = p.approach;
+            var c = C;
+            float pa, pd; AutoResolve.Side A, D;
+            if (p.Assault) AutoResolve.Assault(c, p.attacker, p.defenders.Where(d => !d.Destroyed), p.garrison, Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
+            else AutoResolve.Field(p.attacker, p.defenders[0], Approach.Balanced, Approach.Balanced, out A, out D, out pa, out pd);
+            var aa = youAttack ? p.approach : AutoResolve.AIChoice(pa, pd, true);
+            var ad = youAttack ? AutoResolve.AIChoice(pd, pa, false) : p.approach;
+            if (p.Assault) AutoResolve.Assault(c, p.attacker, p.defenders.Where(d => !d.Destroyed), p.garrison, aa, ad, out cA, out cD, out cpa, out cpd);
+            else AutoResolve.Field(p.attacker, p.defenders[0], aa, ad, out cA, out cD, out cpa, out cpd);
+            chances = youAttack ? AutoResolve.Chances(cpa, cpd, aa, ad) : AutoResolve.Chances(cpd, cpa, ad, aa);
+        }
+
+        private static string Mix(AutoResolve.Side s)
+        {
+            var parts = new List<string>();
+            string[] names = { "foot", "archers", "horse", "engines" };
+            for (int k = 0; k < 4; k++) if (s.Share(k) >= 0.05f) parts.Add($"{Mathf.RoundToInt(s.Share(k) * 100f)}% {names[k]}");
+            return parts.Count > 0 ? string.Join(" · ", parts) : "walls and militia";
+        }
 
         public override void DoWindowContents(Rect inRect)
         {
             UIStyle.WindowBg(this, inRect, Margin);
-            if (CampaignTex.Bg != null) GUI.DrawTexture(inRect, CampaignTex.Bg, ScaleMode.ScaleAndCrop);
             var c = C;
             bool youAttack = p.attacker.Faction == c.ruled;
-            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = new Color(0.95f, 0.85f, 0.6f);
+            if (!p.Assault && (p.defenders.Count == 0 || p.defenders[0].Destroyed)) { Close(); return; }
+            Weigh(youAttack);
+            Text.Font = GameFont.Medium; Text.Anchor = TextAnchor.MiddleCenter; GUI.color = UIStyle.Lit;
             string title = p.Assault ? (youAttack ? "Assault on " : "The enemy storms ") + p.town.Name
                 : youAttack ? "Your army engages the enemy" : "You are under attack!";
             Widgets.Label(new Rect(0f, 0f, inRect.width, 40f), title);
@@ -323,43 +362,93 @@ namespace AgeOfMigrations
             Widgets.Label(new Rect(0f, 38f, inRect.width, 24f), kind);
             GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
 
-            // the balance of power
-            float sa = AttStrength, sd = Mathf.Max(1f, DefStrength);
+            // the balance of power, as auto-resolve weighs it
+            float sa = cpa, sd = Mathf.Max(1f, cpd);
             float share = sa / (sa + sd);
-            var bar = new Rect(40f, 74f, inRect.width - 80f, 22f);
+            var bar = new Rect(40f, 74f, inRect.width - 80f, 20f);
             GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * share, bar.height), Red);
             GUI.DrawTexture(new Rect(bar.x + bar.width * share, bar.y, bar.width * (1f - share), bar.height), Blue);
-            GUI.color = Bronze; Widgets.DrawBox(bar, 1); GUI.color = Color.white;
+            GUI.color = UIStyle.Hair; Widgets.DrawBox(bar, 1); GUI.color = Color.white;
             Text.Anchor = TextAnchor.MiddleCenter; Text.Font = GameFont.Tiny;
-            Widgets.Label(bar, "Balance of power");
+            Widgets.Label(bar, "Balance of power (troop types counted)");
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.UpperLeft;
 
-            float colW = (inRect.width - 60f) / 2f;
-            Side(new Rect(20f, 108f, colW, inRect.height - 190f), "ATTACKER", p.attacker.Faction, new[] { p.attacker }, null, sa, new Color(0.72f, 0.2f, 0.16f));
+            float colW = (inRect.width - 60f) / 2f, sideH = inRect.height - 470f;
+            Side(new Rect(20f, 106f, colW, sideH), "ATTACKER", p.attacker.Faction, new[] { p.attacker }, null, sa, new Color(0.72f, 0.2f, 0.16f), Mix(cA));
             var garrison = p.Assault ? (p.garrison != null ? p.garrison.garrison : null) : null;
-            Side(new Rect(40f + colW, 108f, colW, inRect.height - 190f), "DEFENDER", p.Assault ? p.town.Faction : p.defenders.FirstOrDefault()?.Faction, p.defenders, garrison, sd, new Color(0.22f, 0.38f, 0.72f));
+            Side(new Rect(40f + colW, 106f, colW, sideH), "DEFENDER", p.Assault ? p.town.Faction : p.defenders.FirstOrDefault()?.Faction, p.defenders, garrison, sd, new Color(0.22f, 0.38f, 0.72f), Mix(cD));
+
+            // your approach, if the generals decide it
+            float y = 106f + sideH + 16f;
+            GUI.color = UIStyle.Red; Text.Font = GameFont.Tiny; Widgets.Label(new Rect(20f, y, 400f, 18f), "IF AUTO-RESOLVED, YOUR GENERAL FIGHTS"); Text.Font = GameFont.Small; GUI.color = Color.white;
+            y += 22f;
+            var apps = new[] {
+                (Approach.Aggressive, "Aggressive", "Throw everything in. Hits harder and decides the battle either way: bigger wins and worse defeats, heavier losses on both sides."),
+                (Approach.Balanced, "Balanced", "Fight it as it comes."),
+                (Approach.Defensive, "Defensive", "Hold the line and spare the men. Weaker blows, lighter losses on both sides; no total victory, but no total defeat either.") };
+            float aw = (inRect.width - 40f - 2 * 12f) / 3f;
+            for (int i = 0; i < 3; i++)
+            {
+                var r = new Rect(20f + i * (aw + 12f), y, aw, 36f);
+                bool on = p.approach == apps[i].Item1;
+                if (UIStyle.Button(r, on ? "◆  " + apps[i].Item2 : apps[i].Item2)) p.approach = apps[i].Item1;
+                if (on) Widgets.DrawBoxSolid(new Rect(r.x, r.yMax - 2f, r.width, 2f), UIStyle.Ember);
+                TooltipHandler.TipRegion(r, apps[i].Item3);
+            }
+            y += 50f;
+
+            // the likely outcome, from your side
+            GUI.color = UIStyle.Red; Text.Font = GameFont.Tiny; Widgets.Label(new Rect(20f, y, 400f, 18f), "LIKELY OUTCOME"); Text.Font = GameFont.Small; GUI.color = Color.white;
+            y += 20f;
+            var ob = new Rect(20f, y, inRect.width - 40f, 22f);
+            float x = ob.x;
+            for (int k = 0; k < 7; k++)
+            {
+                float w = ob.width * chances[k];
+                if (w > 0.5f) Widgets.DrawBoxSolid(new Rect(x, ob.y, w, ob.height), AutoResolve.ColorOf((Outcome)k) * new Color(1f, 1f, 1f, 0.85f));
+                x += w;
+            }
+            GUI.color = UIStyle.Hair; Widgets.DrawBox(ob, 1); GUI.color = Color.white;
+            y += 26f;
+            float cw = ob.width / 7f;
+            Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
+            for (int k = 0; k < 7; k++)
+            {
+                var o = (Outcome)k;
+                GUI.color = chances[k] > 0.005f ? AutoResolve.ColorOf(o) : new Color(0.5f, 0.48f, 0.45f);
+                Widgets.Label(new Rect(ob.x + k * cw, y, cw, 18f), AutoResolve.Label(o));
+                Widgets.Label(new Rect(ob.x + k * cw, y + 16f, cw, 18f), chances[k] < 0.005f ? "–" : Mathf.RoundToInt(chances[k] * 100f) + "%");
+            }
+            GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft;
+            y += 40f;
+            // what will decide it
+            var notes = AutoResolve.Notes(cA, cD, youAttack ? "Your" : "The attackers'", youAttack ? "the enemy's" : "your");
+            if (p.Assault && Siege.Walled(c, p.town)) notes.Add("Walls: archers on them count for more, horse is little use against them.");
+            GUI.color = new Color(0.8f, 0.76f, 0.7f);
+            foreach (var n in notes.Take(3)) { Widgets.Label(new Rect(24f, y, inRect.width - 48f, 20f), "·  " + n); y += 18f; }
+            GUI.color = Color.white; Text.Font = GameFont.Small;
 
             // the choice
-            float by = inRect.height - 60f;
-            int n = youAttack ? 3 : 2;
-            float bw = 240f, gap = 20f, bx = (inRect.width - (n * bw + (n - 1) * gap)) / 2f;
-            if (UIStyle.Button(new Rect(bx, by, bw, 50f), "Fight the battle"))
+            float by = inRect.height - 52f;
+            int nb = youAttack ? 3 : 2;
+            float bw = 240f, gap = 20f, bx = (inRect.width - (nb * bw + (nb - 1) * gap)) / 2f;
+            if (UIStyle.Button(new Rect(bx, by, bw, 48f), "Fight the battle"))
             {
                 Close(); SoundDefOf.Tick_High.PlayOneShotOnCamera(); CampaignBattle.Fight(p);
             }
-            TooltipHandler.TipRegion(new Rect(bx, by, bw, 50f), "Command the battle yourself on a battle map. The men who survive return to their armies.");
-            if (UIStyle.Button(new Rect(bx + bw + gap, by, bw, 50f), "Auto-resolve"))
+            TooltipHandler.TipRegion(new Rect(bx, by, bw, 48f), "Command the battle yourself on a battle map. The men who survive return to their armies.");
+            if (UIStyle.Button(new Rect(bx + bw + gap, by, bw, 48f), "Auto-resolve"))
             {
                 Close(); CampaignBattle.AutoResolve(p);
             }
-            TooltipHandler.TipRegion(new Rect(bx + bw + gap, by, bw, 50f), "Let the generals decide it: the stronger side usually wins.");
-            if (youAttack && UIStyle.Button(new Rect(bx + 2 * (bw + gap), by, bw, 50f), p.Assault ? "Not yet" : "Withdraw"))
+            TooltipHandler.TipRegion(new Rect(bx + bw + gap, by, bw, 48f), "Let the generals decide it, with the approach chosen above. The chances are shown above the buttons.");
+            if (youAttack && UIStyle.Button(new Rect(bx + 2 * (bw + gap), by, bw, 48f), p.Assault ? "Not yet" : "Withdraw"))
             {
                 Close(); CampaignBattle.Withdraw(p);
             }
         }
 
-        private void Side(Rect r, string head, Faction f, IEnumerable<WorldObject_Army> armies, List<ArmyUnit> garrison, float strength, Color tone)
+        private void Side(Rect r, string head, Faction f, IEnumerable<WorldObject_Army> armies, List<ArmyUnit> garrison, float strength, Color tone, string mix)
         {
             Page_ChooseFaction.Panel(r);
             var inner = r.ContractedBy(12f);
@@ -373,7 +462,11 @@ namespace AgeOfMigrations
             }
             y += 42f;
             GUI.color = Bronze; Widgets.Label(new Rect(inner.x, y, inner.width, 22f), $"Strength {Mathf.RoundToInt(strength)}"); GUI.color = Color.white;
-            y += 26f;
+            y += 22f;
+            Text.Font = GameFont.Tiny; GUI.color = new Color(0.78f, 0.74f, 0.68f);
+            Widgets.Label(new Rect(inner.x, y, inner.width, 18f), mix);
+            Text.Font = GameFont.Small; GUI.color = Color.white;
+            y += 22f;
             var rows = new List<(string, string)>();
             foreach (var a in armies.Where(x => x != null && !x.Destroyed))
             {

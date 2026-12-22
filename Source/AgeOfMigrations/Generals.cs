@@ -237,23 +237,39 @@ namespace AgeOfMigrations
 
         public static void Lift(WorldObject_Army a) { a.siegeOf = null; a.siegeTurns = 0; a.wallDamage = 0f; a.buildRams = a.buildOnagers = 0; a.buildProgress = 0; }
 
-        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a)
+        public static void Assault(WorldComponent_Campaign c, WorldObject_Army a, Approach? aa = null, Approach? ad = null)
         {
             var s = a.siegeOf;
             if (s == null) return;
-            if (CampaignBattle.InterceptAssault(c, a)) return;   // the player chooses: fight it or auto-resolve
-            float pow = Power(c, a), def = Defence(c, a);
-            float roll = pow / def * Rand.Range(0.8f, 1.25f);
+            if (aa == null && ad == null && CampaignBattle.InterceptAssault(c, a)) return;   // the player chooses: fight it or auto-resolve
+            var inside = CampaignAI.AllArmies.Where(x => x.Faction == s.Faction && x.At == s.Tile.tileId && x.units.Count > 0).ToList();
+            var holding = s.Faction == c.ruled ? c.HoldingOf(s) : null;
+            AutoResolve.Assault(c, a, inside, holding, Approach.Balanced, Approach.Balanced, out _, out _, out float pa0, out float pd0);
+            var appA = aa ?? AutoResolve.AIChoice(pa0, pd0, true);
+            var appD = ad ?? AutoResolve.AIChoice(pd0, pa0, false);
+            AutoResolve.Assault(c, a, inside, holding, appA, appD, out var A, out var D, out float pa, out float pd);
+            var o = AutoResolve.Roll(pa, pd, appA, appD);
+            AutoResolve.Losses(o, appA, appD, out float la, out float ld);
+            int before = a.units.Sum(u => u.men);
             a.rams = 0;     // the rams are spent at the gates
-            if (roll >= 1f) Take(c, a, s, Mathf.Clamp(0.3f / roll, 0.05f, 0.45f), "stormed");
-            else
+            AutoResolve.Bleed(a.units, la * a.LossFactor, AutoResolve.Won(o), D);
+            foreach (var d in inside) AutoResolve.Bleed(d.units, ld * d.LossFactor, !AutoResolve.Won(o), A);
+            if (holding != null) AutoResolve.Bleed(holding.garrison, ld, !AutoResolve.Won(o), A);
+            bool mine = a.Faction == c.ruled, theirs = s.Faction == c.ruled;
+            var mineO = mine ? o : AutoResolve.Mirror(o);
+            if (AutoResolve.Won(o))
             {
-                WorldComponent_Campaign.Bleed(a, Rand.Range(0.35f, 0.6f) * a.LossFactor);
-                bool mine = a.Faction == c.ruled, theirs = s.Faction == c.ruled;
-                if (mine) Find.LetterStack.ReceiveLetter("Assault on " + s.Name + " failed", $"{a.Label} was thrown back from the walls of {s.Name}. Strength {Mathf.RoundToInt(pow)} against a defence of {Mathf.RoundToInt(def)}. The siege goes on.", LetterDefOf.NegativeEvent, s);
-                else if (theirs) Find.LetterStack.ReceiveLetter(s.Name + " holds", $"The {a.Faction.Name} stormed {s.Name} and were thrown back.", LetterDefOf.PositiveEvent, s);
-                if (a.units.Count == 0) { Lift(a); a.Destroy(); }
+                Take(c, a, s, 0f, (o == Outcome.PyrrhicVictory ? "barely stormed" : o == Outcome.TotalVictory ? "overrun" : o == Outcome.CloseVictory ? "narrowly stormed" : "stormed"));
+                if (mine) Messages.Message($"{AutoResolve.Label(o)}: {before - a.units.Sum(u => u.men)} of {before} men lost.", MessageTypeDefOf.NeutralEvent, false);
+                return;
             }
+            // thrown back: a close defeat keeps the siege, a worse one breaks it
+            bool broken = o == Outcome.Defeat || o == Outcome.TotalDefeat || a.units.Sum(u => u.men) < before * 0.3f;
+            if (o == Outcome.TotalDefeat) a.units.Clear();
+            if (mine || theirs)
+                Find.LetterStack.ReceiveLetter(AutoResolve.Label(mineO), $"{a.Label} was thrown back from the walls of {s.Name} ({AutoResolve.Label(o).ToLower()} for the attackers) and lost {before - a.units.Sum(u => u.men)} men." + (broken ? " The siege is broken." : " The siege goes on."), AutoResolve.Won(mineO) ? LetterDefOf.PositiveEvent : LetterDefOf.NegativeEvent, s);
+            if (a.units.Count == 0) { Lift(a); a.Destroy(); return; }
+            if (broken) { Lift(a); CampaignAI.Retreat(c, a, null); }
         }
 
         /// <summary>A camp is no town: overrun, it is burnt and its people scattered, and it is gone for good.</summary>
