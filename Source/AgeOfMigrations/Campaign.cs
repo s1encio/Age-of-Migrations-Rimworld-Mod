@@ -1139,13 +1139,17 @@ namespace AgeOfMigrations
             return opts;
         }
 
+        /// <summary>A town's map, the same for a visit and for a siege: its own tile, its own layout (see SettlementKindMapGen).</summary>
+        public const int TownMapSize = 250;
+        public static Map TownMap(Settlement s) => GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(TownMapSize, 1, TownMapSize), null);
+
         public static void VisitTown(Settlement s)
         {
             try
             {
                 LongEventHandler.QueueLongEvent(delegate
                 {
-                    var map = GetOrGenerateMapUtility.GetOrGenerateMap(s.Tile, new IntVec3(250, 1, 250), null);
+                    var map = TownMap(s);
                     LongEventHandler.ExecuteWhenFinished(delegate
                     {
                         visiting = map;

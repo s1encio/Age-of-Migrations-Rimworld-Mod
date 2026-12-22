@@ -34,6 +34,7 @@ namespace AgeOfMigrations
     public class BattleSetup
     {
         public BattleSlot[] attackers = new BattleSlot[4], defenders = new BattleSlot[4];
+        public bool inTown;   // the siege is fought on the besieged town's own map
         public string biome = "TemperateForest";
         public Hilliness? hills = Hilliness.SmallHills;
         public int mapSize = 200;
@@ -643,8 +644,10 @@ namespace AgeOfMigrations
             if (siege)
             {
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
-                if (b.capital == null || !SiegeBattle.BuildCapital(this, map, owner, b.capital))
-                    SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
+                // a campaign siege is fought in the town's own map, the one you see when you visit it
+                if (!(b.inTown && SiegeBattle.AdoptTown(this, map, b.persianTown)))
+                    if (b.capital == null || !SiegeBattle.BuildCapital(this, map, owner, b.capital))
+                        SiegeBattle.Build(this, map, owner, b.persianTown, b.camp);
                 // the heart of the town: the open square nearest its middle
                 capture = 0;
                 var heart = new IntVec3((townX0 + townX1) / 2, 0, (wallZ + townZ1) / 2);

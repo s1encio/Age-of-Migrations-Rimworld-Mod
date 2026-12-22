@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Collections;
 using System.Reflection;
@@ -149,18 +150,18 @@ namespace AgeOfMigrations
         public static void Prefix(object __instance, Map map, ref object __state)
         {
             __state = null;
-            if (!(map?.Parent is Settlement s) || !SettlementKinds.TryGet(s, out bool camp, out _))
+            if (!(map?.Parent is Settlement s))
                 return;
             if (!(layoutsField.GetValue(__instance) is IList all) || all.Count == 0)
                 return;
-            IList pick = (IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(layoutType));
+            var pool = new List<object>();
+            bool known = SettlementKinds.TryGet(s, out bool camp, out _);
             foreach (object l in all)
-            {
-                if (l is Def d && SettlementKinds.LayoutMatches(d.defName, camp))
-                    pick.Add(l);
-            }
-            if (pick.Count == 0)
-                return;   // no layout of that kind: leave the choice to VEF
+                if (!known || (l is Def d && SettlementKinds.LayoutMatches(d.defName, camp))) pool.Add(l);
+            if (pool.Count == 0) foreach (object l in all) pool.Add(l);   // no layout of that kind: any of the faction's
+            // one layout for this town, always the same: a visit and a siege show the same streets
+            IList pick = (IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(layoutType));
+            pick.Add(pool[(int)((uint)(s.ID * 2654435761u) % (uint)pool.Count)]);
             __state = all;
             layoutsField.SetValue(__instance, pick);
         }

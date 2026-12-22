@@ -123,6 +123,48 @@ namespace AgeOfMigrations
             catch (Exception e) { Log.Warning("[Age of Migrations] building the capital failed: " + e); return false; }
         }
 
+        /// <summary>The siege is fought in the town itself: the map is the one you walk when you visit it (same layout,
+        /// same streets, same walls). This finds its circuit and its southern gate, sends the townsfolk indoors (off the
+        /// map: the battle brings the garrison), and clears the road before the gate.</summary>
+        public static bool AdoptTown(CustomBattle b, Map map, bool persian)
+        {
+            try
+            {
+                bool Circuit(Thing t) => t is Building_Rampart || t is Building_RomanGate
+                    || (t.def.defName is string n && (n == "LR_Palisade" || n == "LR_GateTower" || n == "LR_WallTower" || n == "LR_PersianWallTower" || n == "LR_CampWatchtower"));
+                var walls = map.listerThings.AllThings.Where(t => t.Spawned && t.def.category == ThingCategory.Building && Circuit(t)).ToList();
+                var gates = walls.OfType<Building_RomanGate>().ToList();
+                if (walls.Count < 20 || gates.Count == 0) { Log.Message("[Age of Migrations] the town has no circuit of walls to besiege: a field is laid out instead."); return false; }
+                int W = map.Size.x;
+                var rect = CellRect.FromLimits(walls.Min(t => t.Position.x), walls.Min(t => t.Position.z), walls.Max(t => t.Position.x), walls.Max(t => t.Position.z));
+                // the gate in the southern stretch of the wall, the one nearest the middle
+                var gate = gates.OrderBy(g => g.Position.z).ThenBy(g => Math.Abs(g.Position.x - rect.CenterCell.x)).First();
+                if (gate.Position.z > rect.minZ + 6) { Log.Message("[Age of Migrations] the town has no gate to the south: a field is laid out instead."); return false; }
+                b.gate = gate; b.gateX = gate.Position.x; b.wallZ = gate.Position.z;
+                b.townX0 = rect.minX; b.townX1 = rect.maxX; b.townZ1 = rect.maxZ; b.persianTown = persian;
+                bool Wall(int x) { var c = new IntVec3(x, 0, b.wallZ); return c.InBounds(map) && c.GetEdifice(map) is Building w && IsFortification(w) && !(w is Building_RomanGate); }
+                var breaches = Enumerable.Range(10, 12).SelectMany(d => new[] { b.gateX + d, b.gateX - d }).Where(x => Wall(x) && Wall(x - 1) && Wall(x + 1)).ToList();
+                b.breachX = breaches.Count > 0 ? breaches.RandomElement() : b.gateX + 14;
+                // the townsfolk and the layout's watchmen leave the field to the battle's own garrison
+                foreach (var p in map.mapPawns.AllPawnsSpawned.ToList())
+                    if (p.RaceProps.Humanlike && !p.Destroyed) p.Destroy(DestroyMode.Vanish);
+                foreach (var l in map.lordManager.lords.ToList()) map.lordManager.RemoveLord(l);
+                // the road before the gate: no trees or sheds in the way of the rams
+                for (int z = 0; z < b.wallZ; z++)
+                    for (int x = b.gateX - 6; x <= b.gateX + 6; x++)
+                    {
+                        var c = new IntVec3(x, 0, z);
+                        if (!c.InBounds(map)) continue;
+                        foreach (var t in c.GetThingList(map).ToList())
+                            if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) t.Destroy(DestroyMode.Vanish);
+                        if (!c.Walkable(map) && c.GetTerrain(map).passability == Traversability.Impassable) map.terrainGrid.SetTerrain(c, TerrainDefOf.Soil);
+                    }
+                Log.Message($"[Age of Migrations] siege fought in the town itself: walls {rect}, gate at {b.gateX},{b.wallZ}.");
+                return true;
+            }
+            catch (Exception e) { Log.Warning("[Age of Migrations] fighting in the town failed: " + e); return false; }
+        }
+
         public static void Build(CustomBattle b, Map map, Faction owner, bool persian, bool camp = false)
         {
             int W = map.Size.x, H = map.Size.z;
@@ -312,7 +354,7 @@ namespace AgeOfMigrations
         }
 
         public static bool IsFortification(Thing t) =>
-            t is Building_Rampart || t is Building_RomanGate || t?.def.defName == "LR_GateTower" || t?.def.defName == "LR_WallTower" || t?.def.defName == "LR_PersianWallTower" || t?.def == ThingDefOf.Wall || t is Building_Door;
+            t is Building_Rampart || t is Building_RomanGate || t?.def.defName == "LR_Palisade" || t?.def.defName == "LR_GateTower" || t?.def.defName == "LR_WallTower" || t?.def.defName == "LR_PersianWallTower" || t?.def == ThingDefOf.Wall || t is Building_Door;
 
         // ------------------------------------------------------------------------------------------------ rams
         public static SiegeRam RamOf(CustomBattle b, BattleUnit u) => b.rams.FirstOrDefault(r => r.crew == u.id);

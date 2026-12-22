@@ -150,11 +150,19 @@ namespace AgeOfMigrations
             p.setup = b;
             var tile = BattleTile(a.AtTile, p.Assault ? p.town.Tile : p.defenders[0].AtTile);
             var def = DefDatabase<WorldObjectDef>.GetNamedSilentFail("LR_Battlefield");
+            // a siege is fought in the town itself: the same map as a visit, generated the same way
+            if (p.Assault) { b.inTown = true; b.mapSize = CampaignUI.TownMapSize; }
             LongEventHandler.QueueLongEvent(delegate
             {
                 try
                 {
-                    p.map = GetOrGenerateMapUtility.GetOrGenerateMap(tile, new IntVec3(b.mapSize, 1, b.mapSize), def);
+                    if (p.Assault)
+                    {
+                        try { p.map = CampaignUI.TownMap(p.town); }
+                        catch (Exception e) { Log.Warning("[Age of Migrations] the town's own map failed, fighting on a field: " + e.Message); p.map = null; }
+                        if (p.map == null) { b.inTown = false; b.mapSize = 250; }
+                    }
+                    if (p.map == null) p.map = GetOrGenerateMapUtility.GetOrGenerateMap(tile, new IntVec3(b.mapSize, 1, b.mapSize), def);
                     p.parent = p.map?.Parent;
                 }
                 catch (Exception e) { Log.Error("[Age of Migrations] making the battlefield failed: " + e); }
