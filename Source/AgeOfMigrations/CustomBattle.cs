@@ -644,6 +644,7 @@ namespace AgeOfMigrations
             if (siege)
             {
                 var owner = playerAttacks ? defenders.FirstOrDefault() : me;
+                CampaignUI.RevealAll(map);   // a town's own map comes fogged: the battle sees it all
                 // a campaign siege is fought in the town's own map, the one you see when you visit it
                 if (!(b.inTown && SiegeBattle.AdoptTown(this, map, b.persianTown)))
                     if (b.capital == null || !SiegeBattle.BuildCapital(this, map, owner, b.capital))

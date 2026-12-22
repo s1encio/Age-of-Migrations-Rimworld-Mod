@@ -152,6 +152,8 @@ namespace AgeOfMigrations
             __state = null;
             if (!(map?.Parent is Settlement s))
                 return;
+            if (GameComponent_RomanCapitals.IsCapital(s, out _))
+                return;   // a capital always has its own city (see CapitalMapGen)
             if (!(layoutsField.GetValue(__instance) is IList all) || all.Count == 0)
                 return;
             var pool = new List<object>();
