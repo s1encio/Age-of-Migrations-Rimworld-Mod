@@ -447,8 +447,18 @@ namespace AgeOfMigrations
         public string CanRecruit(Holding h, CampaignUnitDef u)
         {
             var b = h.Built.FirstOrDefault(x => x.chain == "Barracks");
-            if (b == null) return "Needs barracks in this settlement.";
-            if (b.tier < u.barracksTier) return $"Needs barracks of tier {u.barracksTier}.";
+            if (h.settlement == null)
+            {
+                // a horde on the move can always call up its warriors: the first rank of troops needs nothing,
+                // barracks in the camp open the better ones
+                int tier = Mathf.Max(1, b?.tier ?? 0);
+                if (tier < u.barracksTier) return $"Needs barracks of tier {u.barracksTier} in the camp.";
+            }
+            else
+            {
+                if (b == null) return "Needs barracks in this settlement.";
+                if (b.tier < u.barracksTier) return $"Needs barracks of tier {u.barracksTier}.";
+            }
             if (!Knows(u.requiresTech)) return "Not yet researched.";
             if (h.recruiting.Count >= 3) return "Already training three battalions here.";
             if (treasury < u.cost) return $"Needs {u.cost} gold.";

@@ -442,7 +442,9 @@ namespace AgeOfMigrations
             var barracks = h.Built.FirstOrDefault(b => b.chain == "Barracks");
             GUI.color = UIStyle.Accent;
             Widgets.Label(new Rect(0f, 34f, inRect.width, 24f),
-                barracks == null ? "Build barracks in this settlement to recruit troops." : $"{barracks.LabelFor(culture)} (tier {barracks.tier}). Treasury {c.treasury} gold, manpower {c.manpower}.");
+                camp ? (barracks == null ? $"A horde can always call up its warriors; barracks in the camp open better troops. Treasury {c.treasury} gold, manpower {c.manpower}."
+                              : $"{barracks.LabelFor(culture)} in the camp (tier {barracks.tier}). Treasury {c.treasury} gold, manpower {c.manpower}.")
+                : barracks == null ? "Build barracks in this settlement to recruit troops." : $"{barracks.LabelFor(culture)} (tier {barracks.tier}). Treasury {c.treasury} gold, manpower {c.manpower}.");
             GUI.color = Color.white;
 
             // available units
@@ -491,7 +493,7 @@ namespace AgeOfMigrations
                 ry += 22f;
             }
             ry += 10f;
-            if (camp) { GUI.color = Color.gray; Widgets.Label(new Rect(right.x, ry, right.width, 44f), "The trained warriors join the horde when there is room in it."); GUI.color = Color.white; }
+            if (camp) { GUI.color = Color.gray; Widgets.Label(new Rect(right.x, ry, right.width, 66f), "The trained warriors join the horde when there is room in it. A new army can only be raised in a settlement."); GUI.color = Color.white; }
             else if (h.garrison.Count > 0 && UIStyle.Button(new Rect(right.x, ry, right.width, 34f), $"Raise an army ({Mathf.Min(h.garrison.Count, WorldObject_Army.MaxUnits)} battalions)"))
             {
                 var army = c.RaiseArmy(h);
