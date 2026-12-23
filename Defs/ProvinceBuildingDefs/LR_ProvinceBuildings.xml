@@ -10,7 +10,7 @@
     <labelRoman>fields</labelRoman>
     <labelBarbarian>fields</labelBarbarian>
     <labelPersian>fields</labelPersian>
-    <cost>90</cost>
+    <cost>70</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>10</gold>
@@ -31,7 +31,7 @@
     <labelRoman>villa estates</labelRoman>
     <labelBarbarian>farmsteads</labelBarbarian>
     <labelPersian>qanat farms</labelPersian>
-    <cost>200</cost>
+    <cost>160</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>20</gold>
@@ -53,7 +53,7 @@
     <labelRoman>latifundia</labelRoman>
     <labelBarbarian>great farmsteads</labelBarbarian>
     <labelPersian>royal estates</labelPersian>
-    <cost>400</cost>
+    <cost>320</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>30</gold>
@@ -75,7 +75,7 @@
     <labelRoman>market</labelRoman>
     <labelBarbarian>trading post</labelBarbarian>
     <labelPersian>bazaar</labelPersian>
-    <cost>110</cost>
+    <cost>90</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>60</gold>
@@ -97,7 +97,7 @@
     <labelRoman>forum</labelRoman>
     <labelBarbarian>market</labelBarbarian>
     <labelPersian>great bazaar</labelPersian>
-    <cost>260</cost>
+    <cost>210</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>120</gold>
@@ -120,7 +120,7 @@
     <labelRoman>great forum</labelRoman>
     <labelBarbarian>great market</labelBarbarian>
     <labelPersian>royal bazaar</labelPersian>
-    <cost>520</cost>
+    <cost>420</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>220</gold>
@@ -142,7 +142,7 @@
     <labelRoman>barracks</labelRoman>
     <labelBarbarian>warriors' hall</labelBarbarian>
     <labelPersian>barracks</labelPersian>
-    <cost>140</cost>
+    <cost>110</cost>
     <turns>2</turns>
     <upkeep>20</upkeep>
     <gold>0</gold>
@@ -162,7 +162,7 @@
     <labelRoman>castra</labelRoman>
     <labelBarbarian>mead hall</labelBarbarian>
     <labelPersian>cavalry stables</labelPersian>
-    <cost>290</cost>
+    <cost>230</cost>
     <turns>3</turns>
     <upkeep>40</upkeep>
     <gold>0</gold>
@@ -183,7 +183,7 @@
     <labelRoman>legionary fortress</labelRoman>
     <labelBarbarian>king's hall</labelBarbarian>
     <labelPersian>savaran fortress</labelPersian>
-    <cost>580</cost>
+    <cost>460</cost>
     <turns>4</turns>
     <upkeep>70</upkeep>
     <gold>0</gold>
@@ -204,7 +204,7 @@
     <labelRoman>shrine</labelRoman>
     <labelBarbarian>holy grove</labelBarbarian>
     <labelPersian>fire shrine</labelPersian>
-    <cost>90</cost>
+    <cost>70</cost>
     <turns>2</turns>
     <upkeep>10</upkeep>
     <gold>0</gold>
@@ -225,7 +225,7 @@
     <labelRoman>church</labelRoman>
     <labelBarbarian>temple</labelBarbarian>
     <labelPersian>fire temple</labelPersian>
-    <cost>200</cost>
+    <cost>160</cost>
     <turns>3</turns>
     <upkeep>20</upkeep>
     <gold>0</gold>
@@ -247,7 +247,7 @@
     <labelRoman>basilica</labelRoman>
     <labelBarbarian>great temple</labelBarbarian>
     <labelPersian>great fire temple</labelPersian>
-    <cost>400</cost>
+    <cost>320</cost>
     <turns>4</turns>
     <upkeep>30</upkeep>
     <gold>20</gold>
@@ -270,7 +270,7 @@
     <labelRoman>palisade</labelRoman>
     <labelBarbarian>palisade</labelBarbarian>
     <labelPersian>mudbrick walls</labelPersian>
-    <cost>110</cost>
+    <cost>90</cost>
     <turns>2</turns>
     <upkeep>10</upkeep>
     <gold>0</gold>
@@ -291,7 +291,7 @@
     <labelRoman>stone walls</labelRoman>
     <labelBarbarian>earth rampart</labelBarbarian>
     <labelPersian>brick walls</labelPersian>
-    <cost>260</cost>
+    <cost>210</cost>
     <turns>3</turns>
     <upkeep>20</upkeep>
     <gold>0</gold>
@@ -313,7 +313,7 @@
     <labelRoman>great walls</labelRoman>
     <labelBarbarian>stone walls</labelBarbarian>
     <labelPersian>great walls</labelPersian>
-    <cost>520</cost>
+    <cost>420</cost>
     <turns>4</turns>
     <upkeep>30</upkeep>
     <gold>0</gold>
@@ -335,7 +335,7 @@
     <labelRoman>workshops</labelRoman>
     <labelBarbarian>smithy</labelBarbarian>
     <labelPersian>workshops</labelPersian>
-    <cost>100</cost>
+    <cost>80</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>40</gold>
@@ -356,7 +356,7 @@
     <labelRoman>smithies</labelRoman>
     <labelBarbarian>forge</labelBarbarian>
     <labelPersian>royal workshops</labelPersian>
-    <cost>230</cost>
+    <cost>180</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>80</gold>
@@ -378,7 +378,7 @@
     <labelRoman>fabrica</labelRoman>
     <labelBarbarian>weaponsmiths</labelBarbarian>
     <labelPersian>royal armoury</labelPersian>
-    <cost>460</cost>
+    <cost>370</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>140</gold>
@@ -399,7 +399,7 @@
     <labelRoman>granary</labelRoman>
     <labelBarbarian>storehouse</labelBarbarian>
     <labelPersian>granary</labelPersian>
-    <cost>90</cost>
+    <cost>70</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>0</gold>
@@ -419,7 +419,7 @@
     <labelRoman>horrea</labelRoman>
     <labelBarbarian>great storehouse</labelBarbarian>
     <labelPersian>great granary</labelPersian>
-    <cost>200</cost>
+    <cost>160</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>0</gold>
@@ -440,7 +440,7 @@
     <labelRoman>aqueduct</labelRoman>
     <labelBarbarian>well and cisterns</labelBarbarian>
     <labelPersian>qanats</labelPersian>
-    <cost>400</cost>
+    <cost>320</cost>
     <turns>4</turns>
     <upkeep>10</upkeep>
     <gold>0</gold>
@@ -461,7 +461,7 @@
     <labelRoman>school</labelRoman>
     <labelBarbarian>skald's hall</labelBarbarian>
     <labelPersian>school of scribes</labelPersian>
-    <cost>110</cost>
+    <cost>90</cost>
     <turns>2</turns>
     <upkeep>10</upkeep>
     <research>3</research>
@@ -479,7 +479,7 @@
     <labelRoman>library</labelRoman>
     <labelBarbarian>house of lore</labelBarbarian>
     <labelPersian>royal library</labelPersian>
-    <cost>260</cost>
+    <cost>210</cost>
     <turns>3</turns>
     <upkeep>20</upkeep>
     <research>6</research>
@@ -497,7 +497,7 @@
     <labelRoman>academy</labelRoman>
     <labelBarbarian>hall of wisdom</labelBarbarian>
     <labelPersian>academy</labelPersian>
-    <cost>490</cost>
+    <cost>390</cost>
     <turns>4</turns>
     <upkeep>30</upkeep>
     <research>10</research>
@@ -516,7 +516,7 @@
     <labelRoman>herds</labelRoman>
     <labelBarbarian>herds</labelBarbarian>
     <labelPersian>herds</labelPersian>
-    <cost>90</cost>
+    <cost>70</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>25</gold>
@@ -537,7 +537,7 @@
     <labelRoman>great herds</labelRoman>
     <labelBarbarian>great herds</labelBarbarian>
     <labelPersian>great herds</labelPersian>
-    <cost>200</cost>
+    <cost>160</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>50</gold>
@@ -558,7 +558,7 @@
     <labelRoman>horse herds of the steppe</labelRoman>
     <labelBarbarian>horse herds of the steppe</labelBarbarian>
     <labelPersian>horse herds of the steppe</labelPersian>
-    <cost>400</cost>
+    <cost>320</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>90</gold>
@@ -579,7 +579,7 @@
     <labelRoman>traders' wagons</labelRoman>
     <labelBarbarian>traders' wagons</labelBarbarian>
     <labelPersian>traders' wagons</labelPersian>
-    <cost>100</cost>
+    <cost>80</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>55</gold>
@@ -600,7 +600,7 @@
     <labelRoman>caravan market</labelRoman>
     <labelBarbarian>caravan market</labelBarbarian>
     <labelPersian>caravan market</labelPersian>
-    <cost>230</cost>
+    <cost>180</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>115</gold>
@@ -621,7 +621,7 @@
     <labelRoman>road of silk</labelRoman>
     <labelBarbarian>road of silk</labelBarbarian>
     <labelPersian>road of silk</labelPersian>
-    <cost>460</cost>
+    <cost>370</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>200</gold>
@@ -642,7 +642,7 @@
     <labelRoman>raiding parties</labelRoman>
     <labelBarbarian>raiding parties</labelBarbarian>
     <labelPersian>raiding parties</labelPersian>
-    <cost>110</cost>
+    <cost>90</cost>
     <turns>2</turns>
     <upkeep>0</upkeep>
     <gold>45</gold>
@@ -663,7 +663,7 @@
     <labelRoman>war bands</labelRoman>
     <labelBarbarian>war bands</labelBarbarian>
     <labelPersian>war bands</labelPersian>
-    <cost>260</cost>
+    <cost>210</cost>
     <turns>3</turns>
     <upkeep>0</upkeep>
     <gold>95</gold>
@@ -684,7 +684,7 @@
     <labelRoman>tribute of fear</labelRoman>
     <labelBarbarian>tribute of fear</labelBarbarian>
     <labelPersian>tribute of fear</labelPersian>
-    <cost>520</cost>
+    <cost>420</cost>
     <turns>4</turns>
     <upkeep>0</upkeep>
     <gold>170</gold>
