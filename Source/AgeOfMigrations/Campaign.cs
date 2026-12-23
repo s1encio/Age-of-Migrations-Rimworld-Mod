@@ -417,7 +417,15 @@ namespace AgeOfMigrations
         public int HordeGold => Hordes.Sum(h => h.Gold) + Armies.Where(a => a.IsHorde).Sum(a => a.Forage);
         public int Income => Mathf.RoundToInt((holdings.Sum(h => h.Gold) + HordeGold) * (1f + TechGoldPct)) - Upkeep
                              + (ruled != null ? Diplomacy.TradeIncome(this) + Diplomacy.Tribute(this) : 0);
-        public int FoodSurplus => holdings.Sum(h => h.Food) + Mathf.RoundToInt(holdings.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
+        /// <summary>The food of every settlement and every horde's camp, beyond what their people eat.</summary>
+        public int FoodSurplus
+        {
+            get
+            {
+                var all = holdings.Concat(Hordes).Where(h => h != null).ToList();
+                return all.Sum(h => h.Food) + Mathf.RoundToInt(all.Sum(h => h.Built.Sum(b => b.food)) * TechFoodPct);
+            }
+        }
         public int ManpowerPerTurn => Mathf.RoundToInt((holdings.Sum(h => h.Manpower) + Hordes.Sum(h => h.Manpower)) * (1f + TechManpowerPct));
         /// <summary>Research is counted in turns: a technology takes a number of turns set by how hard it is
         /// (a 50-point technology two turns, the hardest ten), fewer with libraries and learned men in the realm.</summary>
