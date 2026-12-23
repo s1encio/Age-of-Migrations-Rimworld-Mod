@@ -165,9 +165,9 @@ namespace AgeOfMigrations
         }
 
         private static readonly string[] ButtonTabs = { "Factions", "Research", "World", "Economy" };
-        private static readonly string[] ButtonNames = { "DIPLOMACY", "RESEARCH", "WORLD", "ECONOMY" };
+        private static readonly string[] ButtonNames = { "DIPLOMACY", "RESEARCH", "REALM", "ECONOMY" };
         private static readonly string[] ButtonTips = { "Diplomacy: the peoples of the world and where you stand with them.",
-            "Research: the knowledge of your people.", "The world map.", "Economy: your income and expenses, the treasury and the books." };
+            "Research: the knowledge of your people.", "Realm: all your armies and settlements at a glance; click one to go to it.", "Economy: your income and expenses, the treasury and the books." };
         private static readonly float[] SocketX = { 260f - 172f, 260f - 104f, 260f + 104f, 260f + 172f };
 
         /// <summary>The bar above the vanilla tabs: your faction's emblem in a medallion, flanked by four round buttons.</summary>
@@ -211,6 +211,7 @@ namespace AgeOfMigrations
         {
             if (name == "Research" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_CampaignResearch()); return; }
             if (name == "Factions" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_Diplomacy()); return; }
+            if (name == "World" && WorldComponent_Campaign.Active) { Find.WindowStack.Add(new Dialog_Realm()); return; }
             if (name == "Economy")
             {
                 if (WorldComponent_Campaign.Active) Find.WindowStack.Add(new Dialog_Economy());
