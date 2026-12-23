@@ -327,7 +327,18 @@ namespace AgeOfMigrations
                 Widgets.Label(lr, $"{d.cost}  ·  {d.turns}t");
                 GUI.color = Color.white; Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
                 if (Mouse.IsOver(r)) { Widgets.DrawHighlight(r); hoverDef = d; hoverHolding = h; }
-                TooltipHandler.TipRegion(r, ok ? "Click to build." : why);
+                // what it is and what it does, what it costs and how long it takes
+                string eff = d.Effects();
+                string tip = $"<b>{d.LabelFor(culture).CapitalizeFirst()}</b> (level {d.tier})\n{d.description}\n\n"
+                           + (eff.Length > 0 ? $"Every turn: {eff}." : "")
+                           + (d.gold > 0 ? " Building gold counts half again as income." : "")
+                           + (d.chain == "Barracks" ? $"\nTrains the troops of level {d.tier} and below here." : "")
+                           + (d.chain == "Walls" ? "\nWalls: the town can only be stormed with rams or a breach, and holds out longer under siege." : "")
+                           + (d.chain == "Granary" ? "\nA besieged town with a granary holds out longer before it starves." : "")
+                           + $"\n\nCost: {d.cost} gold, {d.turns} turns to build."
+                           + (current != null ? $"\nReplaces the {current.LabelFor(culture)}." : "")
+                           + "\n\n" + (ok ? "Click to build." : "<color=#e07a5f>" + why + "</color>");
+                TooltipHandler.TipRegion(r, tip);
                 if (ok && Widgets.ButtonInvisible(r)) { c.StartBuilding(h, slot, d); popupHolding = null; }
             }
         }
