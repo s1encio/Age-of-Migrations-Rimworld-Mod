@@ -52,6 +52,7 @@ namespace AgeOfMigrations
             return towns.OrderBy(s => Find.WorldGrid.ApproxDistanceInTiles(s.Tile, near.Tile)).First();
         }
 
+        private float viewH = 900f;
         public override void DoWindowContents(Rect inRect)
         {
             UIStyle.WindowBg(this, inRect, Margin);
@@ -69,10 +70,13 @@ namespace AgeOfMigrations
 
             var outer = new Rect(0f, 64f, inRect.width, inRect.height - 64f);
             float colW = (outer.width - 30f) / 2f;
-            var view = new Rect(0f, 0f, outer.width - 16f, 760f);
+            var view = new Rect(0f, 0f, outer.width - 16f, Mathf.Max(outer.height, viewH));
             Widgets.BeginScrollView(outer, ref scroll, view);
-            var left = new Listing_Standard(); left.Begin(new Rect(0f, 0f, colW, view.height));
-            var right = new Listing_Standard(); right.Begin(new Rect(colW + 14f, 0f, colW, view.height));
+            // one listing in two columns (two listings begun together nest inside each other, and the right one was
+            // clipped away: an empty window)
+            var left = new Listing_Standard { ColumnWidth = colW };
+            left.Begin(new Rect(0f, 0f, view.width, 4000f));
+            var right = left;
 
             // ---------------------------------------------------------------- turns
             if (!c.spectator)
@@ -140,6 +144,8 @@ namespace AgeOfMigrations
             if (left.ButtonText("Forget every people's aims (new goals)")) { foreach (var st in c.ai) st.goals = null; Done("aims redrawn"); }
 
             // ---------------------------------------------------------------- the selected army
+            float leftH = left.CurHeight;
+            left.NewColumn();
             right.Label("<b>Selected army</b>");
             var army = SelArmy;
             if (army == null) { GUI.color = Color.gray; right.Label("Select an army on the map."); GUI.color = Color.white; }
@@ -219,7 +225,8 @@ namespace AgeOfMigrations
             right.Label("<b>Map</b>");
             if (right.ButtonText("Repaint the territories")) { Territory.Invalidate(); Territory.RefreshIfChanged(); Done("repainted"); }
 
-            left.End(); right.End();
+            viewH = Mathf.Max(leftH, right.CurHeight) + 20f;
+            left.End();
             Widgets.EndScrollView();
         }
 
