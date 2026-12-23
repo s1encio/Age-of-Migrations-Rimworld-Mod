@@ -877,9 +877,9 @@ namespace AgeOfMigrations
                 // experience: one chevron a level above the first, down the left edge
                 for (int k = 1; k < u.xp; k++)
                 {
-                    float cy = cr.y + 24f + (k - 1) * 7f;
-                    Widgets.DrawLine(new Vector2(cr.x + 5f, cy), new Vector2(cr.x + 9f, cy + 3f), UIStyle.Accent, 2f);
-                    Widgets.DrawLine(new Vector2(cr.x + 9f, cy + 3f), new Vector2(cr.x + 13f, cy), UIStyle.Accent, 2f);
+                    float chy = cr.y + 24f + (k - 1) * 7f;
+                    Widgets.DrawLine(new Vector2(cr.x + 5f, chy), new Vector2(cr.x + 9f, chy + 3f), UIStyle.Accent, 2f);
+                    Widgets.DrawLine(new Vector2(cr.x + 9f, chy + 3f), new Vector2(cr.x + 13f, chy), UIStyle.Accent, 2f);
                 }
                 Widgets.FillableBar(new Rect(cr.x + 8f, cr.yMax - 15f, cw - 16f, 7f), (float)u.men / u.def.men, BarFull);
                 Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
