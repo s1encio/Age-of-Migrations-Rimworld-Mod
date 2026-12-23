@@ -333,7 +333,7 @@ namespace AgeOfMigrations
                            + (eff.Length > 0 ? $"Every turn: {eff}." : "")
                            + (d.gold > 0 ? " Building gold counts half again as income." : "")
                            + (d.chain == "Barracks" ? $"\nTrains the troops of level {d.tier} and below here." : "")
-                           + (d.chain == "Walls" ? "\nWalls: the town can only be stormed with rams or a breach, and holds out longer under siege." : "")
+                           + (d.chain == "Walls" ? "\nWalls: a siege of this town is fought over its walls and gate, and its defence is higher." : "")
                            + (d.chain == "Granary" ? "\nA besieged town with a granary holds out longer before it starves." : "")
                            + $"\n\nCost: {d.cost} gold, {d.turns} turns to build."
                            + (current != null ? $"\nReplaces the {current.LabelFor(culture)}." : "")
