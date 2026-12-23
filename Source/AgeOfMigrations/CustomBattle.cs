@@ -940,3 +940,20 @@ namespace AgeOfMigrations
         }
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>A soldier who runs off the edge of a battle map leaves the field; he does not become a caravan on the
+    /// world map. He is still counted among the living when the battle is reckoned.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(RimWorld.Planet.CaravanExitMapUtility), nameof(RimWorld.Planet.CaravanExitMapUtility.ExitMapAndJoinOrCreateCaravan))]
+    public static class Patch_BattleNoCaravans
+    {
+        public static bool Prefix(Verse.Pawn pawn)
+        {
+            var b = CustomBattle.Get;
+            if (b == null || !b.active || pawn == null) return true;
+            if (!pawn.Destroyed) pawn.Destroy(Verse.DestroyMode.Vanish);
+            return false;
+        }
+    }
+}

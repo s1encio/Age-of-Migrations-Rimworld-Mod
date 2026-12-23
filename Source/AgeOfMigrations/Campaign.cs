@@ -828,8 +828,30 @@ namespace AgeOfMigrations
             catch (Exception e) { Log.Error("[Age of Migrations] starting the campaign failed: " + e); }
         }
 
+        /// <summary>A campaign has no caravans: soldiers who ran off a battlefield (or anyone else who wandered off a
+        /// map) would otherwise sit on the world map as a caravan and in the colonist bar. They are cleared away.</summary>
+        public static void ClearCaravans()
+        {
+            try
+            {
+                foreach (var cv in Find.WorldObjects.Caravans.Where(x => x.Faction == Faction.OfPlayer).ToList())
+                {
+                    foreach (var p in cv.PawnsListForReading.ToList()) { cv.RemovePawn(p); if (!p.Destroyed) p.Destroy(DestroyMode.Vanish); }
+                    if (!cv.Destroyed) cv.Destroy();
+                }
+            }
+            catch (Exception e) { Log.Warning("[Age of Migrations] clearing caravans: " + e.Message); }
+        }
+
+        public override void FinalizeInit(bool fromLoad)
+        {
+            base.FinalizeInit(fromLoad);
+            if (ruled != null) ClearCaravans();
+        }
+
         public override void WorldComponentTick()
         {
+            if (ruled != null && Find.TickManager.TicksGame % 250 == 0 && Find.WorldObjects.Caravans.Any(x => x.Faction == Faction.OfPlayer)) ClearCaravans();
             // in a campaign the world clock does not run on its own: time moves with End Turn
             if (ruled != null && CampaignUI.visiting == null && Find.TickManager.CurTimeSpeed != TimeSpeed.Paused)
                 Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;

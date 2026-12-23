@@ -313,6 +313,7 @@ namespace AgeOfMigrations
                     Current.Game.DeinitAndRemoveMap(map, false);
                 }
                 if (p.parent != null && !p.parent.Destroyed && !(p.parent is Settlement)) p.parent.Destroy();
+                WorldComponent_Campaign.ClearCaravans();   // men who ran off the edge of the field
             }
             catch (Exception e) { Log.Warning("[Age of Migrations] clearing the battlefield: " + e.Message); }
             CameraJumper.TryShowWorld();
