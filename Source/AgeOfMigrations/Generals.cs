@@ -403,8 +403,8 @@ namespace AgeOfMigrations
     /// <summary>The siege panel, above the army panel while the army besieges a town.</summary>
     public static class SiegeUI
     {
-        private static readonly Texture2D RamTex = ContentFinder<Texture2D>.Get("UI/Tech/LR_Tech_Ram", false);
-        private static readonly Texture2D OnagerTex = ContentFinder<Texture2D>.Get("UI/Tech/LR_Tech_Tower", false);
+        private static readonly Texture2D RamTex = ContentFinder<Texture2D>.Get("UI/Icons/LR_Icon_Ram", false);
+        private static readonly Texture2D OnagerTex = ContentFinder<Texture2D>.Get("UI/Icons/LR_Icon_Onager", false);
         private static readonly Color Bronze = UIStyle.Accent;
 
         public static void Draw(WorldComponent_Campaign c, WorldObject_Army a, Rect army)
