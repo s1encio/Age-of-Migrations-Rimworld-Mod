@@ -302,7 +302,7 @@ namespace AgeOfMigrations
             if (!On || !CustomBattle.Active) return;
             var b = CustomBattle.Get;
             if (b == null || b.over) return;
-            var w = new Rect(12f, 140f, 150f, 28f);
+            var w = new Rect((UI.screenWidth - 640f) / 2f - 160f, 8f, 150f, 28f);
             if (UIStyle.Button(w, "Admin: win")) Decide(b, true);
             if (UIStyle.Button(new Rect(w.x, w.yMax + 4f, w.width, w.height), "Admin: lose")) Decide(b, false);
         }

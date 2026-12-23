@@ -931,11 +931,16 @@ namespace AgeOfMigrations
         {
             var c = WorldComponent_Campaign.Get;
             if (c?.ruled == null) return;
-            Admin.BattleButtons();
             if (visiting == null) Admin.Tick(c);
+            if (Admin.On && visiting == null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F9)
+            {
+                if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug());
+                Event.current.Use();
+            }
             if (visiting == null && Dialog_CampaignDebug.Allowed(c))
             {
-                var dr = new Rect(12f, 12f, 86f, 30f);
+                // just left of the treasury bar, where nothing of RimWorld's own sits
+                var dr = new Rect((UI.screenWidth - 640f) / 2f - 100f, 8f, 90f, 30f);
                 if (UIStyle.Button(dr, Admin.On ? "Admin" : "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
                 TooltipHandler.TipRegion(dr, "The campaign debug menu, for testing: armies, sieges, wars, turns, control of any people.");
             }

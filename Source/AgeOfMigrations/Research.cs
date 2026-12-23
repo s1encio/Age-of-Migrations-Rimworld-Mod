@@ -48,6 +48,14 @@ namespace AgeOfMigrations
             hideVanillaScenarios = removeSciFiEvents = hideVanillaFaiths = removeAnomaly = on;
         }
 
+        /// <summary>Everything but the admin mode is fixed: the mod is played only as the age really was.</summary>
+        public void Fix()
+        {
+            SetAll(true);
+            accurateEarth = showBorders = showTopBar = factionScreen = showBottomBar = showMinimap = yearAD = true;
+            showAllCultureTrees = false;
+        }
+
         public override void ExposeData()
         {
             // keys carry a version so the new defaults (everything removed) apply to anyone who saved the old settings
@@ -79,6 +87,7 @@ namespace AgeOfMigrations
         {
             Instance = this;
             Settings = GetSettings<AoMSettings>();
+            Settings.Fix();
         }
 
         public override string SettingsCategory() => "Age of Migrations: Late Rome";
@@ -87,64 +96,13 @@ namespace AgeOfMigrations
         {
             var l = new Listing_Standard();
             l.Begin(inRect);
-            var s = Settings;
-            bool realism = s.AllRemovals(true), casual = s.AllRemovals(false);
-            Text.Font = GameFont.Medium;
-            l.Label("Mode: " + (realism ? "Realism" : casual ? "Casual" : "Custom"));
-            Text.Font = GameFont.Small;
-            if (l.RadioButton("Realism", realism)) s.SetAll(true);
-            l.Label("    Only what fits the year 395: no guns, electricity, computers, components, spacecraft, vanilla factions, " +
-                    "Anomaly horrors, insect hives, mechanoids or other sci-fi events.");
-            if (l.RadioButton("Casual", casual)) s.SetAll(false);
-            l.Label("    Nothing is taken out of vanilla. The mod only adds its peoples, buildings, gear and research.");
-            l.Gap(6f);
-            l.Label("Changes take effect after you restart the game; changes to factions only affect new worlds. Fine-tune below:");
+            l.Label("The mod always plays as the age really was: the world of 395, its peoples only, nothing from later ages, " +
+                    "and its own campaign screens.");
             l.GapLine();
-            l.CheckboxLabeled("Remove the vanilla factions", ref Settings.removeVanillaFactions,
-                "Outlanders, tribes, pirates, the Empire and the other vanilla factions no longer appear in new worlds. " +
-                "Only the peoples of this mod are left.");
-            l.CheckboxLabeled("Remove modern and sci-fi items and buildings", ref Settings.removeModernThings,
-                "Every vanilla item from the industrial age onwards: guns, grenades, charge and plasma weapons, flak and power armour, " +
-                "components, industrial and glitterworld medicine, modern drugs and the like. They are no longer sold, carried by raiders, " +
-                "given as rewards or made at a bench. Every building that runs on electricity or needs modern parts goes too: " +
-                "generators, conduits, batteries, electric lamps and benches, computers and consoles, turrets and spaceship parts.");
-            l.CheckboxLabeled("Hide industrial and space-age research", ref Settings.hideModernResearch,
-                "Removes the vanilla research projects from the industrial age onwards (electricity, guns, machining, spacer tech) " +
-                "and with them every modern building they unlock.");
-            l.CheckboxLabeled("Hide the vanilla scenarios", ref Settings.hideVanillaScenarios,
-                "Crashlanded, The Rich Explorer and the other vanilla scenarios are hidden: start as Roman settlers, a barbarian war band or Persian settlers.");
-            l.CheckboxLabeled("Hide the vanilla ideoligion presets", ref Settings.hideVanillaFaiths,
-                "When you create a world, choose one of the real faiths of 395 (Catholic, Orthodox, Arian, Gothic and Ostrogothic Churches, " +
-                "the Old Gods, the Frankish Gods, Tengri, the Zoroastrian Faith) or make your own. Untick to see the vanilla presets as well.");
-            l.CheckboxLabeled("Turn off sci-fi events", ref Settings.removeSciFiEvents,
-                "No orbital traders, drop pods, crashed ship parts, mechanoid clusters or raids, insect infestations, " +
-                "insect hives in caves or ancient shrines with cryptosleep caskets.");
-            l.CheckboxLabeled("Remove the Anomaly expansion", ref Settings.removeAnomaly,
-                "No monolith, no entities, no dark rituals: Anomaly's events, research, buildings and items are switched off.");
-            l.GapLine();
-            l.CheckboxLabeled("Accurate map of the late Roman world", ref Settings.accurateEarth,
-                "New worlds become Europe, North Africa and the Near East as they really are: coasts, seas, mountains, climate and rivers, " +
-                "with real latitudes and seasons. Every people starts where it was in 395 AD, and the cities stand where they really stood " +
-                "(Roma, Ravenna, Constantinopolis, Ctesiphon, Londinium, Alexandria...). The seas, mountains and lands carry their Latin names. " +
-                "Works with any planet coverage; 30% gives a good level of detail. Turn it off for a random RimWorld planet.");
             l.CheckboxLabeled("Admin mode (for testing)", ref Settings.adminMode,
-                "Adds an Admin button to the campaign map and to battles: instant research, building and training, gold and manpower, " +
-                "taking any town, winning or losing a battle at once, veteran armies, revealing everything, and the rest of the debug tools.");
-            l.CheckboxLabeled("New games start from the faction screen", ref Settings.factionScreen,
-                "\"New colony\" opens a Total War style faction choice and starts the campaign at once. Untick for RimWorld's own setup pages.");
-            l.CheckboxLabeled("Show the treasury bar at the top of the screen", ref Settings.showTopBar,
-                "Gold, daily income, food in store and the year, in a bar at the top of the screen.");
-            l.CheckboxLabeled("Show the faction bar at the bottom", ref Settings.showBottomBar,
-                "Your emblem in a medallion with buttons for diplomacy, research, the world map and history.");
-            l.CheckboxLabeled("Show the minimap", ref Settings.showMinimap,
-                "The world on parchment at the bottom right, with the lands of every people. Click it to go there.");
-            l.CheckboxLabeled("Count the years from 395 AD", ref Settings.yearAD,
-                "The calendar starts in the year 395 instead of 5500. Birth years, dates and the top bar follow it.");
-            l.CheckboxLabeled("Show the borders of the peoples on the world map", ref Settings.showBorders,
-                "Each people's lands are tinted in its colour, with a border along their edge.");
-            l.CheckboxLabeled("Show every people's research tree", ref Settings.showAllCultureTrees,
-                "Normally a Roman colony only sees the Roman tree, a barbarian band the barbarian tree and a Persian colony the Persian tree. " +
-                "Turn this on to see all three.");
+                "An Admin button appears next to the treasury bar on the campaign map (or press F9): instant research, building and training, " +
+                "free orders, gold and manpower, taking any town, elite armies, a still AI, and the debug tools. In a battle, two buttons " +
+                "next to the top bar win or lose it at once. Takes effect at once, no restart needed.");
             l.End();
         }
     }

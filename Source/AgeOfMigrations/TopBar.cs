@@ -85,7 +85,7 @@ namespace AgeOfMigrations
             try
             {
                 if (Find.UIRoot == null || Find.UIRoot.screenshotMode.FiltersCurrentEvent) return;
-                if (CustomBattle.Active) { BattleUI.OnGUI(CustomBattle.Get); return; }
+                if (CustomBattle.Active) { BattleUI.OnGUI(CustomBattle.Get); Admin.BattleButtons(); return; }
                 if (!(AoMMod.Settings?.showTopBar ?? true)) return;
                 if (Current.ProgramState != ProgramState.Playing) return;
                 Refresh();
