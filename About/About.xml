@@ -70,5 +70,5 @@ KNOWN ISSUES (beta)
 - Saves may not carry over between beta versions.
 - English only.
 
-A development tool for testing: with RimWorld's development mode on, a Debug button on the campaign map gives control over turns, armies, sieges, wars and peoples.</description>
+An admin mode for testing, switched on in the mod settings: an Admin button beside the treasury bar (or F9) gives instant research, building and training, gold, capture of any town, battles won or lost at once, and control over turns, armies, sieges, wars and peoples.</description>
 </ModMetaData>
