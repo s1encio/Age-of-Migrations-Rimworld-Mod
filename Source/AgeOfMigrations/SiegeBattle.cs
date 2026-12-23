@@ -23,8 +23,10 @@ namespace AgeOfMigrations
         public float angle;
         public int side, next, unit = -1;
         public IntVec3 fireCell = IntVec3.Invalid;
+        public int stones = SiegeBattle.OnagerStones;    // shots left
         public void ExposeData()
         {
+            Scribe_Values.Look(ref stones, "stones", SiegeBattle.OnagerStones);
             Scribe_Values.Look(ref pos, "pos"); Scribe_Values.Look(ref goal, "goal"); Scribe_Values.Look(ref moving, "moving");
             Scribe_Values.Look(ref angle, "angle"); Scribe_Values.Look(ref side, "side"); Scribe_Values.Look(ref next, "next");
             Scribe_Values.Look(ref unit, "unit", -1); Scribe_Values.Look(ref fireCell, "fireCell", IntVec3.Invalid);
@@ -56,6 +58,27 @@ namespace AgeOfMigrations
     {
         public const float OnagerRange = 75f, RamLength = 7f, RamWidth = 4f;
         public const int OnagerReload = 420;
+        public const int OnagerStones = 20;      // an onager carries twenty stones into a battle
+
+        /// <summary>What an onager aims at when you right-click near the walls: the gate if the click is within six cells
+        /// of it, else the nearest piece of the enemy's wall within four.</summary>
+        public static Thing FortNear(CustomBattle b, IntVec3 c, Map map)
+        {
+            if (!c.InBounds(map)) return null;
+            if (b.gate != null && !b.gate.Destroyed && b.gate.Spawned && (b.gate.Position - c).LengthHorizontal <= 6f) return b.gate;
+            var here = c.GetEdifice(map);
+            if (here != null && IsFortification(here)) return here;
+            Thing best = null; float bd = 99f;
+            foreach (var cell in GenRadial.RadialCellsAround(c, 4f, true))
+            {
+                if (!cell.InBounds(map)) continue;
+                var ed = cell.GetEdifice(map);
+                if (ed == null || !IsFortification(ed)) continue;
+                float d = (cell - c).LengthHorizontalSquared;
+                if (d < bd) { bd = d; best = ed; }
+            }
+            return best;
+        }
         private static readonly Material RamMat = MaterialPool.MatFrom("Things/LR/Siege/LR_Ram", ShaderDatabase.Cutout);
         private static readonly Material OnagerMat = MaterialPool.MatFrom("Things/LR/Siege/LR_Onager", ShaderDatabase.Cutout);
         private static readonly Material StoneMat = MaterialPool.MatFrom("Things/LR/Siege/LR_Stone", ShaderDatabase.Cutout);
@@ -502,8 +525,9 @@ namespace AgeOfMigrations
                     o.pos = Vector3.MoveTowards(o.pos, o.goal, 0.018f * hands / 3f);
                     continue;
                 }
-                if (hands == 0 || t < o.next) continue;
+                if (hands == 0 || t < o.next || o.stones <= 0) continue;
                 if (!Target(b, map, o, crew, out var at)) continue;
+                o.stones--;
                 Turn(ref o.angle, at - o.pos);
                 o.next = t + Mathf.RoundToInt(OnagerReload * 3f / hands) + Rand.Range(-40, 40);
                 var fwd = new Vector3(Mathf.Sin(o.angle * Mathf.Deg2Rad), 0f, Mathf.Cos(o.angle * Mathf.Deg2Rad));
@@ -611,6 +635,10 @@ namespace AgeOfMigrations
                     if (o == null) continue;
                     GenDraw.DrawRadiusRing(o.pos.ToIntVec3(), Mathf.Min(OnagerRange, GenRadial.MaxRadialPatternRadius - 1f), new Color(1f, 0.6f, 0.25f));
                     if (u.order == 3 && o.fireCell.IsValid) GenDraw.DrawLineBetween(o.pos, o.fireCell.ToVector3Shifted(), SimpleColor.Red);
+                    // what a right-click here would aim at
+                    var aim = FortNear(b, UI.MouseCell(), map);
+                    if (aim != null && aim.Faction != Faction.OfPlayer && o.stones > 0)
+                        GenDraw.DrawTargetHighlightWithLayer(aim.Position.ToVector3Shifted(), AltitudeLayer.MetaOverlays);
                 }
                 var r = RamOf(b, u);
                 if (r != null) GenDraw.DrawLineBetween(u.Center, r.pos, SimpleColor.Yellow);

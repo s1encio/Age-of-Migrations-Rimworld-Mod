@@ -879,6 +879,16 @@ namespace AgeOfMigrations
         private static readonly List<Rect> covered = new List<Rect>(), covering = new List<Rect>();
         private static float lastCardClick; private static int lastCardId = -1;
         public static bool dragging; public static IntVec3 dragStart, dragEnd;
+        /// <summary>Set when the right button goes down a second time in quick succession: the order is to run.</summary>
+        public static bool dragRun;
+        private static float lastDownTime = -9f; private static IntVec3 lastDownCell = IntVec3.Invalid;
+        public static bool DoubleClick(Event e, IntVec3 cell)
+        {
+            float now = Time.realtimeSinceStartup;
+            bool dbl = e.clickCount >= 2 || (now - lastDownTime < 0.5f && lastDownCell.IsValid && (cell - lastDownCell).LengthHorizontal < 5f);
+            lastDownTime = dbl ? -9f : now; lastDownCell = cell;
+            return dbl;
+        }
 
         public static bool MouseOverUI()
         {
@@ -979,9 +989,7 @@ namespace AgeOfMigrations
             sel = sel.Where(u => !u.Broken).ToList();
             if (sel.Count == 0) return;
             // as in Total War: one right-click, the men walk; a double right-click, they run
-            float now = Time.realtimeSinceStartup;
-            bool dbl = now - lastOrderTime < 0.4f && lastOrderCell.IsValid && (e - lastOrderCell).LengthHorizontal < 4f;
-            lastOrderTime = dbl ? -9f : now; lastOrderCell = e;
+            bool dbl = dragRun; dragRun = false;
             foreach (var u in sel) u.run = dbl;
             if ((e - a).LengthHorizontal < 3f && b.siege)
             {
@@ -998,15 +1006,16 @@ namespace AgeOfMigrations
                         return;
                     }
                 }
-                // the gate or the wall: onagers shoot at it, a ram crew pushes for the gate
-                var ed = e.InBounds(map) ? e.GetEdifice(map) : null;
+                // the gate or the wall: onagers shoot at it, a ram crew pushes for the gate. A click near it is enough:
+                // the gate within six cells, else the nearest piece of wall within four
+                var ed = sel.Any(u => u.IsEngine) ? SiegeBattle.FortNear(b, e, map) : (e.InBounds(map) ? e.GetEdifice(map) : null);
                 if (ed != null && SiegeBattle.IsFortification(ed) && ed.Faction != Faction.OfPlayer)
                 {
                     bool any = false;
                     foreach (var u in sel)
                     {
                         var o = u.IsEngine ? SiegeBattle.OnagerOf(b, u) : null;
-                        if (o != null) { u.Halt(); o.fireCell = e; u.order = 3; any = true; }
+                        if (o != null) { u.Halt(); o.fireCell = ed.Position; u.order = 3; any = true; }
                         else if (SiegeBattle.RamOf(b, u) != null) { u.order = 2; u.target = -1; any = true; }
                     }
                     if (any) { SoundDefOf.Tick_High.PlayOneShotOnCamera(); return; }
@@ -1115,7 +1124,7 @@ namespace AgeOfMigrations
                 {
                     if (e.button == 0 && mine) { SelectUnit(u, e.shift); e.Use(); }
                     else if (e.button == 1 && mine && sel.Contains(u)) { FormationMenu(b, sel); e.Use(); }
-                    else if (e.button == 1 && !friend && sel.Count > 0) { foreach (var m in sel) m.OrderAttack(u); SoundDefOf.Tick_High.PlayOneShotOnCamera(); e.Use(); }
+                    else if (e.button == 1 && !friend && sel.Count > 0) { bool run = BattleUI.DoubleClick(e, u.CenterCell); foreach (var m in sel) { m.run = run; m.OrderAttack(u); } SoundDefOf.Tick_High.PlayOneShotOnCamera(); e.Use(); }
                 }
             }
         }
@@ -1282,7 +1291,7 @@ namespace AgeOfMigrations
             Text.Font = GameFont.Small;
             Widgets.Label(new Rect(inner.x + 36f, inner.y, inner.width - 36f, 22f), x.Label.Truncate(inner.width - 36f));
             GUI.color = Bronze; Text.Font = GameFont.Tiny;
-            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}{(SiegeBattle.RamOf(b, x) != null ? "  ·  pushing a ram" : "")}");
+            Widgets.Label(new Rect(inner.x + 36f, inner.y + 18f, inner.width - 36f, 16f), $"{x.def?.kind}  ·  {BattleUnit.FormationLabel(x.formation)}  ·  {(x.run ? "running" : "walking")}{(x.skirmish ? "  ·  skirmish" : "")}{(SiegeBattle.RamOf(b, x) != null ? "  ·  pushing a ram" : "")}{(x.IsEngine && SiegeBattle.OnagerOf(b, x) is Onager og ? $"  ·  {og.stones} stones left" : "")}");
             Text.Font = GameFont.Small; GUI.color = Color.white;
             float y = inner.y + 40f;
             void Bar(string label, float f, Texture2D tex, string value)
@@ -1474,7 +1483,7 @@ namespace AgeOfMigrations
                 if (BattleUI.Selected(b).Count > 0)
                 {
                     var cell = UI.MouseCell();
-                    if (cell.InBounds(map)) { BattleUI.dragging = true; BattleUI.dragStart = cell; BattleUI.dragEnd = cell; }
+                    if (cell.InBounds(map)) { BattleUI.dragRun = BattleUI.DoubleClick(e, cell); BattleUI.dragging = true; BattleUI.dragStart = cell; BattleUI.dragEnd = cell; }
                     e.Use();
                     return false;
                 }
