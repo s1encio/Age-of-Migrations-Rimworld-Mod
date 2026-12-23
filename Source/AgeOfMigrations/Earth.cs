@@ -397,7 +397,9 @@ namespace AgeOfMigrations
             foreach (var p in Places)
             {
                 if (!byDef.TryGetValue(p.f, out Faction faction)) continue;
-                int tile = index.Nearest(p.lat, p.lon, 2.5f, free);
+                // a city on open ground (plains, desert, forest) where there is such a tile near its real place
+                int tile = index.Nearest(p.lat, p.lon, 2.5f, i => free(i) && CityGround.Good(layer[i]));
+                if (tile < 0) tile = index.Nearest(p.lat, p.lon, 2.5f, free);
                 if (tile < 0) continue;
                 used.Add(tile);
                 Settlement s = Found(faction, layer, tile, p.name);
