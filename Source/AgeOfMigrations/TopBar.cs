@@ -165,6 +165,7 @@ namespace AgeOfMigrations
         }
 
         private static readonly string[] ButtonTabs = { "Factions", "Research", "World", "Economy" };
+        private static readonly string[] ButtonNames = { "DIPLOMACY", "RESEARCH", "WORLD", "ECONOMY" };
         private static readonly string[] ButtonTips = { "Diplomacy: the peoples of the world and where you stand with them.",
             "Research: the knowledge of your people.", "The world map.", "Economy: your income and expenses, the treasury and the books." };
         private static readonly float[] SocketX = { 260f - 172f, 260f - 104f, 260f + 104f, 260f + 172f };
@@ -188,11 +189,19 @@ namespace AgeOfMigrations
             }
             for (int i = 0; i < 4; i++)
             {
-                var b = new Rect(r.x + SocketX[i] - 14f, r.y + 71f - 14f, 28f, 28f);
-                if (TopBarTex.Buttons[i] != null) GUI.DrawTexture(b, TopBarTex.Buttons[i]);
-                if (Mouse.IsOver(b)) Widgets.DrawTextureFitted(b.ExpandedBy(3f), TexUI.HighlightTex, 1f);
-                TooltipHandler.TipRegion(b, ButtonTips[i]);
-                if (Widgets.ButtonInvisible(b)) OpenTab(ButtonTabs[i]);
+                // a clear picture and its name under it
+                var b = new Rect(r.x + SocketX[i] - 17f, r.y + 63f - 17f, 34f, 34f);
+                var hit = new Rect(r.x + SocketX[i] - 32f, r.y + 42f, 64f, 54f);
+                bool over = Mouse.IsOver(hit);
+                GUI.color = over ? UIStyle.Lit : new Color(1f, 1f, 1f, 0.9f);
+                if (TopBarTex.Buttons[i] != null) GUI.DrawTexture(over ? b.ExpandedBy(2f) : b, TopBarTex.Buttons[i]);
+                Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
+                GUI.color = over ? UIStyle.Lit : new Color(UIStyle.Bone.r, UIStyle.Bone.g, UIStyle.Bone.b, 0.8f);
+                Widgets.Label(new Rect(r.x + SocketX[i] - 40f, r.y + 82f, 80f, 16f), ButtonNames[i]);
+                Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small; GUI.color = Color.white;
+                if (over) Widgets.DrawBoxSolid(new Rect(r.x + SocketX[i] - 12f, r.y + 41f, 24f, 2f), UIStyle.Ember);
+                TooltipHandler.TipRegion(hit, ButtonTips[i]);
+                if (Widgets.ButtonInvisible(hit)) OpenTab(ButtonTabs[i]);
             }
             BlockClicks(new Rect(r.x + 14f, r.y + 50f, BW - 28f, BH - 50f));
             BlockClicks(new Rect(r.x + 214f, r.y, 92f, 50f));
