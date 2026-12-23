@@ -65,8 +65,9 @@ namespace AgeOfMigrations
             var h = new Holding { level = 2, population = 1400 + Rand.Range(0, 900), campName = name };
             h.EnsureSlots();
             int k = 0;
-            foreach (var b in new[] { B("LR_Prov_Barracks"), B("LR_Prov_Farms") })
+            foreach (var b in new[] { B("LR_Prov_Barracks"), B("LR_Horde_Herds") })
                 if (b != null && k < h.slots.Count) h.slots[k++] = b;
+            h.herdsGiven = true;
             a.horde = h;
             Find.WorldObjects.Add(a);
             return a;

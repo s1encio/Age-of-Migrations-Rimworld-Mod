@@ -89,6 +89,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref growth, "growth");
             Scribe_Values.Look(ref population, "population");
             Scribe_Values.Look(ref upgradeTurns, "upgradeTurns");
+            Scribe_Values.Look(ref herdsGiven, "herdsGiven");
             Scribe_Collections.Look(ref slots, "slots", LookMode.Def);
             Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
             Scribe_Values.Look(ref turnsLeft, "turnsLeft");
@@ -108,6 +109,22 @@ namespace AgeOfMigrations
         public void EnsureSlots()
         {
             while (slots.Count < SlotCount) slots.Add(null);
+        }
+
+        public bool herdsGiven;                    // a camp is given its first herds once; if they are torn down, that is the player's choice
+
+        /// <summary>Every horde's camp starts with herds to feed it: in a free slot, or in place of a building only a town can have.</summary>
+        public void GiveHerds()
+        {
+            if (settlement != null || herdsGiven) return;
+            herdsGiven = true;
+            var herds = DefDatabase<ProvinceBuildingDef>.GetNamedSilentFail("LR_Horde_Herds");
+            if (herds == null) return;
+            EnsureSlots();
+            if (Built.Any(b => b.defName.StartsWith("LR_Horde_Herds"))) return;
+            int i = slots.FindIndex(b => b == null);
+            if (i < 0 || i >= SlotCount) i = slots.FindIndex(b => b != null && !b.FitsIn(this));
+            if (i >= 0 && i < SlotCount) slots[i] = herds;
         }
 
         public IEnumerable<ProvinceBuildingDef> Built => slots.Take(SlotCount).Where(b => b != null);
@@ -529,6 +546,7 @@ namespace AgeOfMigrations
             h.building = null; h.buildSlot = -1;
             h.settlement = null;
             a.horde = h;
+            h.GiveHerds();
             holdings.Remove(h);
             s.Destroy();
             Territory.Invalidate();
@@ -610,14 +628,16 @@ namespace AgeOfMigrations
 
         private void RefreshArmies()
         {
+            bool hungry = FoodSurplus < 0;     // with no food to spare, no battalion is brought back up to strength
             foreach (var a in Armies.ToList())
             {
                 a.movesLeft = a.Speed;
+                if (hungry) continue;
                 // battalions refill in their own lands; an encamped army refills wherever it stands, from the manpower pool
                 if (a.stance == ArmyStance.Encamped) ReplenishFromPool(a.units, 0.25f);
                 else if (Territory.OwnerOf(a.AtTile) == ruled) Replenish(a.units);
             }
-            foreach (var h in holdings) Replenish(h.garrison);
+            if (!hungry) foreach (var h in holdings) Replenish(h.garrison);
         }
 
         private void ReplenishFromPool(List<ArmyUnit> units, float frac)
@@ -760,7 +780,7 @@ namespace AgeOfMigrations
             }
             turn++;
             string head = $"{Season} {Year} AD. Income {lastIncome:+#;-#;0} gold, food {lastFood:+#;-#;0}, {ManpowerPerTurn} recruits.";
-            if (lastFood < 0) head += " Food shortage: your settlements do not grow.";
+            if (lastFood < 0) head += " Food shortage: your settlements shrink and your armies are not reinforced.";
             Messages.Message(head, MessageTypeDefOf.NeutralEvent, false);
             foreach (var r in report) Messages.Message(r, MessageTypeDefOf.PositiveEvent, false);
             SoundDefOf.Tick_Tiny.PlayOneShotOnCamera();
@@ -862,6 +882,8 @@ namespace AgeOfMigrations
         {
             base.FinalizeInit(fromLoad);
             if (ruled != null) ClearCaravans();
+            if (ruled != null)
+                foreach (var a in Find.WorldObjects.AllWorldObjects.OfType<WorldObject_Army>().Where(x => x.horde != null)) a.horde.GiveHerds();
         }
 
         public override void WorldComponentTick()

@@ -134,7 +134,7 @@ namespace AgeOfMigrations
             }
             Stat(Icons.Gold, "Treasury", c.treasury.ToString("N0"), Color.white, "The gold in your treasury now.");
             Stat(Icons.Income, "Income this turn", (net >= 0 ? "+" : "") + net, net >= 0 ? Good : Bad, "What the treasury gains at the end of this turn: all income less all expenses.");
-            Stat(Icons.Food, "Food", (c.FoodSurplus >= 0 ? "+" : "") + c.FoodSurplus, c.FoodSurplus >= 0 ? Good : Bad, "The food your lands grow beyond what they eat.");
+            Stat(Icons.Food, "Food", (c.FoodSurplus >= 0 ? "+" : "") + c.FoodSurplus, c.FoodSurplus >= 0 ? Good : Bad, "The food your lands grow beyond what they eat. Below zero, your settlements shrink and no army or garrison is brought back up to strength.");
             Stat(Icons.Manpower, "Manpower", $"{c.manpower}  (+{c.ManpowerPerTurn})", Color.white, "Men ready to be recruited, and how many more come of age each turn.");
             Stat(Icons.Research, "Learning", c.ResearchPerTurn.ToString(), Color.white, "Learning of the realm (libraries, great towns, technologies): the more, the fewer turns each technology takes.");
 
