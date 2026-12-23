@@ -269,8 +269,19 @@ namespace AgeOfMigrations
                     }
                     else
                     {
-                        text = $"{p.town.Name} held: {a.Label} was thrown back from the walls.";
-                        if (a.units.Count == 0) { Siege.Lift(a); if (!a.Destroyed) a.Destroy(); }
+                        // a lost storming is a lost battle: every attacking army gives up the siege and falls back,
+                        // or is gone if fewer than three in ten of its men are left
+                        var victor = p.defenders.FirstOrDefault(x => !x.Destroyed && x.units.Count > 0);
+                        int gone = 0;
+                        foreach (var l in attSide.Where(x => !x.Destroyed).ToList())
+                        {
+                            if (l.siegeOf != null) Siege.Lift(l);
+                            l.path.Clear(); l.destination = -1; l.movesLeft = 0; l.foughtTurn = c.turn;
+                            if (p.menBefore.TryGetValue(l, out int before) && l.units.Sum(u => u.men) < before * 0.3f) l.units.Clear();
+                            if (l.units.Count == 0) { gone++; CampaignAI.Scatter(c, l); }
+                            else CampaignAI.Retreat(c, l, victor);
+                        }
+                        text = $"{p.town.Name} held: {a.Label} was thrown back from the walls" + (gone > 0 && a.Destroyed ? " and broken." : " and falls back; the siege is lifted.");
                     }
                 }
                 else
