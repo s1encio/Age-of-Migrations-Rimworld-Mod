@@ -241,6 +241,8 @@ namespace AgeOfMigrations
             Scribe_Collections.Look(ref ai, "ai", LookMode.Deep);
             Scribe_Collections.Look(ref founders, "founders", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref aiTowns, "aiTowns", LookMode.Deep);
+            Scribe_Collections.Look(ref provinces, "provinces", LookMode.Value, LookMode.Value);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && provinces == null) provinces = new Dictionary<int, string>();
             Scribe_Values.Look(ref researchInTurns, "researchInTurns");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
@@ -262,6 +264,7 @@ namespace AgeOfMigrations
 
         public bool startArmiesGiven;
         public List<AITown> aiTowns = new List<AITown>();
+        public Dictionary<int, string> provinces = new Dictionary<int, string>();   // each town's province, fixed once made (see Provinces)
         public bool researchInTurns = true;
 
         /// <summary>Your own armies to begin with, as the others have.</summary>

@@ -70,8 +70,16 @@ namespace AgeOfMigrations
         private static int signature = -1;
         private static World built;
 
+        // every town counts, yours too: a province is the same land whoever holds it
         private static bool Counts(Settlement s) =>
-            s?.Faction != null && !s.Faction.IsPlayer && !s.Faction.Hidden && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface;
+            s?.Faction != null && !s.Faction.Hidden && s.Tile.Valid && s.Tile.Layer != null && s.Tile.Layer.IsRootSurface;
+
+        private static string BaseOf(string province)
+        {
+            if (province == null) return null;
+            int i = province.LastIndexOf(' ');
+            return i > 0 && Ordinals.Contains(province.Substring(i + 1)) ? province.Substring(0, i) : province;
+        }
 
         private static int BoxOf(Settlement s)
         {
@@ -84,6 +92,9 @@ namespace AgeOfMigrations
             return -1;
         }
 
+        /// <summary>The provinces are drawn once, when the campaign begins, and kept in the save: a town keeps its province
+        /// whoever takes it and however many towns fall or rise around it. A town founded later joins the province of its
+        /// nearest neighbour in the same region.</summary>
         private static void Ensure()
         {
             if (Find.World == null) return;
@@ -91,11 +102,46 @@ namespace AgeOfMigrations
             int sig = all.Count * 7919 + all.Sum(s => s.ID % 100000);
             if (built == Find.World && sig == signature) return;
             built = Find.World; signature = sig;
+            var camp = WorldComponent_Campaign.Get;
+            var saved = camp?.provinces;
+            if (saved == null || saved.Count == 0)
+            {
+                saved = Draw(all);
+                if (camp != null) camp.provinces = saved;
+            }
+            else
+            {
+                // towns that came after: the province of the nearest town of the same region
+                foreach (var s in all.Where(x => !saved.ContainsKey(x.ID)).ToList())
+                {
+                    int box = BoxOf(s);
+                    string baseName = box >= 0 ? Boxes[box].name : "Barbaricum";
+                    var p = Find.WorldGrid.GetTileCenter(s.Tile);
+                    var near = all.Where(o => o != s && saved.ContainsKey(o.ID) && BaseOf(saved[o.ID]) == baseName)
+                                  .OrderBy(o => (Find.WorldGrid.GetTileCenter(o.Tile) - p).sqrMagnitude).FirstOrDefault();
+                    saved[s.ID] = near != null ? saved[near.ID] : baseName;
+                }
+            }
             provOf = new Dictionary<int, string>(); members = new Dictionary<string, List<Settlement>>(); civ.Clear(); regionOfProv = new Dictionary<string, string>();
+            foreach (var s in all)
+            {
+                if (!saved.TryGetValue(s.ID, out var name)) continue;
+                provOf[s.ID] = name;
+                string b = BaseOf(name);
+                regionOfProv[name] = b;
+                if (!members.TryGetValue(name, out var l)) members[name] = l = new List<Settlement>();
+                l.Add(s);
+                if (Boxes.Any(x => x.name == b && x.civ)) civ.Add(name);
+            }
+        }
+
+        /// <summary>Groups of about three neighbouring towns in each region, named west to east.</summary>
+        private static Dictionary<int, string> Draw(List<Settlement> all)
+        {
+            var result = new Dictionary<int, string>();
             foreach (var g in all.GroupBy(BoxOf))
             {
                 string baseName = g.Key >= 0 ? Boxes[g.Key].name : "Barbaricum";
-                bool civilised = g.Key >= 0 && Boxes[g.Key].civ;
                 var list = g.ToList();
                 var pos = list.Select(s => Find.WorldGrid.GetTileCenter(s.Tile)).ToList();
                 int k = Mathf.Max(1, Mathf.RoundToInt(list.Count / 3f));
@@ -118,19 +164,16 @@ namespace AgeOfMigrations
                         if (m.Count > 0) { var v = Vector3.zero; foreach (int i in m) v += pos[i]; centres[c] = v / m.Count; }
                     }
                 }
-                // name them west to east
-                var order = Enumerable.Range(0, k).OrderBy(c => Find.WorldGrid.LongLatOf(list[Enumerable.Range(0, list.Count).FirstOrDefault(i => assign[i] == c)].Tile).x).ToList();
+                // name them west to east by the middle of each group
+                var used = Enumerable.Range(0, k).Where(c => assign.Contains(c)).ToList();
+                var order = used.OrderBy(c => Find.WorldGrid.LongLatOf(list[Enumerable.Range(0, list.Count).First(i => assign[i] == c)].Tile).x).ToList();
                 for (int i = 0; i < list.Count; i++)
                 {
                     int rank = order.IndexOf(assign[i]);
-                    string name = k == 1 ? baseName : baseName + " " + (rank < Ordinals.Length ? Ordinals[rank] : (rank + 1).ToString());
-                    provOf[list[i].ID] = name;
-                    regionOfProv[name] = baseName;
-                    if (!members.TryGetValue(name, out var l)) members[name] = l = new List<Settlement>();
-                    l.Add(list[i]);
-                    if (civilised) civ.Add(name);
+                    result[list[i].ID] = order.Count == 1 ? baseName : baseName + " " + (rank < Ordinals.Length ? Ordinals[rank] : (rank + 1).ToString());
                 }
             }
+            return result;
         }
 
         public static string Of(Settlement s)
@@ -183,19 +226,30 @@ namespace AgeOfMigrations
                 if (!groups.TryGetValue(p, out var l)) groups[p] = l = new List<Vector3>();
                 l.Add(Find.WorldGrid.GetTileCenter(s.Tile));
             }
-            float dist = camPos.magnitude;
             float alpha = 0.8f;
             Text.Font = GameFont.Small; Text.Anchor = TextAnchor.MiddleCenter;
-            foreach (var kv in groups)
+            var taken = new List<Rect>();
+            // the biggest provinces choose their place first
+            foreach (var kv in groups.OrderByDescending(g => g.Value.Count))
             {
-                var c = Vector3.zero;
-                foreach (var v in kv.Value) c += v;
-                c /= kv.Value.Count;
-                c = c.normalized * kv.Value[0].magnitude;
-                if (Vector3.Dot(c.normalized, camPos.normalized) < 0.55f) continue;   // the far side of the world
-                Vector2 ui = GenWorldUI.WorldToUIPosition(c);
+                var mid = Vector3.zero;
+                foreach (var v in kv.Value) mid += v;
+                mid /= kv.Value.Count;
+                // the label sits by a real town of the province (the one nearest its middle), not in the empty middle
+                // of a scattered group, which can fall in the sea or in the next province
+                var anchor = kv.Value.OrderBy(v => (v - mid).sqrMagnitude).First();
+                if (Vector3.Dot(anchor.normalized, camPos.normalized) < 0.55f) continue;   // the far side of the world
+                Vector2 ui = GenWorldUI.WorldToUIPosition(anchor);
                 string label = string.Join(" ", kv.Key.ToUpper().ToCharArray());
-                var r = new Rect(ui.x - 200f, ui.y - 16f, 400f, 32f);
+                float w = Text.CalcSize(label).x + 8f;
+                Rect r = default; bool ok = false;
+                foreach (float dy in new[] { 26f, -30f, 52f, -56f })
+                {
+                    r = new Rect(ui.x - w / 2f, ui.y + dy - 12f, w, 24f);
+                    if (!taken.Any(t => t.Overlaps(r))) { ok = true; break; }
+                }
+                if (!ok) continue;                     // no room: leave it out rather than write over another
+                taken.Add(r);
                 GUI.color = new Color(0f, 0f, 0f, alpha * 0.7f);
                 Widgets.Label(new Rect(r.x + 2f, r.y + 2f, r.width, r.height), label);
                 GUI.color = new Color(0.95f, 0.88f, 0.7f, alpha);
