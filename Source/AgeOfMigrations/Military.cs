@@ -818,7 +818,7 @@ namespace AgeOfMigrations
             const float GenW = 210f, MoveW = 200f;
             float statsW = inner.width - 48f - GenW - MoveW - 24f;
             var sr = new Rect(inner.x + 48f, inner.y + 30f, statsW, 20f);
-            string stats = $"{(a.IsHorde ? "Horde" : "Army")}  ·  {a.units.Count}/{WorldObject_Army.MaxUnits} battalions  ·  {a.Men} men  ·  strength {Mathf.RoundToInt(a.Strength)}  ·  upkeep {a.Upkeep}";
+            string stats = $"{a.units.Count}/{WorldObject_Army.MaxUnits} battalions  ·  {a.Men} men  ·  strength {Mathf.RoundToInt(a.Strength)}  ·  upkeep {a.Upkeep}";
             Text.Font = GameFont.Tiny; GUI.color = UIStyle.Accent;
             Widgets.Label(sr, stats.Truncate(sr.width));
             Text.Font = GameFont.Small; GUI.color = Color.white;
