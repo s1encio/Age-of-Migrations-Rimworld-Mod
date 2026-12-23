@@ -89,7 +89,7 @@ namespace AgeOfMigrations
                 try
                 {
                     for (int k = 0; k < 400 && unseen.Any(a => a.HasSteps) && !CampaignBattle.Busy; k++)
-                        foreach (var a in unseen) if (a.HasSteps && !Seen(c, a)) a.UpdateMarch(c);
+                        foreach (var a in unseen) if (a.HasSteps && (skipAll || !Seen(c, a))) a.UpdateMarch(c);
                 }
                 finally { WorldObject_Army.InstantMarch = false; }
                 if (CampaignBattle.Busy) return;
