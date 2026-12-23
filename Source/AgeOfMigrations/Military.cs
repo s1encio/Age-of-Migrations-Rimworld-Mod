@@ -814,11 +814,16 @@ namespace AgeOfMigrations
             if (Widgets.ButtonInvisible(nr)) Find.WindowStack.Add(new Dialog_NameArmy(a));
             TooltipHandler.TipRegion(nr, "Click to rename.");
             Text.Font = GameFont.Small;
-            GUI.color = Bronze;
-            Widgets.Label(new Rect(inner.x + 48f, inner.y + 28f, 420f, 22f),
-                $"{(a.IsHorde ? "Horde" : "Army")}  ·  {a.units.Count}/{WorldObject_Army.MaxUnits} battalions  ·  {a.Men} men  ·  strength {Mathf.RoundToInt(a.Strength)}  ·  upkeep {a.Upkeep}");
-            GUI.color = Color.white;
-            var mv = new Rect(inner.xMax - 230f, inner.y + 6f, 230f, 16f);
+            // the numbers, kept clear of the general's box
+            const float GenW = 210f, MoveW = 200f;
+            float statsW = inner.width - 48f - GenW - MoveW - 24f;
+            var sr = new Rect(inner.x + 48f, inner.y + 30f, statsW, 20f);
+            string stats = $"{(a.IsHorde ? "Horde" : "Army")}  ·  {a.units.Count}/{WorldObject_Army.MaxUnits} battalions  ·  {a.Men} men  ·  strength {Mathf.RoundToInt(a.Strength)}  ·  upkeep {a.Upkeep}";
+            Text.Font = GameFont.Tiny; GUI.color = UIStyle.Accent;
+            Widgets.Label(sr, stats.Truncate(sr.width));
+            Text.Font = GameFont.Small; GUI.color = Color.white;
+            TooltipHandler.TipRegion(sr, stats);
+            var mv = new Rect(inner.xMax - MoveW, inner.y + 6f, MoveW, 16f);
             Widgets.FillableBar(mv, a.Speed > 0 ? (float)a.MovesLeft / a.Speed : 0f, BarMove);
             Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.MiddleCenter;
             Widgets.Label(mv, $"Movement {a.MovesLeft}/{a.Speed}");
@@ -827,20 +832,20 @@ namespace AgeOfMigrations
             if (a.path.Count > 0)
             {
                 GUI.color = Bronze;
-                Widgets.Label(new Rect(inner.xMax - 230f, inner.y + 26f, 230f, 22f), $"Marching: {a.path.Count} tiles to go");
+                Widgets.Label(new Rect(inner.xMax - MoveW, inner.y + 26f, MoveW, 22f), $"Marching: {a.path.Count} tiles to go");
                 GUI.color = Color.white;
             }
             // the general
             var g = a.General;
-            var gr = new Rect(inner.xMax - 230f - 250f, inner.y + 2f, 240f, 44f);
-            Widgets.DrawBoxSolid(gr, Mouse.IsOver(gr) ? new Color(0.4f, 0.28f, 0.1f, 0.7f) : new Color(0.25f, 0.18f, 0.08f, 0.6f));
-            GUI.color = Bronze; Widgets.DrawBox(gr, 1); GUI.color = Color.white;
+            var gr = new Rect(inner.xMax - MoveW - GenW - 12f, inner.y + 2f, GenW, 44f);
+            UIStyle.Slot(gr);
+            if (Mouse.IsOver(gr)) { GUI.color = UIStyle.HairLit; Widgets.DrawBox(gr, 1); GUI.color = Color.white; }
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.8f, 0.75f, 0.65f);
             Widgets.Label(new Rect(gr.x + 8f, gr.y + 2f, gr.width - 16f, 16f), $"General · {g.Rank}, level {g.level}");
             Text.Font = GameFont.Small; GUI.color = new Color(0.95f, 0.88f, 0.7f);
-            Widgets.Label(new Rect(gr.x + 8f, gr.y + 18f, gr.width - 16f, 24f), g.name + (g.points > 0 && a.Faction == c.ruled ? $"  (+{g.points})" : ""));
+            Widgets.Label(new Rect(gr.x + 8f, gr.y + 18f, gr.width - 16f, 24f), (g.name + (g.points > 0 && a.Faction == c.ruled ? $"  (+{g.points})" : "")).Truncate(gr.width - 16f));
             GUI.color = Color.white;
-            if (g.points > 0 && a.Faction == c.ruled) { Widgets.DrawBoxSolid(new Rect(gr.xMax - 14f, gr.y + 4f, 10f, 10f), new Color(1f, 0.8f, 0.3f)); }
+            if (g.points > 0 && a.Faction == c.ruled) { Widgets.DrawBoxSolid(new Rect(gr.xMax - 12f, gr.y + 5f, 7f, 7f), UIStyle.Ember); }
             TooltipHandler.TipRegion(gr, "The general's skills. Click to open.");
             if (Widgets.ButtonInvisible(gr)) Find.WindowStack.Add(new Dialog_General(a));
 
@@ -959,16 +964,22 @@ namespace AgeOfMigrations
         private static void Stances(WorldObject_Army a, Rect panel)
         {
             var strip = new Rect(panel.x + 16f, panel.y - 34f, 3 * 132f + 2 * 6f + 12f, 34f);
-            Widgets.DrawBoxSolid(strip, new Color(0.1f, 0.08f, 0.06f, 0.9f));
-            GUI.color = Bronze; Widgets.DrawBox(strip, 1); GUI.color = Color.white;
+            UIStyle.Panel(strip, false);
             float x = strip.x + 6f;
             foreach (var (s, tip) in StanceList)
             {
                 var br = new Rect(x, strip.y + 4f, 132f, 26f);
                 bool on = a.stance == s;
-                if (on) { Widgets.DrawBoxSolid(br, new Color(0.55f, 0.4f, 0.16f, 0.9f)); GUI.color = new Color(1f, 0.85f, 0.4f); Widgets.DrawBox(br, 2); GUI.color = Color.white; }
+                if (on)
+                {
+                    // the chosen stance: lit, with the ember underline
+                    Widgets.DrawBoxSolid(br, new Color(1f, 1f, 1f, 0.06f));
+                    GUI.color = UIStyle.HairLit; Widgets.DrawBox(br, 1);
+                    Widgets.DrawBoxSolid(new Rect(br.x, br.yMax - 2f, br.width, 2f), UIStyle.Ember);
+                    GUI.color = UIStyle.Lit;
+                }
                 Text.Anchor = TextAnchor.MiddleCenter;
-                if (on) Widgets.Label(br, WorldObject_Army.StanceLabel(s));
+                if (on) { Widgets.Label(br, WorldObject_Army.StanceLabel(s)); GUI.color = Color.white; }
                 else if (UIStyle.Button(br, WorldObject_Army.StanceLabel(s))) { a.SetStance(s); SoundDefOf.Tick_High.PlayOneShotOnCamera(); }
                 Text.Anchor = TextAnchor.UpperLeft;
                 TooltipHandler.TipRegion(br, tip);
