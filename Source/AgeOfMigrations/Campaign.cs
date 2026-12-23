@@ -468,14 +468,15 @@ namespace AgeOfMigrations
             }
             if (!Knows(u.requiresTech)) return "Not yet researched.";
             if (h.recruiting.Count >= 3) return "Already training three battalions here.";
-            if (treasury < u.cost) return $"Needs {u.cost} gold.";
-            if (manpower < u.men) return $"Needs {u.men} manpower.";
+            bool free = Admin.On && Admin.free;
+            if (!free && treasury < u.cost) return $"Needs {u.cost} gold.";
+            if (!free && manpower < u.men) return $"Needs {u.men} manpower.";
             return null;
         }
 
         public void Recruit(Holding h, CampaignUnitDef u)
         {
-            treasury -= u.cost; manpower -= u.men; Book(-u.cost, $"Recruiting {u.label} in {h.settlement?.Name}");
+            if (!(Admin.On && Admin.free)) { treasury -= u.cost; manpower -= u.men; Book(-u.cost, $"Recruiting {u.label} in {h.settlement?.Name}"); }
             h.recruiting.Add(new RecruitOrder { def = u, turns = u.turns });
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
         }
@@ -644,7 +645,7 @@ namespace AgeOfMigrations
             if (!d.FitsIn(h)) { reason = h.settlement == null ? "A camp on the move cannot have this." : "Only a horde's camp has this."; return false; }
             if (!Knows(d.requiresTech)) { reason = "Not yet researched."; return false; }
             if (d.minLevel > h.level) { reason = $"Needs a settlement of level {d.minLevel}."; return false; }
-            if (treasury < d.cost) { reason = $"Needs {d.cost} gold."; return false; }
+            if (treasury < d.cost && !(Admin.On && Admin.free)) { reason = $"Needs {d.cost} gold."; return false; }
             var current = slot >= 0 && slot < h.slots.Count ? h.slots[slot] : null;
             if (current == null && h.Built.Any(b => b.chain == d.chain)) { reason = "This settlement already has one."; return false; }
             return true;
@@ -652,7 +653,7 @@ namespace AgeOfMigrations
 
         public void StartBuilding(Holding h, int slot, ProvinceBuildingDef d)
         {
-            treasury -= d.cost; Book(-d.cost, $"Building {d.LabelFor(Culture)} in {h.settlement?.Name}");
+            if (!(Admin.On && Admin.free)) { treasury -= d.cost; Book(-d.cost, $"Building {d.LabelFor(Culture)} in {h.settlement?.Name}"); }
             h.building = d; h.buildSlot = slot; h.turnsLeft = d.turns;
             SoundDefOf.Tick_High.PlayOneShotOnCamera();
         }
@@ -930,10 +931,12 @@ namespace AgeOfMigrations
         {
             var c = WorldComponent_Campaign.Get;
             if (c?.ruled == null) return;
+            Admin.BattleButtons();
+            if (visiting == null) Admin.Tick(c);
             if (visiting == null && Dialog_CampaignDebug.Allowed(c))
             {
                 var dr = new Rect(12f, 12f, 86f, 30f);
-                if (UIStyle.Button(dr, "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
+                if (UIStyle.Button(dr, Admin.On ? "Admin" : "Debug")) { if (Find.WindowStack.IsOpen<Dialog_CampaignDebug>()) Find.WindowStack.TryRemove(typeof(Dialog_CampaignDebug)); else Find.WindowStack.Add(new Dialog_CampaignDebug()); }
                 TooltipHandler.TipRegion(dr, "The campaign debug menu, for testing: armies, sieges, wars, turns, control of any people.");
             }
             if (visiting != null)

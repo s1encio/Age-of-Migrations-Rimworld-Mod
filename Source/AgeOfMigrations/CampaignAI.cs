@@ -108,6 +108,7 @@ namespace AgeOfMigrations
         // ---------------------------------------------------------------- every turn
         public static void Turn(WorldComponent_Campaign c, List<string> report)
         {
+            if (Admin.On && Admin.freezeAI) return;   // admin: the others stand still
             foreach (var f in TurnBegin(c, report)) FactionMoves(c, f);
         }
 
@@ -185,6 +186,7 @@ namespace AgeOfMigrations
         /// <summary>One people's turn: its armies refill, then each chooses where to go.</summary>
         public static void FactionMoves(WorldComponent_Campaign c, Faction f)
         {
+            if (Admin.On && Admin.freezeAI) return;
             foreach (var a in AllArmies.Where(x => x.Faction == f).ToList())
             {
                 if (a.Destroyed) continue;          // merged into another army this turn

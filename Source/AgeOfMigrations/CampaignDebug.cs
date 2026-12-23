@@ -25,7 +25,7 @@ namespace AgeOfMigrations
             closeOnClickedOutside = false; forcePause = false; onlyOneOfTypeAllowed = true;
         }
 
-        public static bool Allowed(WorldComponent_Campaign c) => c?.ruled != null && (c.spectator || Prefs.DevMode);
+        public static bool Allowed(WorldComponent_Campaign c) => c?.ruled != null && (c.spectator || Prefs.DevMode || Admin.On);
 
         private static WorldComponent_Campaign C => WorldComponent_Campaign.Get;
         private static WorldObject_Army SelArmy => Find.WorldSelector.SingleSelectedObject as WorldObject_Army;
@@ -75,6 +75,23 @@ namespace AgeOfMigrations
             var right = new Listing_Standard(); right.Begin(new Rect(colW + 14f, 0f, colW, view.height));
 
             // ---------------------------------------------------------------- turns
+            if (!c.spectator)
+            {
+                left.Label("<b>Admin</b>");
+                left.CheckboxLabeled("Instant research", ref Admin.instantResearch, "Whatever you choose to research is learned at once.");
+                left.CheckboxLabeled("Instant building", ref Admin.instantBuild, "Buildings and town upgrades finish the moment you order them.");
+                left.CheckboxLabeled("Instant training", ref Admin.instantTrain, "Recruits are ready the moment you order them.");
+                left.CheckboxLabeled("Free building and training", ref Admin.free, "Buildings and recruits cost no gold or manpower.");
+                left.CheckboxLabeled("Unlimited movement", ref Admin.endlessMoves, "Your armies never run out of moves.");
+                left.CheckboxLabeled("The AI stands still", ref Admin.freezeAI, "The other peoples skip their turns: no marches, no wars, no building.");
+                if (left.ButtonText("+1,000 gold")) { c.treasury += 1000; Done("+1,000 gold"); }
+                if (left.ButtonText("+10,000 gold, +1,000 manpower")) { c.treasury += 10000; c.manpower += 1000; Done("gold and manpower"); }
+                if (left.ButtonText("Learn every technology")) { foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == c.Culture)) if (!c.known.Contains(t)) c.known.Add(t); c.researching = null; Done("all technologies known"); }
+                if (left.ButtonText("Finish all building and training now")) { Admin.FinishAll(c); Done("all finished"); }
+                if (left.ButtonText("All your armies: full and elite")) { foreach (var a in c.Armies) foreach (var u in a.units) { u.men = u.def.men; u.xp = ArmyUnit.MaxXp; } Done("armies full and elite"); }
+                if (left.ButtonText("All your towns: public order and food to spare")) { foreach (var h in c.holdings) h.population = Mathf.Max(h.population, h.NextPopulation); Done("towns grown"); }
+                left.Gap(10f);
+            }
             left.Label("<b>Turns</b>");
             if (left.ButtonText("End the turn now")) { if (!TurnCycle.Running) c.EndTurn(); }
             if (left.ButtonText("Run 5 turns, fast")) { c.debugTurns = 5; Done("running 5 turns"); }
@@ -129,6 +146,16 @@ namespace AgeOfMigrations
             else
             {
                 if (right.ButtonText("Fill every battalion")) { foreach (var u in army.units) u.men = u.def.men; Done("battalions filled"); }
+                if (right.ButtonText("Make every battalion elite (experience 5)")) { foreach (var u in army.units) u.xp = ArmyUnit.MaxXp; Done("elite"); }
+                if (right.ButtonText("Make every battalion recruits (experience 1)")) { foreach (var u in army.units) u.xp = 1; Done("recruits"); }
+                if (right.ButtonText("General +3 levels")) { army.General.level += 3; army.General.points += 3; Done("general promoted"); }
+                if (right.ButtonText("Add a battalion of each kind it can recruit"))
+                {
+                    var cu = WorldComponent_Campaign.CultureOf(army.Faction.def);
+                    foreach (var d in DefDatabase<CampaignUnitDef>.AllDefsListForReading.Where(d => d.culture == cu && (d.factions.NullOrEmpty() || d.factions.Contains(army.Faction.def))).Take(WorldObject_Army.MaxUnits - army.units.Count))
+                        army.units.Add(new ArmyUnit(d));
+                    Done("battalions added");
+                }
                 if (right.ButtonText($"Siege engines: {Siege.MaxRams} rams, {Siege.MaxOnagers} onagers")) { army.rams = Siege.MaxRams; army.onagers = Siege.MaxOnagers; Done("engines"); }
                 if (right.ButtonText("Full moves this turn")) { army.movesLeft = -1; army.foughtTurn = -1; army.lostTurn = -99; Done("moves restored"); }
                 if (right.ButtonText("Lose half its men")) { WorldComponent_Campaign.Bleed(army, 0.5f); Done("half lost"); }
@@ -171,6 +198,10 @@ namespace AgeOfMigrations
             if (town2 == null) { GUI.color = Color.gray; right.Label("Select a town or camp on the map."); GUI.color = Color.white; }
             else
             {
+                if (town2.Faction != c.ruled && !c.spectator && right.ButtonText("Capture it now"))
+                {
+                    town2.SetFaction(c.ruled); Territory.Invalidate(); c.SyncHoldings(); Done($"{town2.Name} is yours");
+                }
                 if (right.ButtonText("Give it to a people...")) PickFaction($"{town2.Name} goes to...", f =>
                 {
                     town2.SetFaction(f); Territory.Invalidate(); c.SyncHoldings(); Done($"{town2.Name} now belongs to the {f.Name}");
@@ -212,6 +243,77 @@ namespace AgeOfMigrations
                 }
             }
             Territory.Invalidate();
+        }
+    }
+}
+
+namespace AgeOfMigrations
+{
+    /// <summary>Admin mode (mod settings): tools for testing the campaign. The switches last for the session.</summary>
+    public static class Admin
+    {
+        public static bool On => AoMMod.Settings?.adminMode == true;
+        public static bool instantResearch, instantBuild, instantTrain, free, endlessMoves, freezeAI;
+
+        /// <summary>Every frame on the campaign map: what is switched on happens at once.</summary>
+        public static void Tick(WorldComponent_Campaign c)
+        {
+            if (!On || c?.ruled == null || c.spectator) return;
+            if (instantResearch && c.researching != null)
+            {
+                if (!c.known.Contains(c.researching)) c.known.Add(c.researching);
+                Messages.Message($"Research complete: {c.researching.LabelCap}.", MessageTypeDefOf.PositiveEvent, false);
+                c.researching = null; c.researchProgress = 0;
+            }
+            if (instantBuild || instantTrain) FinishAll(c, instantBuild, instantTrain);
+            if (endlessMoves) foreach (var a in c.Armies) if (a.movesLeft >= 0 && a.movesLeft < a.Speed) a.movesLeft = -1;
+        }
+
+        public static void FinishAll(WorldComponent_Campaign c, bool build = true, bool train = true)
+        {
+            foreach (var h in c.holdings.Concat(c.Hordes).Where(x => x != null).ToList())
+            {
+                if (train)
+                {
+                    foreach (var o in h.recruiting) h.garrison.Add(new ArmyUnit(o.def));
+                    h.recruiting.Clear();
+                    if (h.settlement == null)
+                    {
+                        var ha = NomadHordes.ArmyOf(h);
+                        while (ha != null && h.garrison.Count > 0 && ha.units.Count < WorldObject_Army.MaxUnits) { ha.units.Add(h.garrison[0]); h.garrison.RemoveAt(0); }
+                    }
+                }
+                if (build)
+                {
+                    if (h.building != null)
+                    {
+                        h.EnsureSlots();
+                        if (h.buildSlot >= 0 && h.buildSlot < h.slots.Count) h.slots[h.buildSlot] = h.building;
+                        h.building = null; h.buildSlot = -1; h.turnsLeft = 0;
+                    }
+                    if (h.Upgrading) { h.upgradeTurns = 0; h.level = Mathf.Min(Holding.MaxLevel, h.level + 1); h.EnsureSlots(); }
+                }
+            }
+        }
+
+        /// <summary>In a battle: win or lose it on the spot.</summary>
+        public static void BattleButtons()
+        {
+            if (!On || !CustomBattle.Active) return;
+            var b = CustomBattle.Get;
+            if (b == null || b.over) return;
+            var w = new Rect(12f, 140f, 150f, 28f);
+            if (UIStyle.Button(w, "Admin: win")) Decide(b, true);
+            if (UIStyle.Button(new Rect(w.x, w.yMax + 4f, w.width, w.height), "Admin: lose")) Decide(b, false);
+        }
+
+        private static void Decide(CustomBattle b, bool win)
+        {
+            // the beaten side falls where it stands, then the battle is called
+            foreach (var u in b.units.Where(u => u.player != win).ToList())
+                foreach (var p in u.men.Where(p => p != null && !p.Dead && !p.Destroyed).ToList())
+                    p.Kill(null);
+            b.Finish(win);
         }
     }
 }

@@ -35,6 +35,7 @@ namespace AgeOfMigrations
         public bool showBottomBar = true;
         public bool showMinimap = true;
         public bool yearAD = true;
+        public bool adminMode;          // the admin tools for testing (see Admin)
 
         // Realism mode: every removal on. Casual mode: every removal off.
         public bool AllRemovals(bool on) =>
@@ -65,6 +66,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref showBottomBar, "showBottomBar", true);
             Scribe_Values.Look(ref showMinimap, "showMinimap", true);
             Scribe_Values.Look(ref yearAD, "yearAD", true);
+            Scribe_Values.Look(ref adminMode, "adminMode", false);
         }
     }
 
@@ -125,6 +127,9 @@ namespace AgeOfMigrations
                 "with real latitudes and seasons. Every people starts where it was in 395 AD, and the cities stand where they really stood " +
                 "(Roma, Ravenna, Constantinopolis, Ctesiphon, Londinium, Alexandria...). The seas, mountains and lands carry their Latin names. " +
                 "Works with any planet coverage; 30% gives a good level of detail. Turn it off for a random RimWorld planet.");
+            l.CheckboxLabeled("Admin mode (for testing)", ref Settings.adminMode,
+                "Adds an Admin button to the campaign map and to battles: instant research, building and training, gold and manpower, " +
+                "taking any town, winning or losing a battle at once, veteran armies, revealing everything, and the rest of the debug tools.");
             l.CheckboxLabeled("New games start from the faction screen", ref Settings.factionScreen,
                 "\"New colony\" opens a Total War style faction choice and starts the campaign at once. Untick for RimWorld's own setup pages.");
             l.CheckboxLabeled("Show the treasury bar at the top of the screen", ref Settings.showTopBar,
