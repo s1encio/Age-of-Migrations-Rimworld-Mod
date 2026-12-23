@@ -334,7 +334,11 @@ namespace AgeOfMigrations
         {
             if (Moving) return false;
             if (siegeOf != null) Siege.Lift(this);
-            if (stance == ArmyStance.Encamped) SetStance(ArmyStance.Normal);
+            if (stance == ArmyStance.Encamped)
+            {
+                Messages.Message($"{Label} is encamped and does not move. Break camp first: choose the normal stance or a forced march.", MessageTypeDefOf.RejectInput, false);
+                return false;
+            }
             var p = Pathing.FindPath(At, target);
             if (p == null) { Messages.Message("There is no way to march there.", MessageTypeDefOf.RejectInput, false); return false; }
             path = p;

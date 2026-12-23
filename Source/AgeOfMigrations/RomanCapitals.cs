@@ -451,7 +451,20 @@ namespace AgeOfMigrations
         private static readonly Dictionary<string, Material> Mats = new Dictionary<string, Material>();
 
         /// <summary>Western Rome, Eastern Rome and Persia each have their own helmet; the other peoples a spangenhelm; a horde its wagon.</summary>
-        public static string Key(WorldObject_Army a)
+        public static string Key(WorldObject_Army a) => KeyOf(a) + (a.stance == ArmyStance.Encamped ? "Camp" : "");
+
+        /// <summary>The art for a key: the helmet or wagon; encamped, a fort for an army and a camp of wagons for a horde.</summary>
+        private static string ArtName(string k)
+        {
+            if (k.EndsWith("Camp"))
+            {
+                string b = k.Substring(0, k.Length - 4);
+                return b == "Horde" ? "LR_CampArt" : b == "West" ? "LR_FortArt" : "LR_FortArt_" + b;
+            }
+            return k == "Horde" ? "LR_HordeArt" : k == "West" ? "LR_ArmyArt" : "LR_ArmyArt_" + k;
+        }
+
+        private static string KeyOf(WorldObject_Army a)
         {
             if (a.IsHorde) return "Horde";
             switch (a.Faction?.def.defName)
@@ -462,11 +475,11 @@ namespace AgeOfMigrations
                 default: return "Barbarian";
             }
         }
-        private static string IconPath(string k) => k == "Horde" ? "World/LR_HordeIcon" : k == "West" ? "World/LR_ArmyIcon" : "World/LR_ArmyIcon_" + k;
+        private static string IconPath(string k) => k.EndsWith("Camp") ? IconPath(k.Substring(0, k.Length - 4)) : k == "Horde" ? "World/LR_HordeIcon" : k == "West" ? "World/LR_ArmyIcon" : "World/LR_ArmyIcon_" + k;
         private static Texture2D Art(string k)
         {
             if (!Arts.TryGetValue(k, out var t))
-                Arts[k] = t = ContentFinder<Texture2D>.Get(k == "Horde" ? "World/LR_HordeArt" : k == "West" ? "World/LR_ArmyArt" : "World/LR_ArmyArt_" + k, false) ?? Army;
+                Arts[k] = t = ContentFinder<Texture2D>.Get("World/" + ArtName(k), false) ?? Army;
             return t;
         }
         /// <summary>The badge in the army's own faction colour, composed once from the field and the helmet.</summary>
@@ -502,7 +515,7 @@ namespace AgeOfMigrations
                 string root = LoadedModManager.RunningMods.FirstOrDefault(m => m.assemblies.loadedAssemblies.Contains(typeof(ArmyIcons).Assembly))?.RootDir;
                 if (root == null) return null;
                 string dir = System.IO.Path.Combine(root, "Textures", "World");
-                string art = k == "Horde" ? "LR_HordeArt" : k == "West" ? "LR_ArmyArt" : "LR_ArmyArt_" + k;
+                string art = ArtName(k);
                 var f = Load(System.IO.Path.Combine(dir, "LR_ArmyField.png"));
                 var a = Load(System.IO.Path.Combine(dir, art + ".png"));
                 if (f == null || a == null || f.width != a.width || f.height != a.height) return null;

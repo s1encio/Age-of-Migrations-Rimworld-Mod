@@ -367,6 +367,7 @@ namespace AgeOfMigrations
                                            "Camp of Ardashir", "Camp of Hormizd" }) },
         };
 
+        private const bool PlaceForts = false;
         public static readonly HashSet<int> CityIds = new HashSet<int>();
         public static readonly HashSet<int> CampIds = new HashSet<int>();
 
@@ -406,7 +407,8 @@ namespace AgeOfMigrations
                 if (p.name != null) { CityIds.Add(s.ID); cities.Add((faction, new Vector2(p.lon, p.lat))); }
                 placed++;
             }
-            foreach (var p in Forts)
+            // no forts or field camps stand on the map: every settlement is a city. A fort is an army encamped, a camp a horde encamped.
+            foreach (var p in Forts.Where(_ => PlaceForts))
             {
                 if (!byDef.TryGetValue(p.f, out Faction faction)) continue;
                 int tile = index.Nearest(p.lat, p.lon, 1.5f, free);
@@ -418,7 +420,7 @@ namespace AgeOfMigrations
             // field camps: somewhere between two neighbouring cities of the same empire, on its own land
             var rnd = new System.Random(GenText.StableStringHash(Find.World.info.seedString ?? "395") ^ 0x395);
             var all = Find.WorldObjects.Settlements.Where(x => x.Tile.Layer == layer).Select(x => (x.Faction, ll: index.Real(x.Tile.tileId))).ToList();
-            foreach (var kv in FieldCamps)
+            foreach (var kv in FieldCamps.Where(_ => PlaceForts))
             {
                 if (!byDef.TryGetValue(kv.Key, out Faction faction)) continue;
                 var mine = cities.Where(c => c.f == faction).Select(c => c.at).ToList();
@@ -448,7 +450,7 @@ namespace AgeOfMigrations
                     made++; camps++;
                 }
             }
-            Log.Message($"[Age of Migrations] accurate map: placed {placed} settlements where they stood in 395, {forts} frontier forts and {camps} field camps.");
+            Log.Message($"[Age of Migrations] accurate map: placed {placed} cities where they stood in 395.");
         }
 
         // ---------------------------------------------------------------- Latin names for the map labels
