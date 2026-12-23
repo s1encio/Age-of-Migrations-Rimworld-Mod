@@ -134,6 +134,7 @@ namespace AgeOfMigrations
         public float GrowthRate(WorldComponent_Campaign c)
         {
             float r = 0.6f + 0.5f * Growth + 0.4f * (c?.TechGrowth ?? 0) + (Edict?.growth ?? 0f);
+            if (settlement == null) r += 1.6f;             // a horde's camp: stragglers, captives and whole clans join it on the road
             r -= population / 20000f;                      // squalor in the great cities
             if (Order < 0) r += Order * 0.5f;
             if ((c?.lastFood ?? 0) < 0) r = Mathf.Min(r, -1f);
@@ -738,7 +739,7 @@ namespace AgeOfMigrations
                 // the people grow (or dwindle) every season
                 float rate = h.GrowthRate(this);
                 int before = h.population;
-                h.population = Mathf.Max(100, Mathf.RoundToInt(h.population * (1f + rate / 100f)) + (rate > 0 ? 5 : 0));
+                h.population = Mathf.Max(100, Mathf.RoundToInt(h.population * (1f + rate / 100f)) + (rate > 0 ? (h.settlement == null ? 45 : 5) : 0));
                 if (before < h.NextPopulation && h.population >= h.NextPopulation && h.level < Holding.MaxLevel && !h.Upgrading)
                     report.Add($"{h.Name} has {h.population:N0} people: it can now be raised to a {CampaignUI.LevelName(h.level + 1, Culture)}.");
                 if (h.Upgrading && --h.upgradeTurns <= 0)
