@@ -290,7 +290,7 @@ namespace AgeOfMigrations
             var current = h.slots[slot];
             var choices = current != null
                 ? new[] { current.Next }.Where(d => d != null).ToList()
-                : DefDatabase<ProvinceBuildingDef>.AllDefsListForReading.Where(d => d.tier == 1 && !h.Built.Any(x => x.chain == d.chain)).ToList();
+                : DefDatabase<ProvinceBuildingDef>.AllDefsListForReading.Where(d => d.tier == 1 && d.FitsIn(h) && !h.Built.Any(x => x.chain == d.chain)).ToList();
             int n = choices.Count + (current != null ? 1 : 0);
             if (n == 0) { popupHolding = null; return; }
             float cs = popupCell.width, gap = 4f;

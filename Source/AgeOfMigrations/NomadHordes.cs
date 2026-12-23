@@ -80,7 +80,7 @@ namespace AgeOfMigrations
         {
             foreach (var a in CampaignAI.AllArmies.Where(x => x.Faction == f && x.IsHorde).ToList())
             {
-                st.gold += 40 + a.horde.level * 10;
+                st.gold += 90 + a.horde.level * 25;   // herds, traders and raiders, as the player's camps
                 if (a.units.Count < WorldObject_Army.MaxUnits && st.gold >= 260)
                 {
                     var pool = c.UnitsFor(f).Where(u => u.requiresTech.NullOrEmpty() && u.barracksTier <= 1).ToList();

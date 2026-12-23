@@ -24,6 +24,9 @@ namespace AgeOfMigrations
         public int cost = 300, turns = 2, upkeep;
         public int gold, food, manpower, order, defense, growth, research;
         public int minLevel = 1;
+        /// <summary>Where it can stand: 0 anywhere, 1 only in a horde's camp, -1 never in a camp (fields, walls, markets).</summary>
+        public int place;
+        public bool FitsIn(Holding h) => place == 0 || (place == 1) == (h?.settlement == null);
         public string requiresTech;
         public string iconPath;
         [Unsaved] private Texture2D icon;
@@ -638,6 +641,7 @@ namespace AgeOfMigrations
         {
             reason = null;
             if (h.building != null) { reason = "Already building something here."; return false; }
+            if (!d.FitsIn(h)) { reason = h.settlement == null ? "A camp on the move cannot have this." : "Only a horde's camp has this."; return false; }
             if (!Knows(d.requiresTech)) { reason = "Not yet researched."; return false; }
             if (d.minLevel > h.level) { reason = $"Needs a settlement of level {d.minLevel}."; return false; }
             if (treasury < d.cost) { reason = $"Needs {d.cost} gold."; return false; }

@@ -5,6 +5,7 @@
     <label>fields</label>
     <description>Ploughed fields and pasture around the settlement.</description>
     <chain>Farms</chain>
+    <place>-1</place>
     <tier>1</tier>
     <labelRoman>fields</labelRoman>
     <labelBarbarian>fields</labelBarbarian>
@@ -25,6 +26,7 @@
     <label>villa estates</label>
     <description>Larger estates working more land with better tools.</description>
     <chain>Farms</chain>
+    <place>-1</place>
     <tier>2</tier>
     <labelRoman>villa estates</labelRoman>
     <labelBarbarian>farmsteads</labelBarbarian>
@@ -46,6 +48,7 @@
     <label>latifundia</label>
     <description>Vast estates feeding a whole region, worked by many hands.</description>
     <chain>Farms</chain>
+    <place>-1</place>
     <tier>3</tier>
     <labelRoman>latifundia</labelRoman>
     <labelBarbarian>great farmsteads</labelBarbarian>
@@ -67,6 +70,7 @@
     <label>market</label>
     <description>Merchants come to sell and the settlement takes its share.</description>
     <chain>Market</chain>
+    <place>-1</place>
     <tier>1</tier>
     <labelRoman>market</labelRoman>
     <labelBarbarian>trading post</labelBarbarian>
@@ -88,6 +92,7 @@
     <label>forum</label>
     <description>A busy marketplace drawing traders from the whole province.</description>
     <chain>Market</chain>
+    <place>-1</place>
     <tier>2</tier>
     <labelRoman>forum</labelRoman>
     <labelBarbarian>market</labelBarbarian>
@@ -110,6 +115,7 @@
     <label>great forum</label>
     <description>One of the great markets of the age.</description>
     <chain>Market</chain>
+    <place>-1</place>
     <tier>3</tier>
     <labelRoman>great forum</labelRoman>
     <labelBarbarian>great market</labelBarbarian>
@@ -259,6 +265,7 @@
     <label>palisade</label>
     <description>A ring of defences around the settlement.</description>
     <chain>Walls</chain>
+    <place>-1</place>
     <tier>1</tier>
     <labelRoman>palisade</labelRoman>
     <labelBarbarian>palisade</labelBarbarian>
@@ -279,6 +286,7 @@
     <label>stone walls</label>
     <description>Strong walls with towers and gates.</description>
     <chain>Walls</chain>
+    <place>-1</place>
     <tier>2</tier>
     <labelRoman>stone walls</labelRoman>
     <labelBarbarian>earth rampart</labelBarbarian>
@@ -300,6 +308,7 @@
     <label>great walls</label>
     <description>Walls that can hold off a great army for months.</description>
     <chain>Walls</chain>
+    <place>-1</place>
     <tier>3</tier>
     <labelRoman>great walls</labelRoman>
     <labelBarbarian>stone walls</labelBarbarian>
@@ -321,6 +330,7 @@
     <label>workshops</label>
     <description>Craftsmen make goods for sale.</description>
     <chain>Workshops</chain>
+    <place>-1</place>
     <tier>1</tier>
     <labelRoman>workshops</labelRoman>
     <labelBarbarian>smithy</labelBarbarian>
@@ -341,6 +351,7 @@
     <label>smithies</label>
     <description>Smiths and weavers working for the whole province.</description>
     <chain>Workshops</chain>
+    <place>-1</place>
     <tier>2</tier>
     <labelRoman>smithies</labelRoman>
     <labelBarbarian>forge</labelBarbarian>
@@ -362,6 +373,7 @@
     <label>fabrica</label>
     <description>An arms factory supplying gold and equipment for the army.</description>
     <chain>Workshops</chain>
+    <place>-1</place>
     <tier>3</tier>
     <labelRoman>fabrica</labelRoman>
     <labelBarbarian>weaponsmiths</labelBarbarian>
@@ -493,5 +505,194 @@
     <requiresTech>Library3</requiresTech>
     <minLevel>3</minLevel>
     <iconPath>UI/LR_Btn_research</iconPath>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Herds</defName>
+    <label>herds</label>
+    <description>The horses and cattle that walk with the people: milk, meat and beasts to sell along the way.</description>
+    <chain>Herds</chain>
+    <place>1</place>
+    <tier>1</tier>
+    <labelRoman>herds</labelRoman>
+    <labelBarbarian>herds</labelBarbarian>
+    <labelPersian>herds</labelPersian>
+    <cost>300</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>25</gold>
+    <food>3</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Herds_b</defName>
+    <label>great herds</label>
+    <description>Herds grown large enough to feed the people and fill the markets of every town on the road.</description>
+    <chain>Herds</chain>
+    <place>1</place>
+    <tier>2</tier>
+    <labelRoman>great herds</labelRoman>
+    <labelBarbarian>great herds</labelBarbarian>
+    <labelPersian>great herds</labelPersian>
+    <cost>700</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>50</gold>
+    <food>5</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>1</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Herds_c</defName>
+    <label>horse herds of the steppe</label>
+    <description>Thousands of horses: the wealth of a people, traded to friend and foe alike.</description>
+    <chain>Herds</chain>
+    <place>1</place>
+    <tier>3</tier>
+    <labelRoman>horse herds of the steppe</labelRoman>
+    <labelBarbarian>horse herds of the steppe</labelBarbarian>
+    <labelPersian>horse herds of the steppe</labelPersian>
+    <cost>1400</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>90</gold>
+    <food>7</food>
+    <manpower>1</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Traders</defName>
+    <label>traders' wagons</label>
+    <description>Merchants who travel with the horde, buying loot cheap and selling it dear.</description>
+    <chain>Traders</chain>
+    <place>1</place>
+    <tier>1</tier>
+    <labelRoman>traders' wagons</labelRoman>
+    <labelBarbarian>traders' wagons</labelBarbarian>
+    <labelPersian>traders' wagons</labelPersian>
+    <cost>350</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>55</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Traders_b</defName>
+    <label>caravan market</label>
+    <description>A market on wheels: Roman, Greek and Syrian traders follow the people wherever it goes.</description>
+    <chain>Traders</chain>
+    <place>1</place>
+    <tier>2</tier>
+    <labelRoman>caravan market</labelRoman>
+    <labelBarbarian>caravan market</labelBarbarian>
+    <labelPersian>caravan market</labelPersian>
+    <cost>800</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>115</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Traders_c</defName>
+    <label>road of silk</label>
+    <description>Merchants from the edge of the world bring silk, spices and gold to the camp.</description>
+    <chain>Traders</chain>
+    <place>1</place>
+    <tier>3</tier>
+    <labelRoman>road of silk</labelRoman>
+    <labelBarbarian>road of silk</labelBarbarian>
+    <labelPersian>road of silk</labelPersian>
+    <cost>1600</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>200</gold>
+    <food>0</food>
+    <manpower>0</manpower>
+    <order>0</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Raiders</defName>
+    <label>raiding parties</label>
+    <description>Bands of young warriors ride out to plunder the land around and bring the spoils back to camp.</description>
+    <chain>Raiders</chain>
+    <place>1</place>
+    <tier>1</tier>
+    <labelRoman>raiding parties</labelRoman>
+    <labelBarbarian>raiding parties</labelBarbarian>
+    <labelPersian>raiding parties</labelPersian>
+    <cost>400</cost>
+    <turns>2</turns>
+    <upkeep>0</upkeep>
+    <gold>45</gold>
+    <food>0</food>
+    <manpower>1</manpower>
+    <order>-1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Raiders_b</defName>
+    <label>war bands</label>
+    <description>Raiders who strike far and fast, and come back with gold, slaves and cattle.</description>
+    <chain>Raiders</chain>
+    <place>1</place>
+    <tier>2</tier>
+    <labelRoman>war bands</labelRoman>
+    <labelBarbarian>war bands</labelBarbarian>
+    <labelPersian>war bands</labelPersian>
+    <cost>900</cost>
+    <turns>3</turns>
+    <upkeep>0</upkeep>
+    <gold>95</gold>
+    <food>0</food>
+    <manpower>2</manpower>
+    <order>-1</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>1</minLevel>
+  </AgeOfMigrations.ProvinceBuildingDef>
+  <AgeOfMigrations.ProvinceBuildingDef>
+    <defName>LR_Horde_Raiders_c</defName>
+    <label>tribute of fear</label>
+    <description>Towns for miles around pay the horde to pass them by.</description>
+    <chain>Raiders</chain>
+    <place>1</place>
+    <tier>3</tier>
+    <labelRoman>tribute of fear</labelRoman>
+    <labelBarbarian>tribute of fear</labelBarbarian>
+    <labelPersian>tribute of fear</labelPersian>
+    <cost>1800</cost>
+    <turns>4</turns>
+    <upkeep>0</upkeep>
+    <gold>170</gold>
+    <food>0</food>
+    <manpower>3</manpower>
+    <order>-2</order>
+    <defense>0</defense>
+    <growth>0</growth>
+    <minLevel>2</minLevel>
   </AgeOfMigrations.ProvinceBuildingDef>
 </Defs>
