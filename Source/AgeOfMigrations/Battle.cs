@@ -340,8 +340,24 @@ namespace AgeOfMigrations
         }
 
         // ------------------------------------------------------------------------------------------------ jobs
+        private static HediffDef paceDef;
+        private static HediffDef PaceDef => paceDef ?? (paceDef = DefDatabase<HediffDef>.GetNamedSilentFail("LR_Pace"));
+
+        /// <summary>The game ignores the pace of an ordered job for drafted men, so the pace is set on the men themselves:
+        /// marching is slow, running is full speed, a charge a little more.</summary>
+        internal static void Pace(Pawn p, LocomotionUrgency speed)
+        {
+            var def = PaceDef;
+            if (def == null || p?.health?.hediffSet == null) return;
+            float sev = speed == LocomotionUrgency.Sprint ? 0.9f : speed == LocomotionUrgency.Walk || speed == LocomotionUrgency.Amble ? 0.1f : 0.5f;
+            var h = p.health.hediffSet.GetFirstHediffOfDef(def);
+            if (h == null) { h = HediffMaker.MakeHediff(def, p); h.Severity = sev; p.health.AddHediff(h); }
+            else if (Mathf.Abs(h.Severity - sev) > 0.01f) h.Severity = sev;
+        }
+
         internal void Take(Pawn p, Job job)
         {
+            if (job.def == JobDefOf.Goto || job.def == JobDefOf.AttackMelee) Pace(p, job.locomotionUrgency);
             job.playerForced = player;
             if (player && p.drafter != null) p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder);
             else p.jobs.StartJob(job, JobCondition.InterruptForced);
@@ -349,7 +365,7 @@ namespace AgeOfMigrations
 
         internal void Go(Pawn p, IntVec3 c, LocomotionUrgency speed)
         {
-            if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c && p.CurJob.locomotionUrgency == speed) return;   // the same order at another pace is a new order
+            if (p.CurJobDef == JobDefOf.Goto && p.CurJob.targetA.Cell == c && p.CurJob.locomotionUrgency == speed) { Pace(p, speed); return; }   // the same order at another pace is a new order
             var job = JobMaker.MakeJob(JobDefOf.Goto, c);
             job.locomotionUrgency = speed;
             Take(p, job);

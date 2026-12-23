@@ -167,4 +167,23 @@
     </stages>
   </HediffDef>
 
+  <!-- The pace of a battalion: marching men keep to a slow, ordered step, running and charging men go all out.
+       Set by the battle itself; severity 0.1 marching, 0.5 running, 0.9 charging. -->
+  <HediffDef>
+    <defName>LR_Pace</defName>
+    <label>pace</label>
+    <description>How fast the battalion has been ordered to move.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <scenarioCanAdd>false</scenarioCanAdd>
+    <initialSeverity>0.5</initialSeverity>
+    <maxSeverity>1</maxSeverity>
+    <stages>
+      <li><minSeverity>0</minSeverity><label>marching</label><statFactors><MoveSpeed>0.55</MoveSpeed></statFactors></li>
+      <li><minSeverity>0.3</minSeverity><label>running</label><statFactors><MoveSpeed>1.0</MoveSpeed></statFactors></li>
+      <li><minSeverity>0.7</minSeverity><label>charging</label><statFactors><MoveSpeed>1.2</MoveSpeed></statFactors></li>
+    </stages>
+  </HediffDef>
+
 </Defs>
