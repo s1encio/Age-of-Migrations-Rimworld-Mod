@@ -37,7 +37,8 @@ namespace AgeOfMigrations
         public float morale = 70f, baseMorale = 70f, fatigue;
         public bool routing, shattered;
         public int rallies, routedAt, lastAlive, ammo, ammoMax, killsAtStart, chargeUntil, lastEngaged, rallyReady;
-        public int rearHits;                 // seconds in a row an enemy has been at the unit's back
+        public int rearHits;
+        public int xp = 2;                   // the battalion's experience, 1 (recruits) to 5 (elite)                 // seconds in a row an enemy has been at the unit's back
         private int placedTick = -9999;      // when the men were last given new places (approach re-placing is throttled)
         public bool charged;
         public int slot = -1, slotUnit = -1;
@@ -61,7 +62,7 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref order, "order"); Scribe_Values.Look(ref dest, "dest");
             Scribe_Values.Look(ref dirX, "dirX", 1f); Scribe_Values.Look(ref dirZ, "dirZ");
             Scribe_Values.Look(ref target, "target", -1);
-            Scribe_Values.Look(ref morale, "morale", 70f); Scribe_Values.Look(ref baseMorale, "baseMorale", 70f);
+            Scribe_Values.Look(ref xp, "xp", 2); Scribe_Values.Look(ref morale, "morale", 70f); Scribe_Values.Look(ref baseMorale, "baseMorale", 70f);
             Scribe_Values.Look(ref fatigue, "fatigue");
             Scribe_Values.Look(ref routing, "routing"); Scribe_Values.Look(ref shattered, "shattered");
             Scribe_Values.Look(ref rallies, "rallies"); Scribe_Values.Look(ref routedAt, "routedAt");
@@ -587,7 +588,7 @@ namespace AgeOfMigrations
 
             // morale
             float lossFrac = 1f - alive / (float)Mathf.Max(1, size);
-            float target = baseMorale - 45f * lossFrac - 18f * fatigue;
+            float target = baseMorale - 35f * lossFrac - 12f * fatigue;
             if (flank) target -= 12f;
             if (rear) target -= 22f;
             var gen = b.GeneralOf(this);
@@ -598,12 +599,12 @@ namespace AgeOfMigrations
             int routingNear = b.units.Count(u => u.side == side && u != this && u.routing && !u.Gone && (u.Center - c).magnitude < 20f);
             target -= 6f * routingNear;
 
-            float shock = 60f * lost / Mathf.Max(1, size);
+            float shock = 35f * lost / Mathf.Max(1, size);
             if (routing)
             {
                 bool safe = !b.FoesOf(this).Any(u => !u.Broken && (u.Center - c).magnitude < 16f);
                 morale = Mathf.Min(100f, morale + (safe ? 2.5f : 0.3f));
-                if (!shattered && safe && morale >= 45f && b.Tick - routedAt > 600 && lossFrac < 0.75f)
+                if (!shattered && safe && morale >= 45f && b.Tick - routedAt > 600 && lossFrac < 0.8f)
                 {
                     routing = false; order = 0; slots = null;
                     foreach (var p in Alive) p.jobs?.EndCurrentJob(JobCondition.InterruptForced);
@@ -612,10 +613,9 @@ namespace AgeOfMigrations
                 return;
             }
             morale = Mathf.Clamp(morale + (target - morale) * 0.12f - shock, 0f, 100f);
-            // a unit runs only when three men in four are down, or when the enemy is at its back (two seconds running);
-            // low morale makes it fight worse, but it holds
-            if (lossFrac >= 0.75f) { shattered = true; Rout(b); }
-            else if (rearHits >= 2) Rout(b);
+            // a unit runs only when four men in five are down; low morale, flanks and an enemy at its back make it
+            // fight worse, but it holds its ground
+            if (lossFrac >= 0.8f) { shattered = true; Rout(b); }
             ApplyHediffs(b);
         }
 

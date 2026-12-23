@@ -79,13 +79,22 @@ namespace AgeOfMigrations
     {
         public CampaignUnitDef def;
         public int men;
+        /// <summary>Experience, 1 to 5: fresh recruits are 1, and every battle the battalion lives through adds one.</summary>
+        public int xp = 1;
+        public const int MaxXp = 5;
         public ArmyUnit() { }
         public ArmyUnit(CampaignUnitDef d) { def = d; men = d.men; }
-        public float Strength => men * def.strength * 10f;
+        /// <summary>Recruits fight at 90%, every level above adds 6%: elite battalions at 114%.</summary>
+        public float XpFactor => 0.9f + 0.06f * (Mathf.Clamp(xp, 1, MaxXp) - 1);
+        public float Strength => men * def.strength * 10f * XpFactor;
+        public static string XpName(int x) => x <= 1 ? "Recruits" : x == 2 ? "Trained" : x == 3 ? "Seasoned" : x == 4 ? "Veterans" : "Elite";
+        public void Blooded() { if (men > 0) xp = Mathf.Min(MaxXp, xp + 1); }
         public void ExposeData()
         {
             Scribe_Defs.Look(ref def, "def");
             Scribe_Values.Look(ref men, "men");
+            Scribe_Values.Look(ref xp, "xp", 1);
+            if (xp < 1) xp = 1;
         }
     }
 
@@ -865,13 +874,20 @@ namespace AgeOfMigrations
                 if (Sym.TryGetValue(Symbol(u.def), out var sym) && sym != null)
                     GUI.DrawTexture(new Rect(cr.xMax - 24f, cr.y + 4f, 20f, 20f), sym);
                 if (u.def.barracksTier >= 3) { GUI.color = Bronze; Widgets.Label(new Rect(cr.x + 6f, cr.y + 2f, 20f, 20f), "★"); GUI.color = Color.white; }
+                // experience: one chevron a level above the first, down the left edge
+                for (int k = 1; k < u.xp; k++)
+                {
+                    float cy = cr.y + 24f + (k - 1) * 7f;
+                    Widgets.DrawLine(new Vector2(cr.x + 5f, cy), new Vector2(cr.x + 9f, cy + 3f), UIStyle.Accent, 2f);
+                    Widgets.DrawLine(new Vector2(cr.x + 9f, cy + 3f), new Vector2(cr.x + 13f, cy), UIStyle.Accent, 2f);
+                }
                 Widgets.FillableBar(new Rect(cr.x + 8f, cr.yMax - 15f, cw - 16f, 7f), (float)u.men / u.def.men, BarFull);
                 Text.Font = GameFont.Tiny; Text.Anchor = TextAnchor.UpperCenter;
                 Widgets.Label(new Rect(cr.x - 6f, cr.yMax + 1f, cw + 12f, 18f), u.def.LabelCap);
                 Widgets.DrawBoxSolid(new Rect(cr.x + 14f, cr.yMax - 30f, cw - 28f, 14f), new Color(0f, 0f, 0f, 0.6f));
                 Widgets.Label(new Rect(cr.x, cr.yMax - 31f, cw, 18f), $"{u.men}/{u.def.men}");
                 Text.Anchor = TextAnchor.UpperLeft; Text.Font = GameFont.Small;
-                TooltipHandler.TipRegion(cr, $"{u.def.LabelCap}\n{u.def.description}\n\n{u.men} of {u.def.men} men, strength {Mathf.RoundToInt(u.Strength)}, upkeep {u.def.upkeep}.\nClick to select, shift-click for several.");
+                TooltipHandler.TipRegion(cr, $"{u.def.LabelCap}\n{u.def.description}\n\n{u.men} of {u.def.men} men, strength {Mathf.RoundToInt(u.Strength)}, upkeep {u.def.upkeep}.\nExperience {u.xp}/{ArmyUnit.MaxXp}: {ArmyUnit.XpName(u.xp)} ({u.XpFactor:0%} strength; better aim, harder blows and steadier nerves in battle). Every battle it lives through adds a level.\nClick to select, shift-click for several.");
                 if (Widgets.ButtonInvisible(cr))
                 {
                     if (!Event.current.shift) { bool was = sel && picked.Count == 1; picked.Clear(); if (!was) picked.Add(u); }

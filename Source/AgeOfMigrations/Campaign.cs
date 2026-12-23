@@ -118,7 +118,8 @@ namespace AgeOfMigrations
         public Edict Edict => WorldComponent_Campaign.Get?.EdictOver(settlement);
 
         // per-turn yields of this settlement
-        public int Gold => Mathf.RoundToInt((8 * level + population / 250 + Built.Sum(b => b.gold - b.upkeep)) * (1f + (Edict?.goldPct ?? 0f)));
+        // taxes: a base for every town, more for its size and its people, and what its buildings bring in
+        public int Gold => Mathf.RoundToInt((25 + 18 * level + population / 120 + Built.Sum(b => b.gold - b.upkeep) * 1.5f) * (1f + (Edict?.goldPct ?? 0f)));
         public int Research => Built.Sum(b => b.research) + population / 8000 + (Edict?.research ?? 0);
         public int Food => 3 - population / 2500 + Built.Sum(b => b.food);
         public int Manpower => Mathf.RoundToInt((1 + population / 1500 + Built.Sum(b => b.manpower)) * (1f + (Edict?.manpowerPct ?? 0f)));

@@ -264,6 +264,7 @@ namespace AgeOfMigrations
             foreach (var h in helpers) { AutoResolve.Bleed(h.units, la * h.LossFactor, AutoResolve.Won(o), D); h.foughtTurn = c.turn; }
             foreach (var d in inside) AutoResolve.Bleed(d.units, ld * d.LossFactor, !AutoResolve.Won(o), A);
             if (holding != null) AutoResolve.Bleed(holding.garrison, ld, !AutoResolve.Won(o), A);
+            foreach (var u in a.units.Concat(helpers.SelectMany(h => h.units)).Concat(inside.SelectMany(d => d.units)).Concat(holding?.garrison ?? new List<ArmyUnit>())) u.Blooded();
             bool mine = a.Faction == c.ruled, theirs = s.Faction == c.ruled;
             var mineO = mine ? o : AutoResolve.Mirror(o);
             if (AutoResolve.Won(o))

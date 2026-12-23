@@ -242,6 +242,7 @@ namespace AgeOfMigrations
                     // marching camps and physicians: some of the fallen are found alive and come back to the ranks
                     stood += Mathf.FloorToInt(fell * Techs.Saved(u.origin));
                     src[u.slotUnit].men = Mathf.Min(src[u.slotUnit].def.men, stood);
+                    src[u.slotUnit].Blooded();
                 }
                 foreach (var (slot, army, h) in p.slots)
                 {

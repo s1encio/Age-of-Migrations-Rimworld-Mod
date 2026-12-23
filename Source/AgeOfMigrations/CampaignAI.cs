@@ -128,7 +128,7 @@ namespace AgeOfMigrations
                 if (towns.Count == 0) continue;
                 var mine = AllArmies.Where(a => a.Faction == f).ToList();
                 // its research works for it as yours does for you: more gold, cheaper armies
-                st.gold += Mathf.RoundToInt((80 + towns.Count * 22 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 60 : 0)
+                st.gold += Mathf.RoundToInt((80 + towns.Count * 45 + (towns.Any(s => GameComponent_RomanCapitals.IsCapital(s, out _)) ? 100 : 0)
                          + AITowns.GoldOf(c, f) * 0.6f) * (1f + Techs.Gold(f)))              // markets, workshops, farms
                          - Mathf.RoundToInt(mine.Sum(a => a.units.Count) * 3 * Mathf.Max(0.5f, 1f + Techs.Upkeep(f)));
                 int barracks = AITowns.BarracksOf(c, f);
@@ -442,6 +442,7 @@ namespace AgeOfMigrations
             bool attWon = AutoResolve.Won(o);
             foreach (var x in atts) AutoResolve.Bleed(x.units, la * x.LossFactor, attWon, D);
             foreach (var x in defs) AutoResolve.Bleed(x.units, ld * x.LossFactor, !attWon, A);
+            foreach (var x in atts.Concat(defs)) foreach (var u in x.units) u.Blooded();      // every survivor is a battle wiser
             var winners = attWon ? atts : defs; var losers = attWon ? defs : atts;
             var oWin = attWon ? o : AutoResolve.Mirror(o);
             var oLose = AutoResolve.Mirror(oWin);

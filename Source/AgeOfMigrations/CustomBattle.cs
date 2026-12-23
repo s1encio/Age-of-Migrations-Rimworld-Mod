@@ -78,6 +78,8 @@ namespace AgeOfMigrations
         private static readonly Color Bronze = UIStyle.Accent;
         private static HediffDef drilled;
         internal static HediffDef Drilled => drilled ?? (drilled = DefDatabase<HediffDef>.GetNamedSilentFail("LR_Drilled"));
+        private static HediffDef experience;
+        internal static HediffDef Experience => experience ?? (experience = DefDatabase<HediffDef>.GetNamedSilentFail("LR_Experience"));
         private const int MaxUnits = 10;
 
         private static BattleSetup last;
@@ -717,7 +719,8 @@ namespace AgeOfMigrations
                         }
                         int men = slot.men != null && u < slot.men.Count ? slot.men[u] : Mathf.Max(1, Mathf.RoundToInt(def.men * b.scale));
                         if (men <= 0) continue;
-                        var unit = new BattleUnit { id = nextId++, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
+                        int xp = slot.source != null && u < slot.source.Count ? slot.source[u].xp : 2;
+                        var unit = new BattleUnit { id = nextId++, xp = xp, faction = slot.player ? me : f, origin = f, def = def, side = side, player = slot.player,
                             slot = slotFactions.FindIndex(x => x.slot == slot), slotUnit = u,
                             dirX = siege ? 0f : side == 0 ? 1f : -1f, dirZ = siege ? (side == 0 ? 1f : -1f) : 0f };
                         plan.Add(new Deploy { unit = unit, kind = kind, men = men, centre = centre, onWall = onWall });
@@ -753,6 +756,8 @@ namespace AgeOfMigrations
                             // drill and discipline from the people's research: better aim and better blows
                             float drill = Techs.Strength(f);
                             if (drill > 0.01f && Page_CustomBattle.Drilled != null) { var hd = p.health.AddHediff(Page_CustomBattle.Drilled); hd.Severity = Mathf.Min(1f, drill); }
+                            // the battalion's experience: raw recruits miss and falter, veterans do not
+                            if (Page_CustomBattle.Experience != null) { var he = p.health.AddHediff(Page_CustomBattle.Experience); he.Severity = unit.xp / 5f; }
                             if (slot.player) { p.SetFaction(me); playerPawns.Add(p); }
                             else pawns.Add(p);
                             unit.men.Add(p);
@@ -819,7 +824,7 @@ namespace AgeOfMigrations
             float[] baseMorale = { 55f, 60f, 70f, 70f, 85f };
             foreach (var u in units)
             {
-                u.baseMorale = baseMorale[Mathf.Clamp(ArmyPanel.Role(u.def), 0, 4)] + (u.general ? 10f : 0f);
+                u.baseMorale = baseMorale[Mathf.Clamp(ArmyPanel.Role(u.def), 0, 4)] + (u.general ? 10f : 0f) + (u.xp - 2) * 5f;
                 u.morale = u.baseMorale;
                 u.lastAlive = u.size;
                 int shooters = u.men.Count(p => p.equipment?.Primary?.def.IsRangedWeapon == true);

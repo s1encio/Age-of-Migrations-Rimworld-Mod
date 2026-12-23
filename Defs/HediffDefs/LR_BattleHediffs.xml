@@ -142,4 +142,29 @@
     </stages>
   </HediffDef>
 
+  <!-- Experience: the battles a battalion has lived through (1 recruits to 5 elite). Severity is the level over five. -->
+  <HediffDef>
+    <defName>LR_Experience</defName>
+    <label>experience</label>
+    <description>How many battles this soldier's battalion has lived through. Raw recruits aim badly and strike weakly; veterans hit what they aim at and know how to take a blow.</description>
+    <hediffClass>HediffWithComps</hediffClass>
+    <isBad>false</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <scenarioCanAdd>false</scenarioCanAdd>
+    <initialSeverity>0.4</initialSeverity>
+    <maxSeverity>1</maxSeverity>
+    <defaultLabelColor>(0.85, 0.75, 0.55)</defaultLabelColor>
+    <stages>
+      <li><minSeverity>0</minSeverity><label>recruit</label>
+        <statFactors><ShootingAccuracyPawn>0.9</ShootingAccuracyPawn><MeleeDamageFactor>0.88</MeleeDamageFactor><IncomingDamageFactor>1.06</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.3</minSeverity><label>trained</label></li>
+      <li><minSeverity>0.5</minSeverity><label>seasoned</label>
+        <statFactors><ShootingAccuracyPawn>1.03</ShootingAccuracyPawn><MeleeDamageFactor>1.06</MeleeDamageFactor><IncomingDamageFactor>0.96</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.7</minSeverity><label>veteran</label>
+        <statFactors><ShootingAccuracyPawn>1.05</ShootingAccuracyPawn><MeleeDamageFactor>1.12</MeleeDamageFactor><IncomingDamageFactor>0.92</IncomingDamageFactor></statFactors></li>
+      <li><minSeverity>0.9</minSeverity><label>elite</label>
+        <statFactors><ShootingAccuracyPawn>1.07</ShootingAccuracyPawn><MeleeDamageFactor>1.18</MeleeDamageFactor><IncomingDamageFactor>0.88</IncomingDamageFactor></statFactors></li>
+    </stages>
+  </HediffDef>
+
 </Defs>
