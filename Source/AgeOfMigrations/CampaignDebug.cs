@@ -317,3 +317,19 @@ namespace AgeOfMigrations
         }
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>The History tab's mood graph averages the colonists' mood; a campaign has no colonists, so RimWorld
+    /// threw an error every few seconds. With nobody to ask, the mood is simply 0.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(RimWorld.HistoryAutoRecorderWorker_ColonistMood), "PullRecord")]
+    public static class Patch_NoColonistsNoMood
+    {
+        public static bool Prefix(ref float __result)
+        {
+            if (PawnsFinder.AllMaps_FreeColonists.Any()) return true;
+            __result = 0f;
+            return false;
+        }
+    }
+}
