@@ -89,7 +89,7 @@ namespace AgeOfMigrations
                 if (left.ButtonText("Learn every technology")) { foreach (var t in DefDatabase<CampaignTechDef>.AllDefsListForReading.Where(t => t.culture == c.Culture)) if (!c.known.Contains(t)) c.known.Add(t); c.researching = null; Done("all technologies known"); }
                 if (left.ButtonText("Finish all building and training now")) { Admin.FinishAll(c); Done("all finished"); }
                 if (left.ButtonText("All your armies: full and elite")) { foreach (var a in c.Armies) foreach (var u in a.units) { u.men = u.def.men; u.xp = ArmyUnit.MaxXp; } Done("armies full and elite"); }
-                if (left.ButtonText("All your towns: public order and food to spare")) { foreach (var h in c.holdings) h.population = Mathf.Max(h.population, h.NextPopulation); Done("towns grown"); }
+                if (left.ButtonText("All your towns: enough people to grow a size")) { foreach (var h in c.holdings) h.population = Mathf.Max(h.population, h.NextPopulation); Done("towns grown"); }
                 left.Gap(10f);
             }
             left.Label("<b>Turns</b>");
