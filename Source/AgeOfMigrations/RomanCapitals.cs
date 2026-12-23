@@ -573,3 +573,19 @@ namespace AgeOfMigrations
         public static bool Prefix() => !(WorldComponent_Campaign.Active && WorldRendererUtility.WorldRendered);
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>In a campaign the town and army icons stay on screen at every zoom: RimWorld fades them out when you zoom
+    /// right in and draws the objects as tiny marks on the ground instead, where they get lost under the map.</summary>
+    [HarmonyPatch]
+    public static class Patch_IconsAtEveryZoom
+    {
+        private static MethodBase TargetMethod() => AccessTools.PropertyGetter(typeof(ExpandableWorldObjectsUtility), "TransitionPct");
+        private static bool Prepare() => TargetMethod() != null;
+        public static void Postfix(ref float __result)
+        {
+            if (WorldComponent_Campaign.Active) __result = 1f;
+        }
+    }
+}
