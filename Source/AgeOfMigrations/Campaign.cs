@@ -77,6 +77,9 @@ namespace AgeOfMigrations
         public ProvinceBuildingDef building;
         public List<ArmyUnit> garrison = new List<ArmyUnit>();
         public List<RecruitOrder> recruiting = new List<RecruitOrder>();
+        public int unrest;                         // public order lost to a conquest; it fades by one a turn
+        public float damage;                       // 0..1: how far the buildings are wrecked by a sack; repaired a tenth a turn
+        private float Whole => 1f - Mathf.Clamp01(damage);
 
         /// <summary>Building slots besides the settlement itself: one for every size it has reached.</summary>
         public int SlotCount => Mathf.Clamp(level, 1, MaxLevel);
@@ -90,6 +93,8 @@ namespace AgeOfMigrations
             Scribe_Values.Look(ref population, "population");
             Scribe_Values.Look(ref upgradeTurns, "upgradeTurns");
             Scribe_Values.Look(ref herdsGiven, "herdsGiven");
+            Scribe_Values.Look(ref unrest, "unrest");
+            Scribe_Values.Look(ref damage, "damage");
             Scribe_Collections.Look(ref slots, "slots", LookMode.Def);
             Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
             Scribe_Values.Look(ref turnsLeft, "turnsLeft");
@@ -139,12 +144,13 @@ namespace AgeOfMigrations
 
         // per-turn yields of this settlement
         // taxes: a base for every town, more for its size and its people, and what its buildings bring in
-        public int Gold => Mathf.RoundToInt((25 + 18 * level + population / 120 + Built.Sum(b => b.gold - b.upkeep) * 1.5f) * (1f + (Edict?.goldPct ?? 0f)));
-        public int Research => Built.Sum(b => b.research) + population / 8000 + (Edict?.research ?? 0);
-        public int Food => 3 - population / 2500 + Built.Sum(b => b.food);
-        public int Manpower => Mathf.RoundToInt((1 + population / 1500 + Built.Sum(b => b.manpower)) * (1f + (Edict?.manpowerPct ?? 0f)));
-        public int Order => 3 - population / 5000 + Built.Sum(b => b.order) + (WorldComponent_Campaign.Get?.TechOrder ?? 0) + (Edict?.order ?? 0);
-        public int Defense => level + Built.Sum(b => b.defense);
+        // wrecked buildings (after a sack) give only part of what they would; their upkeep is still paid
+        public int Gold => Mathf.RoundToInt((25 + 18 * level + population / 120 + Built.Sum(b => b.gold * Whole - b.upkeep) * 1.5f) * (1f + (Edict?.goldPct ?? 0f)));
+        public int Research => Mathf.RoundToInt(Built.Sum(b => b.research) * Whole) + population / 8000 + (Edict?.research ?? 0);
+        public int Food => 3 - population / 2500 + Built.Sum(b => b.food > 0 ? Mathf.RoundToInt(b.food * Whole) : b.food);
+        public int Manpower => Mathf.RoundToInt((1 + population / 1500 + Built.Sum(b => b.manpower) * Whole) * (1f + (Edict?.manpowerPct ?? 0f)));
+        public int Order => 3 - population / 5000 + Mathf.RoundToInt(Built.Sum(b => b.order) * Whole) + (WorldComponent_Campaign.Get?.TechOrder ?? 0) + (Edict?.order ?? 0) - unrest;
+        public int Defense => level + Mathf.RoundToInt(Built.Sum(b => b.defense) * Whole);
         public int Growth => 1 + Built.Sum(b => b.growth);
 
         /// <summary>Growth of the population per season, in percent.</summary>
@@ -764,6 +770,9 @@ namespace AgeOfMigrations
                     report.Add($"{h.Name}: {h.building.LabelFor(Culture)} completed.");
                     h.building = null; h.buildSlot = -1;
                 }
+                // the wounds of a conquest heal
+                if (h.unrest > 0) h.unrest--;
+                if (h.damage > 0f) { h.damage = Mathf.Max(0f, h.damage - 0.1f); if (h.damage <= 0f) report.Add($"{h.Name}: the buildings wrecked in the sack are repaired."); }
                 // the people grow (or dwindle) every season
                 float rate = h.GrowthRate(this);
                 int before = h.population;
@@ -1066,6 +1075,8 @@ namespace AgeOfMigrations
             var icons = new[] { Icons.Gold, Icons.Food, Icons.Manpower, Icons.Research, Icons.Order, Icons.Defence };
             string[] tips = { "Gold a season", "Food a season (the people eat; farms feed them)", "Recruits a season", "Research a season", "Public order", "Defence" };
             int[] vals = { h.Gold, h.Food, h.Manpower, h.Research, h.Order, h.Defense };
+            if (h.unrest > 0) tips[4] += $"\nUnrest after the conquest: -{h.unrest} (fades by 1 a turn).";
+            if (h.damage > 0f) for (int k = 0; k < 6; k++) tips[k] += $"\nBuildings wrecked in the sack: they give {Mathf.RoundToInt((1f - h.damage) * 100)}% until repaired ({Mathf.CeilToInt(h.damage / 0.1f)} turns).";
             float sx = inner.x + 350f, cw = (inner.xMax - sx) / 6f;
             for (int i = 0; i < 6; i++)
             {

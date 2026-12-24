@@ -309,7 +309,10 @@ namespace AgeOfMigrations
             if (mine || theirs) c.SyncHoldings();
             a.General.Victory(a.Faction, mine);
             int plunder = a.General.Plunder;
-            if (mine)
+            var held = mine ? c.HoldingOf(s) : null;
+            if (mine && held != null)
+                Find.WindowStack.Add(new Dialog_Conquest(c, a, s, held, old, plunder, how));      // occupy, sack or raze, as you choose
+            else if (mine)
             {
                 c.treasury += plunder; c.Book(plunder, $"Plunder of {s.Name}");
                 Find.LetterStack.ReceiveLetter("Victory at " + s.Name, $"{a.Label} has {how} {s.Name} and taken it from the {old?.Name}." + (plunder > 0 ? $" Plunder: {plunder} gold." : ""), LetterDefOf.PositiveEvent, s);
