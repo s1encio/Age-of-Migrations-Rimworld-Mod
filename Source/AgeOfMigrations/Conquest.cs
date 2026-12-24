@@ -39,7 +39,7 @@ namespace AgeOfMigrations
         }
         public override Vector2 InitialSize => new Vector2(1080f, 480f);
 
-        private int OccupyGold => basePlunder;
+        private int OccupyGold => Mathf.Max(basePlunder, 60 * level);        // even a quiet surrender yields a town chest
         private int LootGold => basePlunder * 2 + 150 * level;
         private int SackGold => basePlunder * 2 + 220 * level;
         private int RazeGold => basePlunder + 80 * level + buildings * 40;
@@ -136,8 +136,7 @@ namespace AgeOfMigrations
             ruin.name = name;
             ruin.Tile = tile;
             Find.WorldObjects.Add(ruin);
-            army.Tile = tile; army.at = tile.tileId;
-            Territory.Invalidate();
+            Territory.Invalidate();            // the army stays where it stood, so the ruins can be seen
             c.SyncHoldings();
             Find.LetterStack.ReceiveLetter(name + " razed", $"{army.Label} has pulled {name} down to the ground and carried off {RazeGold} gold. Only ruins are left where it stood.", LetterDefOf.NeutralEvent, ruin);
         }
