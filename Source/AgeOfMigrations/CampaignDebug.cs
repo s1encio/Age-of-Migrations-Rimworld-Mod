@@ -334,8 +334,15 @@ namespace AgeOfMigrations
     {
         public static bool Prefix(ref float __result)
         {
-            if (PawnsFinder.AllMaps_FreeColonists.Any()) return true;
-            __result = 0f;
+            // averaged here over whoever has a mood at all: the game's own average failed when no colonist on the maps had one
+            float sum = 0f; int n = 0;
+            foreach (var p in PawnsFinder.AllMaps_FreeColonists)
+            {
+                var m = p?.needs?.mood;
+                if (m == null) continue;
+                sum += m.CurLevelPercentage * 100f; n++;
+            }
+            __result = n > 0 ? sum / n : 0f;
             return false;
         }
     }
