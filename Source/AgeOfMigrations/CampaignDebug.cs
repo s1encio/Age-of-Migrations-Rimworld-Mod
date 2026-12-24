@@ -357,3 +357,14 @@ namespace AgeOfMigrations
         public static bool Prefix() => !WorldComponent_Campaign.Active;
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>In the campaign the developer toolbar would sit on top of the treasury bar: it is hidden there
+    /// (the Admin mode has its own button).</summary>
+    [HarmonyLib.HarmonyPatch(typeof(Verse.DebugWindowsOpener), nameof(Verse.DebugWindowsOpener.DevToolStarterOnGUI))]
+    public static class Patch_NoDevToolbarInCampaign
+    {
+        public static bool Prefix() => !WorldComponent_Campaign.Active || Event.current.shift;
+    }
+}
