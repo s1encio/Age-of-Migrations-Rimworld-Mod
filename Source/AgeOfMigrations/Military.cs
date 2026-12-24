@@ -302,7 +302,7 @@ namespace AgeOfMigrations
             foreach (var g in base.GetGizmos()) yield return g;
             var c = WorldComponent_Campaign.Get;
             if (c == null || Faction != c.ruled) yield break;
-            if (IsHorde)
+            if (IsHorde && false)   // a horde does not found a town where it stands: it takes one
                 yield return new Command_Action
                 {
                     defaultLabel = "Settle here",
@@ -951,7 +951,7 @@ namespace AgeOfMigrations
                 a.units.RemoveAll(picked.Contains); picked.Clear();
                 if (a.units.Count == 0 && !a.IsHorde) { a.Destroy(); return; }
             }
-            if (a.IsHorde && Btn("Settle here", "Found a new settlement on this spot with everything the people carried.")) c.SettleHorde(a);
+
             GameComponent_TopBar.BlockClicks(r);
             if (a.siegeOf != null) SiegeUI.Draw(c, a, r);
             else if (a.Faction == c.ruled) Stances(a, r);
