@@ -137,7 +137,7 @@ namespace AgeOfMigrations
                     {
                         var c = new IntVec3(x, 0, z);
                         if (!c.InBounds(map)) continue;
-                        foreach (var t in c.GetThingList(map).ToList()) if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) t.Destroy(DestroyMode.Vanish);
+                        foreach (var t in c.GetThingList(map).ToList()) if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
                     }
                 LongEventHandler.ExecuteWhenFinished(() => { try { map.mapDrawer?.RegenerateEverythingNow(); } catch (Exception e) { Log.Warning("[Age of Migrations] redraw: " + e.Message); } });
                 Log.Message($"[Age of Migrations] siege of the capital ({side}): gate at {b.gateX},{b.wallZ}.");
@@ -179,7 +179,7 @@ namespace AgeOfMigrations
                         var c = new IntVec3(x, 0, z);
                         if (!c.InBounds(map)) continue;
                         foreach (var t in c.GetThingList(map).ToList())
-                            if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) t.Destroy(DestroyMode.Vanish);
+                            if (t.def.category == ThingCategory.Plant || (t.def.category == ThingCategory.Building && !rect.Contains(c))) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
                         if (!c.Walkable(map) && c.GetTerrain(map).passability == Traversability.Impassable) map.terrainGrid.SetTerrain(c, TerrainDefOf.Soil);
                     }
                 Log.Message($"[Age of Migrations] siege fought in the town itself: walls {rect}, gate at {b.gateX},{b.wallZ}.");
@@ -228,7 +228,7 @@ namespace AgeOfMigrations
                 {
                     var c = new IntVec3(x, 0, z);
                     if (!c.InBounds(map)) continue;
-                    foreach (var t in c.GetThingList(map).ToList()) if (t.def.category == ThingCategory.Plant || t.def.category == ThingCategory.Building) t.Destroy(DestroyMode.Vanish);
+                    foreach (var t in c.GetThingList(map).ToList()) if (t.def.category == ThingCategory.Plant || t.def.category == ThingCategory.Building) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
                 }
 
             var reserved = new bool[W, H];
@@ -264,7 +264,7 @@ namespace AgeOfMigrations
                 foreach (var cc in new[] { new IntVec3(x0 + k, 0, z0 + k), new IntVec3(x1 - k, 0, z0 + k), new IntVec3(x0 + k, 0, z1 - k), new IntVec3(x1 - k, 0, z1 - k) })
                 {
                     if (camp) foreach (var t in GenAdj.OccupiedRect(cc, Rot4.North, cornerTower.size).Cells.Where(x => x.InBounds(map)).SelectMany(x => x.GetThingList(map)).ToList())
-                        if (t.def.category == ThingCategory.Building || t.def.category == ThingCategory.Plant) t.Destroy(DestroyMode.Vanish);
+                        if (t.def.category == ThingCategory.Building || t.def.category == ThingCategory.Plant) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
                     Put(cornerTower, wallStone, cc, Rot4.North);
                 }
             }
@@ -348,7 +348,7 @@ namespace AgeOfMigrations
         {
             if (!c.InBounds(map)) return;
             foreach (var t in c.GetThingList(map).ToList())
-                if (!(t is Pawn) && !t.Destroyed) t.Destroy(DestroyMode.Vanish);
+                if (!(t is Pawn) && !t.Destroyed) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
             var terr = c.GetTerrain(map);
             if (terr.passability == Traversability.Impassable || terr.IsWater || !terr.affordances.Contains(TerrainAffordanceDefOf.Heavy))
                 map.terrainGrid.SetTerrain(c, TerrainDefOf.Soil);

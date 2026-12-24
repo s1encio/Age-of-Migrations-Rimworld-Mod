@@ -600,7 +600,7 @@ namespace AgeOfMigrations
             foreach (var p in map.mapPawns.AllPawns.Where(p => p.Faction == me).ToList())
                 if (!p.Destroyed) p.Destroy(DestroyMode.Vanish);
             foreach (var t in map.listerThings.AllThings.Where(t => t.Spawned && (t.Faction == me || t.def.category == ThingCategory.Item && !t.def.defName.Contains("Chunk") && !(t is Corpse))).ToList())
-                if (!t.Destroyed) t.Destroy(DestroyMode.Vanish);
+                if (!t.Destroyed) { if (t.def.destroyable) t.Destroy(DestroyMode.Vanish); }
 
             // a faction for every slot; the same people on both sides become two factions
             var used = new Dictionary<FactionDef, Faction>[] { new Dictionary<FactionDef, Faction>(), new Dictionary<FactionDef, Faction>() };
@@ -633,7 +633,7 @@ namespace AgeOfMigrations
                 int target = k == FactionRelationKind.Hostile ? -100 : 100;
                 int delta = target - x.GoodwillWith(y);
                 if (delta != 0) x.TryAffectGoodwillWith(y, delta, false, false);
-                x.SetRelationDirect(y, k, false);
+                if (x.RelationKindWith(y) != k && !(x.HasGoodwill && y.HasGoodwill)) x.SetRelationDirect(y, k, false);
             }
             foreach (var a in attackers) foreach (var d in defenders) Set(a, d, FactionRelationKind.Hostile);
             foreach (var side in new[] { attackers, defenders })
