@@ -90,7 +90,7 @@ namespace AgeOfMigrations
             Settings.Fix();
         }
 
-        public override string SettingsCategory() => "Age of Migrations: Late Rome";
+        public override string SettingsCategory() => "Anno Domini 395";
 
         public override void DoSettingsWindowContents(Rect inRect)
         {

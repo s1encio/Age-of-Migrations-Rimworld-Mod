@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ModMetaData>
-  <name>Age of Migrations: Late Rome</name>
+  <name>Anno Domini 395</name>
   <author>syneezvetik</author>
   <packageId>syneezvetik.ageofmigrations</packageId>
   <supportedVersions><li>1.6</li><li>1.7</li></supportedVersions>
@@ -32,7 +32,7 @@
   </loadAfter>
   <description>EARLY BETA (version 0.1, December 2026). Expect rough edges and balance that still needs work. Feedback and bug reports (with your log) are very welcome.
 
-The year is 395. The Roman Empire has just split in two for good, Persia watches from the east, and beyond the frontiers whole peoples are on the move. Age of Migrations turns RimWorld into a grand strategy campaign of the late antique world, in the spirit of Total War: Attila, with battles fought out on RimWorld maps.
+The year is 395. The Roman Empire has just split in two for good, Persia watches from the east, and beyond the frontiers whole peoples are on the move. Anno Domini 395 turns RimWorld into a grand strategy campaign of the late antique world, in the spirit of Total War: Attila, with battles fought out on RimWorld maps.
 
 THE CAMPAIGN
 - A world map of Europe and the Near East in 395, with the historical borders of both Roman empires and the Sassanid Empire.

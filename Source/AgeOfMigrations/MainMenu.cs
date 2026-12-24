@@ -202,7 +202,7 @@ namespace AgeOfMigrations
             hovered = now;
 
             Text.Font = GameFont.Tiny; GUI.color = new Color(0.7f, 0.65f, 0.58f, 0.8f);
-            Widgets.Label(new Rect(44f, sh - 30f, 600f, 22f), "Age of Migrations  ·  a mod for RimWorld by Ludeon Studios");
+            Widgets.Label(new Rect(44f, sh - 30f, 600f, 22f), "Anno Domini 395  ·  the Age of Migrations  ·  a mod for RimWorld by Ludeon Studios");
             GUI.color = Color.white; Text.Font = GameFont.Small;
         }
     }
