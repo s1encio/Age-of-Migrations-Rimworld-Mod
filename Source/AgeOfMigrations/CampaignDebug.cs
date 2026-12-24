@@ -347,3 +347,13 @@ namespace AgeOfMigrations
         }
     }
 }
+
+namespace AgeOfMigrations
+{
+    /// <summary>The vanilla learning helper (tips about colonists, mounts and fishing) has nothing to teach in the campaign.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(RimWorld.LearningReadout), nameof(RimWorld.LearningReadout.LearningReadoutOnGUI))]
+    public static class Patch_NoLearningHelperInCampaign
+    {
+        public static bool Prefix() => !WorldComponent_Campaign.Active;
+    }
+}
