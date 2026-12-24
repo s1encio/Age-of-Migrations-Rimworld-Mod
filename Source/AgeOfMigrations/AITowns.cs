@@ -17,11 +17,13 @@ namespace AgeOfMigrations
         public List<ProvinceBuildingDef> slots = new List<ProvinceBuildingDef>();
         public ProvinceBuildingDef building;       // under construction
         public int buildSlot = -1, turnsLeft;
+        public float damage;                       // wrecked in a sack: the buildings give less, repaired a tenth a turn
+        private float Whole => 1f - Mathf.Clamp01(damage);
 
         public int SlotCount => Mathf.Clamp(level, 1, Holding.MaxLevel);
         public IEnumerable<ProvinceBuildingDef> Built => slots.Take(SlotCount).Where(b => b != null);
-        public int Defense => Built.Sum(b => b.defense);
-        public int Gold => Built.Sum(b => b.gold);
+        public int Defense => Mathf.RoundToInt(Built.Sum(b => b.defense) * Whole);
+        public int Gold => Mathf.RoundToInt(Built.Sum(b => b.gold) * Whole);
         public int Granaries => Built.Count(b => b.chain == "Granary");
         public int BarracksTier => Built.Where(b => b.chain == "Barracks").Select(b => b.tier).DefaultIfEmpty(0).Max();
         public bool HasWalls => Built.Any(b => b.chain == "Walls");
@@ -36,6 +38,7 @@ namespace AgeOfMigrations
             Scribe_Defs.Look(ref building, "building");
             Scribe_Values.Look(ref buildSlot, "buildSlot", -1);
             Scribe_Values.Look(ref turnsLeft, "turnsLeft");
+            Scribe_Values.Look(ref damage, "damage");
             if (Scribe.mode == LoadSaveMode.PostLoadInit && slots == null) slots = new List<ProvinceBuildingDef>();
         }
     }
@@ -94,6 +97,7 @@ namespace AgeOfMigrations
         {
             c.aiTowns.RemoveAll(x => x.settlement == null || x.settlement.Destroyed);
             var mine = towns.Select(s => Of(c, s)).Where(t => t != null).ToList();
+            foreach (var t in mine) if (t.damage > 0f) t.damage = Mathf.Max(0f, t.damage - 0.1f);
             // 1. the builders work
             foreach (var t in mine.Where(x => x.building != null))
             {

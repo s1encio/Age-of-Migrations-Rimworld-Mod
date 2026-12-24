@@ -299,6 +299,15 @@ namespace AgeOfMigrations
             var old = s.Faction;
             bool mine = a.Faction == c.ruled, theirs = old == c.ruled;
             if (loss > 0f) WorldComponent_Campaign.Bleed(a, loss * a.LossFactor);
+            if (mine && !c.spectator)
+            {
+                // your victory: the defenders are beaten out of it, and you choose what becomes of the town
+                Evict(c, s, old, a);
+                foreach (var o in CampaignAI.AllArmies.Where(x => x.siegeOf == s).ToList()) Lift(o);
+                a.General.Victory(a.Faction, true);
+                Find.WindowStack.Add(new Dialog_Conquest(c, a, s, old, a.General.Plunder, how));
+                return;
+            }
             // camps are taken like towns: they change hands, and stay on the map in the colours of the new masters
             if (theirs) { var h = c.HoldingOf(s); if (h != null) h.garrison.Clear(); }
             s.SetFaction(a.Faction);
@@ -309,10 +318,7 @@ namespace AgeOfMigrations
             if (mine || theirs) c.SyncHoldings();
             a.General.Victory(a.Faction, mine);
             int plunder = a.General.Plunder;
-            var held = mine ? c.HoldingOf(s) : null;
-            if (mine && held != null)
-                Find.WindowStack.Add(new Dialog_Conquest(c, a, s, held, old, plunder, how));      // occupy, sack or raze, as you choose
-            else if (mine)
+            if (mine)
             {
                 c.treasury += plunder; c.Book(plunder, $"Plunder of {s.Name}");
                 Find.LetterStack.ReceiveLetter("Victory at " + s.Name, $"{a.Label} has {how} {s.Name} and taken it from the {old?.Name}." + (plunder > 0 ? $" Plunder: {plunder} gold." : ""), LetterDefOf.PositiveEvent, s);

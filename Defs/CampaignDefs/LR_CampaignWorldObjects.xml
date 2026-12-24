@@ -41,4 +41,18 @@
     <isTempIncidentMapOwner>true</isTempIncidentMapOwner>
     <mapGenerator>Encounter</mapGenerator>
   </WorldObjectDef>
+  <!-- what is left of a city razed to the ground: nothing to be done there any more -->
+  <WorldObjectDef>
+    <defName>LR_Ruins</defName>
+    <label>ruins</label>
+    <description>The ruins of a city pulled down by its conquerors. Nobody lives here any more.</description>
+    <worldObjectClass>AgeOfMigrations.WorldObject_Ruins</worldObjectClass>
+    <texture>World/LR_Ruins</texture>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/LR_Ruins</expandingIconTexture>
+    <expandingIconPriority>40</expandingIconPriority>
+    <canHaveFaction>false</canHaveFaction>
+    <selectable>false</selectable>
+    <saved>true</saved>
+  </WorldObjectDef>
 </Defs>
