@@ -48,7 +48,7 @@ namespace AgeOfMigrations
             Option(new Rect(0f, top, w, ht), "OCCUPY", "Take the town as it stands. Its people resent you for a while.",
                 new[] { $"+{OccupyGold} gold", $"Public order -{OccupyUnrest}, fading by 1 a turn", "The buildings and the people are kept" }, Occupy);
             Option(new Rect(w + gap, top, w, ht), "SACK", "Let the soldiers loose on the town, then hold what is left of it.",
-                new[] { $"+{SackGold} gold", $"Public order -{SackUnrest}, fading by 1 a turn", $"Buildings wrecked: {Mathf.RoundToInt((1f - SackDamage) * 100)}% of their yield, repaired over {Mathf.CeilToInt(SackDamage / 0.1f)} turns", "A sixth of the people killed or carried off" }, Sack);
+                new[] { $"+{SackGold} gold", $"Public order -{SackUnrest}, fading by 1 a turn", $"Buildings wrecked: {Mathf.RoundToInt((1f - SackDamage) * 100)}% of their yield, repaired over {Mathf.CeilToInt(SackDamage / 0.1f)} turns" }, Sack);
             Option(new Rect((w + gap) * 2f, top, w, ht), "RAZE", "Pull it down. What is left is a village, and yours.",
                 new[] { $"+{RazeGold} gold, from what can be carried off", "Every building destroyed", $"The town falls to a {CampaignUI.LevelName(1, c.Culture).ToLower()}, with a few hundred people", $"Public order -{RazeUnrest}, fading by 1 a turn" }, Raze);
         }
@@ -95,8 +95,7 @@ namespace AgeOfMigrations
             Gold(SackGold, "Sack");
             h.unrest += SackUnrest;
             h.damage = Mathf.Max(h.damage, SackDamage);
-            h.population = Mathf.Max(100, h.population - h.population / 6);
-            Find.LetterStack.ReceiveLetter("Sack of " + s.Name, $"{s.Name} has been sacked: {SackGold} gold carried off, its buildings wrecked, a sixth of its people gone. What is left is yours, and it hates you (order -{SackUnrest}).", LetterDefOf.PositiveEvent, s);
+            Find.LetterStack.ReceiveLetter("Sack of " + s.Name, $"{s.Name} has been sacked: {SackGold} gold carried off, its buildings wrecked. What is left is yours, and it hates you (order -{SackUnrest}).", LetterDefOf.PositiveEvent, s);
         }
 
         private void Raze()
