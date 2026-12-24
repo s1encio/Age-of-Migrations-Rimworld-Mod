@@ -30,7 +30,7 @@
     <li>MemeGoddess.GiddyUp</li>
     <li>Owlchemist.GiddyUp</li>
   </loadAfter>
-  <description>EARLY BETA. Expect rough edges and balance that still needs work. Feedback and bug reports (with your log) are very welcome.
+  <description>EARLY BETA (version 0.1, December 2026). Expect rough edges and balance that still needs work. Feedback and bug reports (with your log) are very welcome.
 
 The year is 395. The Roman Empire has just split in two for good, Persia watches from the east, and beyond the frontiers whole peoples are on the move. Age of Migrations turns RimWorld into a grand strategy campaign of the late antique world, in the spirit of Total War: Attila, with battles fought out on RimWorld maps.
 
@@ -39,13 +39,16 @@ THE CAMPAIGN
 - Play as the Western Roman Empire, the Eastern Roman Empire, the Sassanid Empire, the Franks, the Saxons, the Visigoths, the Ostrogoths, the Vandals or the Huns. Or as Spectator: rule no one and watch the age unfold.
 - Turn-based: every people takes its turn after yours, and you watch their armies march.
 - Provinces: towns grow in level and population, with buildings (walls, barracks, granaries, markets, workshops, farms, temples, libraries), garrisons, recruitment, edicts, food and public order.
+- Conquest as in Total War: a town that falls to you can be occupied, occupied and looted, sacked and left to its masters, or razed to ruins.
 - An economy screen with every gain and expense, and a research tree measured in turns.
 - Diplomacy: war, peace, trade agreements and tribute.
-- The migrating peoples (Huns, Vandals, Visigoths, Ostrogoths) have no towns at first: their hordes carry their camps with them, recruit on the road and live off the land, until they take a homeland.
+- The migrating peoples (Huns, Vandals, Visigoths, Ostrogoths) have no towns at first: their hordes carry their camps with them, with herds, traders and raiders to feed and pay them, recruit on the road and live off the land, until they take a homeland by force.
 - The AI has its own historical aims (the Vandals toward the Balkans and Africa, the Franks into Gaul, the Goths into Italy...), builds in its towns, raises armies, relieves its besieged cities and makes war on its own.
 
 ARMIES AND SIEGES
-- Armies of up to ten battalions led by generals with traits, with marching, forced march and encamped stances.
+- Armies of up to ten battalions led by generals with traits, with marching, forced march and encamped stances. An encamped army builds a fort (a horde pitches its camp) and stays put.
+- Battalions gain experience in every battle, from raw recruits to veterans who shoot straighter and hold longer.
+- Auto-resolve weighs the troop types on both sides and lets you fight aggressively, balanced or defensively; armies close by join the battle on their side.
 - Sieges like Total War: build battering rams and onagers, or starve the town out. A town has food for three turns, then its garrison wastes away; after eight turns you march in.
 - Beaten armies fall back; an army broken to less than a third of its men is gone.
 
@@ -57,7 +60,7 @@ BATTLES
 - Custom battles: pick the peoples, armies, terrain, and Roman or Persian towns or a capital to besiege.
 
 THE WORLD
-- Roman, Persian and barbarian towns, camps and capitals to visit, built in the style of the age, with townsfolk going about their day.
+- Roman, Persian and barbarian towns, villages and capitals to visit, built in the style of the age, with townsfolk going about their day.
 - Armour, weapons, clothing, buildings and furniture of the late Roman, Persian and barbarian worlds.
 - Modern and sci-fi content, mechanoids and spacer technology are removed.
 
